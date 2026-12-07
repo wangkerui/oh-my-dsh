@@ -1,14 +1,14 @@
-/** LePal Skill Explorer panel with a list and create/edit/import tabs. */
+/** LePal Skill Explorer panel with list, create, import, and ClawPartner tabs. */
 import { useState } from 'react'
 import { readSkill, type SkillDetail, type SkillEntry, type WorkspaceItem } from './api.ts'
+import { ClawPartnerImportTab } from './ClawPartnerImportTab.tsx'
 import { CreateTab, EditTab, ImportTab } from './forms.tsx'
 import { SkillsTab } from './SkillsTab.tsx'
 import type { SkillExplorerKey } from './locales.ts'
 import css from './panel.module.css'
 
 type Translate = (key: SkillExplorerKey) => string
-type Tab = 'skills' | 'create' | 'import' | 'edit'
-type WorkspaceSelection = string | 'all' | undefined
+type Tab = 'skills' | 'create' | 'import' | 'clawpartner' | 'edit'
 
 /** Full panel: the grouped list plus create, edit, and import tabs. */
 export function SkillExplorerPanel({ t }: { t: Translate }) {
@@ -17,7 +17,7 @@ export function SkillExplorerPanel({ t }: { t: Translate }) {
   const [loadingEdit, setLoadingEdit] = useState(false)
   const [error, setError] = useState('')
   const [workspaces, setWorkspaces] = useState<readonly WorkspaceItem[]>([])
-  const [workspace, setWorkspace] = useState<WorkspaceSelection>()
+  const [workspace, setWorkspace] = useState<string | undefined>()
   const [editCwd, setEditCwd] = useState<string>()
   const [userRoot, setUserRoot] = useState('')
 
@@ -52,9 +52,9 @@ export function SkillExplorerPanel({ t }: { t: Translate }) {
       <h2 className={css.panelTitle}>{t('panel.title')}</h2>
     </div>
     <div className={css.tabBar} role="tablist">
-      {(['skills', 'create', 'import'] as const).map(id => <button key={id} type="button" role="tab" className={css.tab}
+      {(['skills', 'create', 'import', 'clawpartner'] as const).map(id => <button key={id} type="button" role="tab" className={css.tab}
         aria-selected={tab === id} data-active={tab === id ? '' : undefined} onClick={() => { setTab(id) }}>
-        {t(`tab.${id}` as SkillExplorerKey)}
+        {t(`tab.${id}`)}
       </button>)}
       {editing === undefined ? null : <button type="button" role="tab" className={css.tab}
         aria-selected={tab === 'edit'} data-active={tab === 'edit' ? '' : undefined} onClick={() => { setTab('edit') }}>
@@ -75,6 +75,10 @@ export function SkillExplorerPanel({ t }: { t: Translate }) {
       <div className={css.tabPanel} hidden={tab !== 'import'}>
         <ImportTab t={t} cwd={workspace === 'all' ? workspaces[0]?.path : workspace} workspaces={workspaces} userRoot={userRoot}
           onWorkspace={workspace === 'all' ? () => {} : setWorkspace} />
+      </div>
+      <div className={css.tabPanel} hidden={tab !== 'clawpartner'}>
+        <ClawPartnerImportTab t={t} active={tab === 'clawpartner'} cwd={workspace === 'all' ? workspaces[0]?.path : workspace}
+          workspaces={workspaces} userRoot={userRoot} onWorkspace={workspace === 'all' ? () => {} : setWorkspace} />
       </div>
       {editing === undefined ? null : <div className={css.tabPanel} hidden={tab !== 'edit'}>
         <EditTab key={editing.path} t={t} skill={editing} {...(editCwd === undefined ? {} : { cwd: editCwd })}

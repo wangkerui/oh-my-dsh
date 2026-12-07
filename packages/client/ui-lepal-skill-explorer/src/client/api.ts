@@ -40,6 +40,17 @@ export interface SkillList {
   readonly groups: readonly SkillGroup[]
 }
 
+/** One ClawPartner candidate with a Host-verified instruction path. */
+export interface ClawPartnerSkill extends SkillEntry {
+  readonly path: string
+}
+
+/** Fixed source directory and its current candidates. */
+export interface ClawPartnerList {
+  readonly root: string
+  readonly skills: readonly ClawPartnerSkill[]
+}
+
 /** One loaded skill body. */
 export interface SkillDetail {
   readonly name: string
@@ -71,6 +82,14 @@ async function request<T>(path: string): Promise<T> {
 /** Fetch the grouped skill list for one Workspace, or the first registered Workspace. */
 export function listSkills(cwd?: string): Promise<SkillList> {
   return request<SkillList>(cwd === undefined ? LIST : `${LIST}?cwd=${encodeURIComponent(cwd)}`)
+}
+
+/**
+ * List candidates from the Host-owned ClawPartner directory.
+ * @returns the fixed source path and valid candidates in display order.
+ */
+export function listClawPartnerSkills(): Promise<ClawPartnerList> {
+  return request<ClawPartnerList>('api/lepal-skill-explorer/clawpartner/list')
 }
 
 /** Read one skill body by its current name and Workspace. */
@@ -149,6 +168,26 @@ export type ImportSource = { readonly archive: string } | { readonly files: Read
 /** Import a base64 zip or a directory file map into the chosen root. */
 export function importSkills(root: 'user' | 'project', source: ImportSource, cwd?: string): Promise<ImportResult> {
   return mutate('api/lepal-skill-explorer/import', { root, ...(cwd === undefined ? {} : { cwd }), ...source })
+}
+
+/**
+ * Import one freshly revalidated ClawPartner candidate into the chosen root.
+ * @param root - user or project destination root.
+ * @param skill - candidate name and Host-verified instruction path.
+ * @param cwd - registered Workspace path required for a project root; omitted uses the default Workspace.
+ * @returns the import count, skip count, and per-candidate outcome; rejects when validation or the route fails.
+ */
+export function importClawPartnerSkill(
+  root: 'user' | 'project',
+  skill: Pick<ClawPartnerSkill, 'name' | 'path'>,
+  cwd?: string,
+): Promise<ImportResult> {
+  return mutate('api/lepal-skill-explorer/clawpartner/import', {
+    root,
+    name: skill.name,
+    path: skill.path,
+    ...(cwd === undefined ? {} : { cwd }),
+  })
 }
 
 /** Encode bytes as base64 for the JSON import route. */

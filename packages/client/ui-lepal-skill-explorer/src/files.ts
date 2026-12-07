@@ -250,13 +250,20 @@ export async function exportSkillArchive(input: { readonly name: string; readonl
   return zipSync(files, { level: 6 })
 }
 
+/** Aggregate result shared by archive and ClawPartner imports. */
+export interface ImportResult {
+  readonly imported: number
+  readonly skipped: number
+  readonly outcomes: ImportOutcome[]
+}
+
 /** Decode one base64 zip and import every valid skill directory without overwrite. */
 export async function importSkills(input: {
   readonly root: SkillRootName
   readonly cwd: string
   readonly archive?: string | undefined
   readonly files?: Readonly<Record<string, string>> | undefined
-}): Promise<{ imported: number; skipped: number; outcomes: ImportOutcome[] }> {
+}): Promise<ImportResult> {
   const root = assertRoot(input.root)
   if (input.archive === undefined && input.files === undefined) throw new SkillFileError('import source is required')
   if (input.archive !== undefined && input.files !== undefined) throw new SkillFileError('choose one import source')

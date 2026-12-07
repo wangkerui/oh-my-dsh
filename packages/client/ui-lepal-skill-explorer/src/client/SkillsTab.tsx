@@ -114,20 +114,22 @@ function SkillRow({ skill, t, cwd, onChanged, onEdit }: {
       {skill.provider === undefined ? null : <span className={css.badge}>{skill.source === 'bundled' ? t('panel.group.bundled') : skill.provider}</span>}
       {readonlyOf(skill) ? <span className={css.badge}>{t('list.readonly')}</span> : null}
       {marks.length === 0 ? null : <span className={`${css.badge} ${css.badgeInvokable}`}>{marks.join(' / ')}</span>}
-      {skill.writable && path !== undefined ? <button type="button" className={css.switch} role="switch"
-        aria-checked={skill.modelInvocable} aria-label={skill.modelInvocable ? t('list.enabled') : t('list.disabled')}
-        title={skill.modelInvocable ? t('list.enabled') : t('list.disabled')} disabled={busy}
-        onClick={() => { void toggle() }}>
-        <span className={css.switchTrack}><span className={css.switchThumb} /></span>
-      </button> : null}
-      {path === undefined ? null : <button type="button" className={css.linkButton} disabled={busy}
-        onClick={() => { void download() }}>{t('action.export')}</button>}
-      {skill.writable && path !== undefined ? <button type="button" className={css.linkButton} disabled={busy}
-        onClick={() => { onEdit(skill) }}>{t('action.edit')}</button> : null}
-      {skill.writable && path !== undefined ? <button type="button" className={`${css.linkButton} ${css.dangerLink}`}
-        disabled={busy} onClick={() => { void remove() }}>
-        {confirmDelete ? t('action.confirmDelete') : t('action.delete')}
-      </button> : null}
+      {path === undefined ? null : <span className={css.skillActions}>
+        {skill.writable ? <button type="button" className={css.switch} role="switch"
+          aria-checked={skill.modelInvocable} aria-label={skill.modelInvocable ? t('list.enabled') : t('list.disabled')}
+          title={skill.modelInvocable ? t('list.enabled') : t('list.disabled')} disabled={busy}
+          onClick={() => { void toggle() }}>
+          <span className={css.switchTrack}><span className={css.switchThumb} /></span>
+        </button> : null}
+        <button type="button" className={css.secondary} disabled={busy}
+          onClick={() => { void download() }}>{t('action.export')}</button>
+        {skill.writable ? <button type="button" className={css.secondary} disabled={busy}
+          onClick={() => { onEdit(skill) }}>{t('action.edit')}</button> : null}
+        {skill.writable ? <button type="button" className={css.danger}
+          disabled={busy} onClick={() => { void remove() }}>
+          {confirmDelete ? t('action.confirmDelete') : t('action.delete')}
+        </button> : null}
+      </span>}
     </header>
     <p className={css.skillDesc}>{skill.description}</p>
     {skill.whenToUse === undefined || skill.whenToUse === '' ? null
@@ -271,7 +273,7 @@ export function SkillsTab({ t, cwd, all, workspaces, onEdit, onImport, onWorkspa
       <div className={css.facetRow}><span className={css.facetLabel}>{t('filter.status')}</span>
         {(['all', 'enabled', 'disabled'] as const).map(value => <button key={value} type="button" className={css.facetChip}
           aria-pressed={status === value} data-active={status === value ? '' : undefined}
-          onClick={() => { setStatus(value) }}>{t(`filter.status.${value}` as SkillExplorerKey)}</button>)}
+          onClick={() => { setStatus(value) }}>{t(`filter.status.${value}`)}</button>)}
       </div>
       <div className={css.facetRow}><span className={css.facetLabel}>{t('filter.mark')}</span>
         <button type="button" className={css.facetChip} aria-pressed={marks.includes('readonly')}

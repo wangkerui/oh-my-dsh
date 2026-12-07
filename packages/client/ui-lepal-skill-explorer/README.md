@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-This package owns the LePal Skill Explorer host half, the bundled skills it ships, and the browser panel. It registers `skill-creator` and `skill-reviewer` through `ctx.skills`, serves grouped metadata and guarded file operations over authenticated routes, and mounts Skills, Create, Edit, and Import tabs in LePal Web and Desktop.
+This package owns the LePal Skill Explorer host half, the bundled skills it ships, and the browser panel. It registers `skill-creator` and `skill-reviewer` through `ctx.skills`, serves grouped metadata and guarded file operations over authenticated routes, and mounts browsing, creation, editing, archive import, and ClawPartner import tabs in LePal Web and Desktop.
 
 ## Table of Contents
 
@@ -43,7 +43,7 @@ The package has no configuration fields.
 <details>
 <summary>Implementation internals — click to expand</summary>
 
-The host half registers a `SkillProvider` at `BUNDLED_SKILL_RANK`. It reads the bundled `skill-creator` and `skill-reviewer` instructions, removes the YAML frontmatter, and exposes both definitions. The file and its Apache-2.0 license and NOTICE are shipped under `skills/`. Exact Web routes list, read, create, update, enable, export, trash, and import skills; every route passes through Connection admission, and writes re-resolve the scanned path. Zip import is the default; the directory picker is packed into the same archive in the browser. The browser half registers the sidebar row, keyed center page, and the four tabs.
+The host half registers a `SkillProvider` at `BUNDLED_SKILL_RANK`. It reads the bundled `skill-creator` and `skill-reviewer` instructions, removes the YAML frontmatter, and exposes both definitions. The file and its Apache-2.0 license and NOTICE are shipped under `skills/`. Exact Web routes list, read, create, update, enable, export, trash, and import skills; every route passes through Connection admission, and writes re-resolve the scanned path. Zip import is the default; the directory picker is packed into the same archive in the browser. The ClawPartner tab lists directory bundles and flat Markdown skills from `~/.pal/workspaces/default/skills` and supports individual and selected-batch imports. Only skills installed in ClawPartnerDesktop appear in this tab; ClawPartner skill marketplace downloads can use archive import or be installed in ClawPartnerDesktop first. Every candidate is revalidated on the Host and uses the same bounded archive pipeline, with outcomes retained per row. The browser half registers the sidebar row, keyed center page, and tabs.
 
 </details>
 
@@ -76,7 +76,7 @@ The package deliberately limits writes to scanned user and project skills; these
 
 - **Provider-owned skills are read-only** — bundled and provider-file entries do not offer edit, delete, or enable controls.
 - **Registry plus local roots** — the list merges the Host registry with project and user skill roots; custom provider roots use the registry path only.
-- **Import is create-only** — existing names are skipped; the UI reports the reason and never overwrites.
+- **Import is create-only** — archive and ClawPartner imports skip existing names; the UI reports the reason and never overwrites.
 - **Two bundled skills** — `skill-creator` writes skills; `skill-reviewer` performs a static pre-import safety review.
 - **Python helpers are optional** — `package_skill.py` and `aggregate_benchmark.py` use only the Python standard library; the skill still works without Python.
 - **Apache-2.0 asset** — `skills/skill-creator` remains under its upstream license; the package itself is MIT.

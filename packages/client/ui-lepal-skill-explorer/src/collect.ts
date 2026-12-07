@@ -47,6 +47,7 @@ interface Root {
   readonly key: string
   readonly path: string
   readonly rank: number
+  readonly writable: boolean
 }
 
 function record(value: unknown): value is Record<string, unknown> {
@@ -58,13 +59,13 @@ function rootsFor(cwd?: string): Root[] {
   if (cwd !== undefined) {
     const project = projectDirectory(cwd)
     roots.push(
-      { key: 'project-dsh', path: join(project, '.dsh/skills'), rank: 100 },
-      { key: 'project-agents', path: join(project, '.agents/skills'), rank: 200 },
+      { key: 'project-dsh', path: join(project, '.dsh/skills'), rank: 100, writable: true },
+      { key: 'project-agents', path: join(project, '.agents/skills'), rank: 200, writable: true },
     )
   }
   roots.push(
-    { key: 'user-dsh', path: join(homedir(), '.lepal/skills'), rank: 400 },
-    { key: 'user-agents', path: join(homedir(), '.agents/skills'), rank: 500 },
+    { key: 'user-dsh', path: join(homedir(), '.lepal/skills'), rank: 400, writable: true },
+    { key: 'user-agents', path: join(homedir(), '.agents/skills'), rank: 500, writable: true },
   )
   return roots
 }
@@ -92,7 +93,12 @@ function frontmatter(source: string): ParsedFrontmatter | undefined {
   }
 }
 
-async function scanRoot(root: Root): Promise<ExplorerSkill[]> {
+/**
+ * Scan immediate directory bundles and flat Markdown files under one root.
+ * @param root - Source metadata and whether its entries are writable.
+ * @returns valid entries with readable frontmatter; unreadable roots and entries are omitted.
+ */
+export async function scanRoot(root: Root): Promise<ExplorerSkill[]> {
   let entries
   try { entries = await readdir(root.path, { withFileTypes: true }) } catch { return [] }
   const skills: ExplorerSkill[] = []
@@ -112,7 +118,7 @@ async function scanRoot(root: Root): Promise<ExplorerSkill[]> {
         rank: root.rank,
         modelInvocable: parsed.modelInvocable,
         userInvocable: parsed.userInvocable,
-        writable: true,
+        writable: root.writable,
       })
     } catch {
       // One unreadable skill must not hide the rest of the root.
