@@ -24,7 +24,7 @@ packages/client/ui-lepal-skill-explorer/skills/skill-creator/
 
 ## 第三方软件
 
-[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) 列出直接 npm 依赖，由 `scripts/gen-third-party-notices.ts` 生成，不要手工修改。[LEPAL_THIRD_PARTY_NOTICES.md](LEPAL_THIRD_PARTY_NOTICES.md) 补充 LePal 专属资产和非 npm 组件。
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) 列出直接的上游 npm 依赖，由 `scripts/gen-third-party-notices.ts` 生成，不要手工修改。[LEPAL_THIRD_PARTY_NOTICES.md](LEPAL_THIRD_PARTY_NOTICES.md) 补充 LePal 专属的 npm 依赖、资产和非 npm 组件。
 
 Electron 和 Chromium 的许可文件由 Electron 随 Desktop 应用包分发。
 

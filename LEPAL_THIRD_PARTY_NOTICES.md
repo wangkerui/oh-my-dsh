@@ -1,6 +1,6 @@
 # LePal third-party notices supplement
 
-This file supplements [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md), which is generated from workspace manifests and covers npm dependencies. It records LePal-specific assets and non-npm components that the generator does not own. Do not edit the generated file by hand.
+This file supplements [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md), which is generated from workspace manifests and covers upstream npm dependencies. It records LePal-specific npm dependencies, assets, and non-npm components whose declarations are owned here rather than by that generator. Do not edit the generated file by hand.
 
 ## Anthropic `skills/skill-creator`
 
@@ -24,6 +24,12 @@ The feedback entry links to a collection page operated by a third party. LePal d
 ## Reference package
 
 `@linxin666/dsh-client-ui-skill-explorer` was used only as a reference for public UI behavior. LePal does not copy its source files or build artifacts. Its `package.json` declares BSD-3-Clause while its README badge says Apache-2.0; LePal does not rely on either grant for its own implementation.
+
+## WeKnora knowledge-base plugin
+
+- Package: [`@wxg-prc-cpg/dsh-weknora`](https://github.com/Tencent/WeKnora/tree/main/packages/dsh-weknora), version 0.1.0.
+- License: MIT.
+- Distribution: declared as a direct runtime dependency of `@deepseek-ai/dsh-web-app` and loaded through the built-in `weknora` row.
 
 ## Electron and Chromium
 
