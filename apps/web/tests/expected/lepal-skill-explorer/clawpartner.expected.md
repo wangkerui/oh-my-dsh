@@ -1,0 +1,29 @@
+- heading "Skill Explorer" [level=2]
+- tablist:
+  - tab "Skills"
+  - tab "Create"
+  - tab "Import"
+  - tab "Import ClawPartner skills" [selected]
+- code: /home/test/.pal/workspaces/default/skills
+- button "Refresh"
+- paragraph: Only skills installed in ClawPartnerDesktop appear here; importing copies the selected skills and their resources, and existing skills are never overwritten. For other skills from the ClawPartner skill marketplace, download them and import them from the Import tab, or install them in ClawPartnerDesktop and return here.
+- text: Location
+- combobox "Location":
+  - option "User — {{cwd}}/.dsh-home/skills" [selected]
+  - option "Project — {{cwd}}/workspace/.dsh/skills"
+- button "Clear selection"
+- text: 2 selected
+- button "Import selected (2)"
+- article:
+  - checkbox "Select alpha-skill" [checked]
+  - text: alpha-skill
+  - button "Import alpha-skill": Import skills
+  - paragraph: Alpha workflow with a description long enough to wrap in a constrained panel
+  - paragraph: "When: For alpha tasks"
+  - text: /home/test/.pal/workspaces/default/skills/alpha/SKILL.md
+- article:
+  - checkbox "Select beta-skill" [checked]
+  - text: beta-skill
+  - button "Import beta-skill": Import skills
+  - paragraph: Beta workflow
+  - text: /home/test/.pal/workspaces/default/skills/beta/SKILL.md

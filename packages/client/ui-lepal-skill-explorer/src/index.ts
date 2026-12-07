@@ -11,6 +11,7 @@ import type { WebRoute } from '@deepseek-ai/dsh-host-webserver'
 import type { HostConnectionHandle } from '@deepseek-ai/dsh-client-connection'
 import type { Context } from '@deepseek-ai/cordis'
 import { collectSkills, readExplorerSkill } from './collect.ts'
+import { clawPartnerSkillsRoot, importClawPartnerSkill, listClawPartnerSkills } from './claw-partner.ts'
 import { createSkill, exportSkillArchive, importSkills, parseSkillSource, projectDirectory, setSkillEnabled, SkillFileError, skillRoots, trashSkill, updateSkill } from './files.ts'
 import {
   BUNDLED_SKILL_RANK,
@@ -28,6 +29,8 @@ const UPDATE_PATH = '/api/lepal-skill-explorer/update'
 const DELETE_PATH = '/api/lepal-skill-explorer/delete'
 const ENABLE_PATH = '/api/lepal-skill-explorer/set-enabled'
 const IMPORT_PATH = '/api/lepal-skill-explorer/import'
+const CLAWPARTNER_LIST_PATH = '/api/lepal-skill-explorer/clawpartner/list'
+const CLAWPARTNER_IMPORT_PATH = '/api/lepal-skill-explorer/clawpartner/import'
 const SKILL_BODY_URL = new URL('../skills/skill-creator/SKILL.md', import.meta.url)
 const RESOURCE_BASE = {
   kind: 'directory',
@@ -137,7 +140,7 @@ interface WorkspaceChoice {
 
 /** Read the Workspace registry; the Host profile directory is never a skill root. */
 function workspaceChoices(ctx: Context): WorkspaceChoice[] {
-  const registry = ctx.get?.('workspaceRegistry') as { list(): readonly { id: string; title: string; path: string }[] } | undefined
+  const registry = ctx.get('workspaceRegistry') as { list(): readonly { id: string; title: string; path: string }[] } | undefined
   return (registry?.list() ?? []).map(workspace => ({
     id: workspace.id,
     title: workspace.title,
@@ -246,6 +249,38 @@ function routes(ctx: Context): WebRoute[] {
           const userRoot = skillRoots(cwd ?? process.cwd()).user
           json(res, 200, { cwd: cwd ?? '', userRoot, workspaces: workspaceChoices(ctx), complete: collected.complete, groups: collected.groups })
         } catch (error) { json(res, 400, { error: error instanceof Error ? error.message : 'list failed' }) }
+      },
+    },
+    {
+      kind: 'exact',
+      path: CLAWPARTNER_LIST_PATH,
+      handler: async (req, res) => {
+        if (!admitted(ctx.connection, req, res)) return
+        if (req.method !== 'GET') { res.writeHead(405).end(); return }
+        try {
+          json(res, 200, await listClawPartnerSkills(clawPartnerSkillsRoot()))
+        } catch (error) { json(res, 400, { error: error instanceof Error ? error.message : 'ClawPartner list failed' }) }
+      },
+    },
+    {
+      kind: 'exact',
+      path: CLAWPARTNER_IMPORT_PATH,
+      handler: async (req, res) => {
+        if (!admitted(ctx.connection, req, res)) return
+        if (req.method !== 'POST') { res.writeHead(405).end(); return }
+        try {
+          const body = await jsonBody(req)
+          const root = (stringField(body, 'root') ?? 'user') as 'user' | 'project'
+          const cwd = bodyWorkspace(ctx, body, root)
+          const result = await importClawPartnerSkill({
+            sourceRoot: clawPartnerSkillsRoot(),
+            root,
+            cwd: cwd ?? process.cwd(),
+            name: requiredField(body, 'name'),
+            path: requiredField(body, 'path'),
+          })
+          json(res, 200, { ok: true, ...result })
+        } catch (error) { json(res, 400, { error: error instanceof Error ? error.message : 'ClawPartner import failed' }) }
       },
     },
     {

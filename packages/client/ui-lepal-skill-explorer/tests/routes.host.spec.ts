@@ -55,7 +55,22 @@ describe('LePal Skill Explorer routes', () => {
     const read = response()
     await readRoute!.handler(get('/api/lepal-skill-explorer/read?name=skill-creator'), read.res)
     expect(read.status()).toBe(200)
-    expect(JSON.parse(read.body())).toMatchObject({ name: 'skill-creator', content: expect.stringContaining('# Skill Creator') })
+    const detail = JSON.parse(read.body()) as { name: string; content: string }
+    expect(detail.name).toBe('skill-creator')
+    expect(detail.content).toContain('# Skill Creator')
+  })
+
+  it('lists ClawPartner candidates from the fixed external root', async () => {
+    const { routes } = await setup()
+    const listRoute = routes.find(route => route.path.endsWith('/clawpartner/list'))
+    expect(listRoute).toBeDefined()
+    const listed = response()
+    await listRoute!.handler(get('/api/lepal-skill-explorer/clawpartner/list'), listed.res)
+    expect(listed.status()).toBe(200)
+    const payload = JSON.parse(listed.body()) as { root: string; skills: unknown[] }
+    expect(payload.root).toContain('.pal')
+    expect(payload.root).toContain('default')
+    expect(Array.isArray(payload.skills)).toBe(true)
   })
 
   it('rejects a request refused by the Host connection boundary', async () => {
@@ -64,5 +79,9 @@ describe('LePal Skill Explorer routes', () => {
     const listed = response()
     await listRoute!.handler(get('/api/lepal-skill-explorer/list'), listed.res)
     expect(listed.status()).toBe(401)
+    const clawPartnerRoute = routes.find(route => route.path.endsWith('/clawpartner/list'))
+    const clawPartner = response()
+    await clawPartnerRoute!.handler(get('/api/lepal-skill-explorer/clawpartner/list'), clawPartner.res)
+    expect(clawPartner.status()).toBe(401)
   })
 })

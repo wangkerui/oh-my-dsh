@@ -40,13 +40,14 @@ function WorkspaceOptions({ workspaces }: { workspaces: readonly WorkspaceItem[]
 }
 
 /** The project Workspace selector shown only for project-level operations. */
-function WorkspaceField({ t, cwd, workspaces, onChange }: {
+function WorkspaceField({ t, cwd, workspaces, onChange, disabled }: {
   readonly t: Translate
   readonly cwd?: string | undefined
   readonly workspaces: readonly WorkspaceItem[]
   readonly onChange: (path: string) => void
+  readonly disabled?: boolean | undefined
 }) {
-  return <Field label={t('form.workspace')}><select value={cwd ?? ''} onChange={(event) => { onChange(event.target.value) }}>
+  return <Field label={t('form.workspace')}><select value={cwd ?? ''} disabled={disabled} onChange={(event) => { onChange(event.target.value) }}>
     {workspaces.length === 0 ? <option value="">{t('form.workspace.none')}</option> : <WorkspaceOptions workspaces={workspaces} />}
   </select></Field>
 }
@@ -145,6 +146,27 @@ export function EditTab({ t, cwd, skill, onSaved, onCancel }: EditProps) {
   </form>
 }
 
+/** Shared destination controls for archive and ClawPartner imports. */
+export function ImportTargetFields({ t, root, cwd, workspaces, userRoot, disabled, onRoot, onWorkspace }: {
+  readonly t: Translate
+  readonly root: 'user' | 'project'
+  readonly cwd?: string | undefined
+  readonly workspaces: readonly WorkspaceItem[]
+  readonly userRoot: string
+  readonly disabled: boolean
+  readonly onRoot: (root: 'user' | 'project') => void
+  readonly onWorkspace: (path: string) => void
+}) {
+  return <>
+    <Field label={t('form.root')}><select value={root} disabled={disabled}
+      onChange={(event) => { onRoot(event.target.value as 'user' | 'project') }}>
+      <option value="user">{t('form.root.user')} — {userRoot}</option>
+      <option value="project" disabled={cwd === undefined}>{t('form.root.project')} — {projectSkillRoot(selectedWorkspace(workspaces, cwd))}</option>
+    </select></Field>
+    {root === 'project' ? <WorkspaceField t={t} cwd={cwd} workspaces={workspaces} disabled={disabled} onChange={onWorkspace} /> : null}
+  </>
+}
+
 /** Import a zip or directory and keep its result report visible. */
 export function ImportTab({ t, cwd: initialCwd, workspaces, userRoot, onWorkspace }: ImportProps) {
   const [cwd, setCwd] = useState(initialCwd)
@@ -178,7 +200,7 @@ export function ImportTab({ t, cwd: initialCwd, workspaces, userRoot, onWorkspac
     if (files === null || files.length === 0) return
     const selected: Record<string, string> = {}
     for (const file of [...files]) {
-      const path = (file as File & { webkitRelativePath?: string }).webkitRelativePath ?? file.name
+      const path = file.webkitRelativePath || file.name
       selected[path] = bytesToBase64(new Uint8Array(await file.arrayBuffer()))
     }
     setSource({ files: selected })
@@ -197,11 +219,8 @@ export function ImportTab({ t, cwd: initialCwd, workspaces, userRoot, onWorkspac
   }
 
   return <div className={css.form}>
-    <Field label={t('form.root')}><select value={root} onChange={(event) => { setRoot(event.target.value as 'user' | 'project') }}>
-      <option value="user">{t('form.root.user')} — {userRoot}</option>
-      <option value="project" disabled={cwd === undefined}>{t('form.root.project')} — {projectSkillRoot(selectedWorkspace(workspaces, cwd))}</option>
-    </select></Field>
-    {root === 'project' ? <WorkspaceField t={t} cwd={cwd} workspaces={workspaces} onChange={(path) => { setCwd(path); onWorkspace(path) }} /> : null}
+    <ImportTargetFields t={t} root={root} cwd={cwd} workspaces={workspaces} userRoot={userRoot} disabled={busy}
+      onRoot={setRoot} onWorkspace={(path) => { setCwd(path); onWorkspace(path) }} />
     <div className={css.modeBar} role="tablist">
       <button type="button" role="tab" aria-selected={mode === 'zip'} onClick={() => { setMode('zip') }}>{t('form.mode.zip')}</button>
       <button type="button" role="tab" aria-selected={mode === 'directory'} onClick={() => { setMode('directory') }}>{t('form.mode.directory')}</button>

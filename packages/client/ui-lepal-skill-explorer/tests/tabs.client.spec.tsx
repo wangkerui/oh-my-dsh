@@ -26,8 +26,27 @@ it('keeps create drafts and skill filters when switching tabs', async () => {
   fireEvent.change(screen.getByLabelText('form.name'), { target: { value: 'draft-skill' } })
   fireEvent.change(screen.getByLabelText('form.description'), { target: { value: 'Draft description' } })
   fireEvent.click(screen.getByRole('tab', { name: 'tab.skills' }))
-  await waitFor(() => { expect((screen.getByRole('searchbox') as HTMLInputElement).value).toBe('alpha') })
+  await waitFor(() => { expect(screen.getByRole('searchbox')).toHaveProperty('value', 'alpha') })
   fireEvent.click(screen.getByRole('tab', { name: 'tab.create' }))
-  expect((screen.getByLabelText('form.name') as HTMLInputElement).value).toBe('draft-skill')
-  expect((screen.getByLabelText('form.description') as HTMLTextAreaElement).value).toBe('Draft description')
+  expect(screen.getByLabelText('form.name')).toHaveProperty('value', 'draft-skill')
+  expect(screen.getByLabelText('form.description')).toHaveProperty('value', 'Draft description')
+})
+
+it('opens the independent ClawPartner tab and imports a listed skill', async () => {
+  const fetch = vi.fn(async (input: string) => {
+    if (input.includes('/clawpartner/list')) return Response.json({
+      root: '/home/user/.pal/workspaces/default/skills',
+      skills: [{ name: 'partner-skill', description: 'Partner', source: 'clawpartner', path: '/partner/SKILL.md', modelInvocable: true, userInvocable: true, writable: false }],
+    })
+    if (input.includes('/clawpartner/import')) return Response.json({ imported: 1, skipped: 0, outcomes: [{ name: 'partner-skill', status: 'imported' }] })
+    return Response.json({ cwd: '/workspace', userRoot: '/home/user/.lepal/skills', complete: true, workspaces: [], groups: [] })
+  })
+  vi.stubGlobal('fetch', fetch)
+  render(<SkillExplorerPanel t={t} />)
+  expect(fetch).not.toHaveBeenCalledWith('api/lepal-skill-explorer/clawpartner/list', expect.anything())
+  fireEvent.click(screen.getByRole('tab', { name: 'tab.clawpartner' }))
+  await screen.findByText('partner-skill')
+  fireEvent.click(screen.getByRole('button', { name: 'clawpartner.importNamed' }))
+  await screen.findByText('clawpartner.imported')
+  expect(fetch).toHaveBeenCalledWith('api/lepal-skill-explorer/clawpartner/import', expect.objectContaining({ method: 'POST' }))
 })
