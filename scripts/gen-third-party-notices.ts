@@ -56,6 +56,9 @@ const FIRST_PARTY = new Set([
   '@deepseek-ai/node-addon-system-linux-x64',
 ])
 
+/** LePal-owned npm attributions kept out of the upstream artifact; installed metadata and license checks still apply. */
+const LEPAL_SUPPLEMENTAL_NPM_PACKAGES = new Set(['@wxg-prc-cpg/dsh-weknora'])
+
 /** Official SDK identity covered by the project's narrow owner authorization. */
 export const CLAUDE_AGENT_SDK_PACKAGE = '@anthropic-ai/claude-agent-sdk'
 const CLAUDE_PLATFORM_PACKAGE_PREFIX = `${CLAUDE_AGENT_SDK_PACKAGE}-`
@@ -764,7 +767,9 @@ export async function render(): Promise<string> {
   // the manifests map it was resolved from; render() owns that single load.
   workspaceLinkedManifestCache.clear()
   const { manifests, names } = loadWorkspaceManifests()
-  const npm = collectNpmDeps(manifests, names, browser)
+  const allNpm = collectNpmDeps(manifests, names, browser)
+  const npm = allNpm.filter(dep => !LEPAL_SUPPLEMENTAL_NPM_PACKAGES.has(dep.name))
+  const lepalRuntimeDeps = allNpm.filter(dep => dep.runtime && LEPAL_SUPPLEMENTAL_NPM_PACKAGES.has(dep.name))
   const runtimeDeps = npm.filter(dep => dep.runtime)
   const devDeps = npm.filter(dep => !dep.runtime)
   const kitRuntime = runtimeDeps.some(dep => dep.name === LIBREOFFICE_KIT_PACKAGE)
@@ -778,7 +783,7 @@ export async function render(): Promise<string> {
     ? collectClaudeDistribution(manifests)
     : undefined
   const nonPermissiveDev = devDeps.filter(dep => !isPermissive(dep.license))
-  assertRuntimeLicenses(runtimeDeps)
+  assertRuntimeLicenses([...runtimeDeps, ...lepalRuntimeDeps])
   assertRuntimeLicenses(bundledPython)
   const patchedLines = patched.map(({ spec, patch }) => `- \`${spec}\` — [\`${patch}\`](${patch})`)
 
