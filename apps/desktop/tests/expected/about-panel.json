@@ -1,8 +1,13 @@
 {
   "darwin:en-US": {
     "menu": [
-      { "label": "About LePal", "role": "about" },
-      { "type": "separator" }
+      {
+        "label": "About LePal",
+        "role": "about"
+      },
+      {
+        "type": "separator"
+      }
     ],
     "options": {
       "applicationName": "LePal",
@@ -15,36 +20,49 @@
   },
   "darwin:zh-CN": {
     "menu": [
-      { "label": "关于 LePal", "role": "about" },
-      { "type": "separator" }
+      {
+        "label": "关于 LePal",
+        "role": "about"
+      },
+      {
+        "type": "separator"
+      }
     ],
     "options": {
       "applicationName": "LePal",
       "applicationVersion": "1.0.0",
       "version": "",
       "copyright": "Copyright © LePal",
-      "credits": "LePal (pronounced /ˈlə pæl/, LUH-pal) is an independent fork of DeepSeek Harness, licensed under MIT. Legal notices ship in the application’s legal/ directory.",
+      "credits": "LePal（读作 /ˈlə pæl/，LUH-pal）是 DeepSeek Harness 的独立分支，基于 MIT 许可。法律声明随应用资源分发，位于 legal/ 目录。",
       "iconPath": "<app icon>"
     }
   },
   "win32:zh-CN": {
     "menu": [
-      { "label": "关于 LePal" },
-      { "type": "separator" }
+      {
+        "label": "关于 LePal"
+      },
+      {
+        "type": "separator"
+      }
     ],
     "options": {
       "applicationName": "LePal",
       "applicationVersion": "1.0.0",
       "version": "",
       "copyright": "Copyright © LePal",
-      "credits": "LePal (pronounced /ˈlə pæl/, LUH-pal) is an independent fork of DeepSeek Harness, licensed under MIT. Legal notices ship in the application’s legal/ directory.",
+      "credits": "LePal（读作 /ˈlə pæl/，LUH-pal）是 DeepSeek Harness 的独立分支，基于 MIT 许可。法律声明随应用资源分发，位于 legal/ 目录。",
       "iconPath": "<app icon>"
     }
   },
   "win32:en-US": {
     "menu": [
-      { "label": "About LePal" },
-      { "type": "separator" }
+      {
+        "label": "About LePal"
+      },
+      {
+        "type": "separator"
+      }
     ],
     "options": {
       "applicationName": "LePal",

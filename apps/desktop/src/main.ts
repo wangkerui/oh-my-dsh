@@ -465,7 +465,7 @@ async function main(): Promise<void> {
   // chrome and its content never mix languages.
   const showAbout = async (): Promise<void> => {
     await ordinaryMessageBox({ type: 'info', title: locale.messages.aboutMenu, message: locale.messages.aboutProduct,
-      detail: `${formatDesktopMessage(locale.messages.aboutVersion, { version: app.getVersion() })}\n\n${locale.messages.aboutAttribution}`,
+      detail: `${formatDesktopMessage(locale.messages.aboutVersion, { version: app.getVersion() })}\n\n${locale.messages.aboutCopyright}\n\n${locale.messages.aboutCredits}`,
       buttons: [locale.messages.updateAcknowledge], cancelId: 0 })
   }
   const commandManager = new DesktopCommandManager({
@@ -857,6 +857,7 @@ async function main(): Promise<void> {
     platformView.notifyLocaleChanged()
     windowsLanguage = locale.id
     refreshApplicationMenu()
+    applyAboutPanel(locale.messages)
   })
   ipcMain.handle(DESKTOP_IPC.updatesChannelGet, (event) => {
     assertProductSender(event)
@@ -1106,15 +1107,19 @@ async function main(): Promise<void> {
 
   const applicationIconPath = development ? join(app.getAppPath(), 'resources', 'icon-windows.png')
     : join(process.resourcesPath, 'icon.png')
-  app.setAboutPanelOptions({
-    applicationName: 'LePal',
-    applicationVersion: app.getVersion(),
-    // The release has no separate build number; omit Electron's bundle version.
-    version: '',
-    copyright: 'Copyright © LePal',
-    credits: 'LePal (pronounced /ˈlə pæl/, LUH-pal) is an independent fork of DeepSeek Harness, licensed under MIT. Legal notices ship in the application’s legal/ directory.',
-    iconPath: applicationIconPath,
-  })
+  // Windows has no native About panel; showAbout renders the same copy there.
+  const applyAboutPanel = (messages: typeof locale.messages): void => {
+    app.setAboutPanelOptions({
+      applicationName: messages.aboutProduct,
+      applicationVersion: app.getVersion(),
+      // The release has no separate build number; omit Electron's bundle version.
+      version: '',
+      copyright: messages.aboutCopyright,
+      credits: messages.aboutCredits,
+      iconPath: applicationIconPath,
+    })
+  }
+  applyAboutPanel(locale.messages)
   // A custom application menu replaces Electron's default menu, so macOS needs
   // its standard menus and application hide commands declared explicitly.
   // Keep app.name stable: Electron derives its default userData directory from it.
@@ -1380,6 +1385,7 @@ async function main(): Promise<void> {
     writeDesktopLocaleCache(app.getPath('userData'), locale.id)
     windowsLanguage = locale.id
     refreshApplicationMenu()
+    applyAboutPanel(locale.messages)
     if (enteredWorkspace) { await enterWorkspace(); return }
     const policy = startupPagePolicy
     const seen = policy === 'once'
