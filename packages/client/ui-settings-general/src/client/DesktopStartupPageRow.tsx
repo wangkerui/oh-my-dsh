@@ -1,0 +1,72 @@
+/** Desktop startup-page policy row; persistence stays in Electron and applies next launch. */
+import { useEffect, useState } from 'react'
+import { Menu, IconChevronDownOutlineRegular, IconLoadingOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
+import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import type { DesktopStartupPageBridge, DesktopStartupPagePolicy } from '../types.ts'
+import css from './DesktopSettingRow.module.css'
+
+/** Framework-bound shell bridge for the startup-page policy. */
+export interface DesktopStartupPageRowInjected {
+  bridge: DesktopStartupPageBridge
+}
+
+const LABEL: Record<DesktopStartupPagePolicy, 'desktop.startup.every-launch' | 'desktop.startup.once' | 'desktop.startup.signed-out'> = {
+  'every-launch': 'desktop.startup.every-launch',
+  once: 'desktop.startup.once',
+  'signed-out': 'desktop.startup.signed-out',
+}
+
+const POLICIES = ['every-launch', 'once', 'signed-out'] as const
+
+/**
+ * Render the Desktop-only startup-page control without a Host settings dependency.
+ * @param props - Shell bridge and localized copy.
+ * @returns The General settings row.
+ */
+export function DesktopStartupPageRow({ bridge, t }:
+  PropsRuntime<'settings.general.item'> & PropsLocale<'settings'> & InjectFace<DesktopStartupPageRowInjected>) {
+  const [policy, setPolicy] = useState<DesktopStartupPagePolicy>()
+  const [open, setOpen] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<'read' | 'save'>()
+
+  useEffect(() => {
+    let live = true
+    void bridge.get().then((value) => {
+      if (live) setPolicy(value)
+    }, () => {
+      if (live) setError('read')
+    })
+    return () => { live = false }
+  }, [bridge])
+
+  const select = (next: DesktopStartupPagePolicy): void => {
+    setOpen(false)
+    if (busy) return
+    setBusy(true)
+    setError(undefined)
+    void bridge.set(next).then((value) => {
+      setPolicy(value)
+    }, () => {
+      setError('save')
+    }).finally(() => { setBusy(false) })
+  }
+
+  return <div className={css.row} role="group" aria-label={t('desktop.startup.title')}>
+    <div className={css.rowText}>
+      <div className={css.title}>{t('desktop.startup.title')}</div>
+      <div className={css.description}>{t('desktop.startup.description')}</div>
+      {error !== undefined && <div role="alert">{t(error === 'read' ? 'desktop.startup.readError' : 'desktop.startup.saveError')}</div>}
+    </div>
+    <Menu open={open} onClose={() => { setOpen(false) }} portal align="end"
+      selectedId={policy ?? ''}
+      items={POLICIES.map(id => ({ id, label: t(LABEL[id]) }))}
+      onSelect={(id) => { select(id as DesktopStartupPagePolicy) }}
+      anchor={<button type="button" className={css.selector} disabled={busy || policy === undefined}
+        aria-busy={busy} aria-label={t('desktop.startup.title')} aria-haspopup="menu" aria-expanded={open}
+        onClick={() => { setOpen(!open) }}>
+        {policy === undefined ? t('desktop.startup.readError') : t(LABEL[policy])}
+        {busy ? <IconLoadingOutlineRegular className={css.spinner} /> : <IconChevronDownOutlineRegular className={css.chevron} />}
+      </button>} />
+  </div>
+}

@@ -60,6 +60,9 @@ import { desktopClientMetadata, desktopClientVersion } from './client-metadata.t
 import { DesktopMandatoryUpdateWindow } from './mandatory-update-window.ts'
 import { DesktopPolicyTestAuth } from './policy-test-auth.ts'
 import { readDesktopSettings } from './settings.ts'
+import { DesktopSettingsFile, isStartupPagePolicy } from './settings-file.ts'
+import { shouldShowStartupPage } from './startup-policy.ts'
+import { readStartupPageSeen, startupPageStatePath, writeStartupPageSeen } from './startup-page-state.ts'
 import { readDesktopLocaleCache, writeDesktopLocaleCache } from './locale-cache.ts'
 import { DesktopUpdateDialog, type UpdateDialogOptions } from './update-dialog.ts'
 import { readDesktopRuntime } from './runtime-tree.ts'
@@ -370,6 +373,7 @@ function createWindow(preload: string, show = false, primary = false): BrowserWi
 
 async function main(): Promise<void> {
   const desktopSettings = await readDesktopSettings(app.getPath('userData'))
+  let startupPagePolicy = desktopSettings.startupPage
   void pruneCrashReports(app.getPath('logs'))
   const journalDirectory = process.env.DSH_DESKTOP_UPDATE_JOURNAL_DIR
   const updateJournal = journalDirectory === undefined ? undefined : new DesktopUpdateJournal(journalDirectory, app.getVersion())
@@ -858,6 +862,17 @@ async function main(): Promise<void> {
     assertProductSender(event)
     return channelState
   })
+  ipcMain.handle(DESKTOP_IPC.startupPageGet, (event) => {
+    assertProductSender(event)
+    return startupPagePolicy
+  })
+  ipcMain.handle(DESKTOP_IPC.startupPageSet, async (event, policy: unknown) => {
+    assertProductSender(event)
+    if (!isStartupPagePolicy(policy)) throw new Error('desktop startup page: unsupported policy')
+    await new DesktopSettingsFile(app.getPath('userData')).saveStartupPage(policy)
+    startupPagePolicy = policy
+    return startupPagePolicy
+  })
   let channelRequests = 0
   ipcMain.handle(DESKTOP_IPC.updatesChannelSet, async (event, channel: unknown): Promise<DesktopChannelChangeResult> => {
     assertProductSender(event)
@@ -1329,7 +1344,16 @@ async function main(): Promise<void> {
     }
     openingWelcome ??= (async () => {
       welcomeWindow = await openWelcomeWindow(locale, {
-        enterWorkspace: async () => { await enterWorkspace() },
+        enterWorkspace: async () => {
+          await enterWorkspace()
+          if (startupPagePolicy !== 'once') return
+          try {
+            await writeStartupPageSeen(startupPageStatePath(app.getPath('userData')))
+          } catch (error) {
+            // Completion is not a credential or task prerequisite.
+            console.error('desktop startup page: completion state could not be saved', error)
+          }
+        },
       })
       const window = welcomeWindow
       window.once('closed', () => {
@@ -1356,8 +1380,26 @@ async function main(): Promise<void> {
     writeDesktopLocaleCache(app.getPath('userData'), locale.id)
     windowsLanguage = locale.id
     refreshApplicationMenu()
-    if (!enteredWorkspace) await showWelcome()
+    if (enteredWorkspace) { await enterWorkspace(); return }
+    const policy = startupPagePolicy
+    const seen = policy === 'once'
+      ? await readStartupPageSeen(startupPageStatePath(app.getPath('userData'))).catch((error: unknown) => {
+        console.error('desktop startup page: completion state could not be read', error)
+        return false
+      })
+      : false
+    const signedIn = policy === 'signed-out' ? await readSignedIn() : true
+    if (shouldShowStartupPage(policy, { seen, signedIn })) await showWelcome()
     else await enterWorkspace()
+  }
+
+  const readSignedIn = async (): Promise<boolean> => {
+    try {
+      return (await welcomeBackend?.account.state())?.status === 'credential-stored'
+    } catch {
+      // An unavailable account surface cannot prove a signed-in user, so keep the brand entry.
+      return false
+    }
   }
   focusPrimaryWindow = () => {
     if (quitting) return

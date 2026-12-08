@@ -13,6 +13,10 @@ Every Desktop process launch opens the branded startup page after the Host repor
 - Cancelling a quit that started from the startup page shows the page again.
 - Dock, tray, and `lepal://open` activation after the workspace is entered show the workspace rather than the page.
 
+## Startup policy
+
+`startupPage` in `desktop/settings.json` selects when the page appears: `every-launch` (default), `once`, or `signed-out`. Settings → General exposes the same choice, and the next launch applies it. `once` reads and writes the earlier `welcome.json` completion record. `signed-out` checks for stored account credentials and treats an unavailable account surface as signed out, so the page still appears.
+
 ## Copy
 
 The heading reads **LePal** /ˈlə pæl/ (LUH-pal), your **Le**asing **Pal**. Montserrat Medium 500 renders LePal, Le, and Pal; Light 300 renders the remaining letters, so the name explanation needs no additional font asset. The company vision replaces the inherited product slogan: 成为金融租赁行业的领先者 in Chinese and “To become a leader in the financial leasing industry” in English.

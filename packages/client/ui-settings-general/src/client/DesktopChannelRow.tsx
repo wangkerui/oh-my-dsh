@@ -4,7 +4,7 @@ import { Menu, Toast, IconWarningOutlineRegular, IconLoadingOutlineRegular, Icon
 import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import type { DesktopChannelSource } from './desktop-channel-source.ts'
 import type { DesktopUpdateChannel } from '../types.ts'
-import css from './DesktopChannelRow.module.css'
+import css from './DesktopSettingRow.module.css'
 
 /** Framework-bound shell state and explicit selection action. */
 export interface DesktopChannelRowInjected {

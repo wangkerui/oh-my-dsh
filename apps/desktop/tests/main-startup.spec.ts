@@ -61,6 +61,7 @@ const harness = await vi.hoisted(async () => {
   let quitCompleted = deferred()
   let policyBlocked = deferred()
   let embeddedPolicy: unknown
+  let accountStatus: 'signed-out' | 'credential-stored' = 'signed-out'
   let closeWindowsOnQuit = false
   let updateState: DesktopUpdateState = { phase: 'idle' }
   let platformDisposeDeferred: ReturnType<typeof deferred> | undefined
@@ -275,6 +276,8 @@ const harness = await vi.hoisted(async () => {
     get policyBlocked() { return policyBlocked },
     get embeddedPolicy() { return embeddedPolicy },
     set embeddedPolicy(value: unknown) { embeddedPolicy = value },
+    get accountStatus() { return accountStatus },
+    set accountStatus(value: 'signed-out' | 'credential-stored') { accountStatus = value },
     nextNavigation() { navigated = deferred(); return navigated.promise },
     nextHostStart() { hostStarted = deferred(); return hostStarted.promise },
     deferPlatformDispose() { platformDisposeDeferred = deferred(); return platformDisposeDeferred },
@@ -307,6 +310,7 @@ const harness = await vi.hoisted(async () => {
       navigated = deferred(); welcomeReady = deferred(); dialogShown = deferred(); quitCompleted = deferred()
       policyBlocked = deferred()
       embeddedPolicy = undefined
+      accountStatus = 'signed-out'
       fileDrag.install.mockReset()
       fileDrag.dispose.mockReset().mockResolvedValue(undefined)
       platformDisposeDeferred = undefined
@@ -440,7 +444,7 @@ vi.mock('../src/welcome-backend.ts', () => ({
       readStartupPreferences: async () => (await harness.hosts.at(-1)!.fetch()).json() as Promise<{ localePreference: string | null; themePreference: 'light' | 'dark' | 'system' }>,
       read: async (): Promise<unknown> => (await harness.hosts.at(-1)!.fetch()).json() as Promise<unknown>,
       save: async () => ({ ok: true }),
-      account: { watch: harness.watchAccount, state: async () => ({ status: 'signed-out', attempt: null }) },
+      account: { watch: harness.watchAccount, state: async () => ({ status: harness.accountStatus, attempt: null }) },
     }
   },
 }))
@@ -449,6 +453,14 @@ function configureTestAuthPopup(allow: boolean): void {
   const directory = join(harness.app.getPath('userData'), 'desktop')
   mkdirSync(directory, { recursive: true })
   writeFileSync(join(directory, 'settings.json'), JSON.stringify({ updates: { allowTestAuthPopupWindow: allow } }))
+}
+
+function configureStartupPage(policy: 'every-launch' | 'once' | 'signed-out'): void {
+  const directory = join(harness.app.getPath('userData'), 'desktop')
+  mkdirSync(directory, { recursive: true })
+  const path = join(directory, 'settings.json')
+  const current = existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) as Record<string, unknown> : {}
+  writeFileSync(path, JSON.stringify({ ...current, startupPage: policy }))
 }
 
 function invoke(channel: string, origin = channel === DESKTOP_IPC.boot ? 'app' : 'shell', ...args: unknown[]): unknown {
@@ -539,6 +551,60 @@ describe('desktop main startup', () => {
     expect(readFileSync(statePath, 'utf8')).toBe(legacyState)
     expect(welcome.destroyed).toBe(true)
     expect(harness.handlers.has(WELCOME_IPC.enter)).toBe(false)
+  })
+
+  it('reads and persists the startup page policy through product IPC', async () => {
+    await readyForUpdate()
+    expect(await invoke(DESKTOP_IPC.startupPageGet, 'app')).toBe('every-launch')
+    expect(await invoke(DESKTOP_IPC.startupPageSet, 'app', 'once')).toBe('once')
+    expect(await invoke(DESKTOP_IPC.startupPageGet, 'app')).toBe('once')
+    const path = join(harness.app.getPath('userData'), 'desktop', 'settings.json')
+    expect(JSON.parse(readFileSync(path, 'utf8')).startupPage).toBe('once')
+    await expect(invoke(DESKTOP_IPC.startupPageSet, 'app', 'first-run')).rejects.toThrow('unsupported policy')
+  })
+
+  it('skips the startup page for a one-time policy with a completion record', async () => {
+    configureStartupPage('once')
+    await import('../src/main.ts')
+    await harness.preparing.promise
+    harness.prepared.resolve()
+    await harness.hostStarted.promise
+    harness.hosts[0]!.ready.resolve()
+    await harness.windows[0]!.shown.promise
+    expect(harness.windows).toHaveLength(1)
+    expect(harness.handlers.has(WELCOME_IPC.enter)).toBe(false)
+  })
+
+  it('records completion when a one-time policy enters from the startup page', async () => {
+    configureStartupPage('once')
+    const statePath = join(harness.app.getPath('userData'), 'welcome.json')
+    rmSync(statePath, { force: true })
+    await import('../src/main.ts')
+    await harness.preparing.promise
+    harness.prepared.resolve()
+    await harness.hostStarted.promise
+    harness.hosts[0]!.ready.resolve()
+    await vi.waitFor(() => { expect(harness.windows).toHaveLength(2) })
+    const welcome = harness.windows[1]!
+    await welcome.shown.promise
+    expect(existsSync(statePath)).toBe(false)
+    const event = { sender: welcome.webContents, senderFrame: welcome.webContents.mainFrame }
+    await harness.handlers.get(WELCOME_IPC.enter)!(event)
+    expect(JSON.parse(readFileSync(statePath, 'utf8'))).toEqual({ version: 1, completed: true })
+  })
+
+  it.each([
+    ['credential-stored', 1],
+    ['signed-out', 2],
+  ] as const)('applies the signed-out policy with account status %s', async (status, windowCount) => {
+    harness.accountStatus = status
+    configureStartupPage('signed-out')
+    await import('../src/main.ts')
+    await harness.preparing.promise
+    harness.prepared.resolve()
+    await harness.hostStarted.promise
+    harness.hosts[0]!.ready.resolve()
+    await vi.waitFor(() => { expect(harness.windows).toHaveLength(windowCount) })
   })
 
   it.each([true, false])('selects the package manager before Host startup (packaged=%s)', async (packaged) => {

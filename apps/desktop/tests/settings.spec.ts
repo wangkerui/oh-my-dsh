@@ -23,7 +23,7 @@ it('creates a discoverable default file on first launch without touching other p
   const { userData, path } = fixture()
   rmSync(join(userData, 'desktop'), { recursive: true })
   writeFileSync(join(userData, 'keybindings.json'), 'existing shortcuts\n')
-  expect(await readDesktopSettings(userData)).toEqual({ updates: { allowTestAuthPopupWindow: false } })
+  expect(await readDesktopSettings(userData)).toEqual({ updates: { allowTestAuthPopupWindow: false }, startupPage: 'every-launch' })
   expect(readFileSync(path, 'utf8')).toBe('{\n  "updates": {\n    "allowTestAuthPopupWindow": false\n  }\n}\n')
   expect(readFileSync(join(userData, 'keybindings.json'), 'utf8')).toBe('existing shortcuts\n')
 })
@@ -81,4 +81,20 @@ it('continues with defaults even when warning output fails', async () => {
   vi.mocked(console.warn).mockImplementation(() => { throw new Error('output unavailable') })
   expect((await readDesktopSettings(userData)).updates.allowTestAuthPopupWindow).toBe(false)
   expect(readFileSync(path, 'utf8')).toBe('{')
+})
+
+it('defaults the startup page to every launch and reads an explicit policy', async () => {
+  const { userData, path } = fixture()
+  expect((await readDesktopSettings(userData)).startupPage).toBe('every-launch')
+  writeFileSync(path, '{"startupPage":"once"}')
+  expect((await readDesktopSettings(userData)).startupPage).toBe('once')
+  writeFileSync(path, '{"startupPage":"signed-out"}')
+  expect((await readDesktopSettings(userData)).startupPage).toBe('signed-out')
+})
+
+it.each(['first-run', 'every', 1, true, null])('falls back to every launch for an invalid startup policy: %s', async (value) => {
+  const { userData, path } = fixture()
+  writeFileSync(path, JSON.stringify({ startupPage: value }))
+  expect((await readDesktopSettings(userData)).startupPage).toBe('every-launch')
+  expect(console.warn).toHaveBeenCalledWith(expect.stringContaining(path), expect.any(Error))
 })

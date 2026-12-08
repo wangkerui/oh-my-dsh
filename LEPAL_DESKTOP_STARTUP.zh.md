@@ -13,6 +13,10 @@
 - 取消从启动页发起的退出会重新显示该页面。
 - 进入工作区后，Dock、托盘和 `lepal://open` 激活都显示工作区而不是启动页。
 
+## 启动策略
+
+`desktop/settings.json` 的 `startupPage` 选择页面何时出现：`every-launch`（默认）、`once` 或 `signed-out`。设置 → 通用提供同一选项，下次启动生效。`once` 读写更早的 `welcome.json` 完成记录。`signed-out` 检查已保存的账号凭据；账号界面不可用时按未登录处理，因此仍会显示页面。
+
 ## 文案
 
 主标题为 **LePal** /ˈlə pæl/（LUH-pal），your **Le**asing **Pal**。Montserrat Medium 500 用于 LePal、Le 和 Pal，Light 300 用于其余字母，因此名称释义不需要额外字体资源。公司愿景替代继承的产品标语：中文“成为金融租赁行业的领先者”，英文“To become a leader in the financial leasing industry”。
