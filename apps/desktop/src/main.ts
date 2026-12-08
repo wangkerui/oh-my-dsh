@@ -1112,7 +1112,7 @@ async function main(): Promise<void> {
     // The release has no separate build number; omit Electron's bundle version.
     version: '',
     copyright: 'Copyright © LePal',
-    credits: 'LePal (pronounced /ˈlə pæl/, LUH-pal) is an independent fork of DeepSeek Harness, licensed under MIT. Legal notices are in the application resources under legal/.',
+    credits: 'LePal (pronounced /ˈlə pæl/, LUH-pal) is an independent fork of DeepSeek Harness, licensed under MIT. Legal notices ship in the application’s legal/ directory.',
     iconPath: applicationIconPath,
   })
   // A custom application menu replaces Electron's default menu, so macOS needs
