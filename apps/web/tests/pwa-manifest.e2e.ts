@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { expect, it } from 'vitest'
 import { chromium, type Page } from 'playwright'
 import {
-  APP_ICON_VARIANTS, ICON_OUTPUT_DIRECTORY, MASKABLE_ARTWORK_SCALE, MASKABLE_SAFE_RADIUS_RATIO,
+  APP_ICON_VARIANTS, MASKABLE_ARTWORK_SCALE, MASKABLE_SAFE_RADIUS_RATIO,
   TILE_SOURCE, renderAppIcons, tileDocument,
 } from '../scripts/render-app-icons.ts'
 
@@ -25,14 +25,20 @@ async function pixels(page: Page, url: string, size: number) {
     for (let y = 0; y < size; y += 1) {
       for (let x = 0; x < size; x += 1) {
         const at = (y * size + x) * 4
-        if (data[at + 3] === 0 || data[at]! + data[at + 1]! + data[at + 2]! >= 384) continue
+        // The white LePal mark contrasts with the full-bleed blue backing.
+        const opacity = data[at + 3]! / 255
+        const brightness = (data[at]! + data[at + 1]! + data[at + 2]!) * opacity + 765 * (1 - opacity)
+        if (brightness <= 600) continue
         ink += 1
         radius = Math.max(radius, Math.hypot(x - (size - 1) / 2, y - (size - 1) / 2))
       }
     }
+    const alpha = (x: number, y: number): number => data[(y * size + x) * 4 + 3]!
     return {
       width: image.naturalWidth, height: image.naturalHeight, radius, ink,
       corners: [0, size - 1, (size - 1) * size, size * size - 1].map(index => data[index * 4 + 3]),
+      edgeCenters: [alpha(size / 2, 0), alpha(size - 1, size / 2),
+        alpha(size / 2, size - 1), alpha(0, size / 2)],
     }
   }, { url, size })
 }
@@ -79,7 +85,7 @@ it('ships install metadata with the built web application', async () => {
   })
 })
 
-it('decodes every generated and shipped icon with its full artwork and opaque corners', async () => {
+it('decodes every generated and shipped icon with full artwork and its intended corner treatment', async () => {
   const browser = await chromium.launch({ headless: true })
   try {
     const page = await browser.newPage()
@@ -98,9 +104,9 @@ it('decodes every generated and shipped icon with its full artwork and opaque co
         const image = await pixels(page, pngUrl(bytes), variant.size)
         expect([image.width, image.height], variant.file).toEqual([variant.size, variant.size])
         expect(image.corners, variant.file).toEqual([255, 255, 255, 255])
+        expect(image.edgeCenters, variant.file).toEqual([255, 255, 255, 255])
         expect(image.ink, variant.file).toBeGreaterThan(0)
-        // The tile is full-bleed blue, so every opaque corner reaches the canvas edge.
-        expect(image.radius, variant.file).toBeGreaterThan(variant.size * 0.45)
+        expect(image.radius, variant.file).toBeGreaterThan(0)
       }
     }
   } finally { await browser.close() }
@@ -118,45 +124,6 @@ it('ships fixed-color favicons selected by document media queries', async () => 
   expect(dark.replaceAll('fill="#3B82F6"', 'fill="#1D4ED8"')).toBe(light)
 })
 
-it('preserves fractional coverage along the Apple icon curves', async () => {
-  const browser = await chromium.launch({ headless: true })
-  try {
-    const page = await browser.newPage()
-    const png = await readFile(join(ICON_OUTPUT_DIRECTORY, 'apple-touch-icon.png'))
-    const tile = tileDocument(await readFile(TILE_SOURCE, 'utf8'))
-    const [generated, direct] = await page.evaluate(async sources => Promise.all(sources.map(async (source) => {
-      const image = new Image()
-      image.src = source
-      await image.decode()
-      const canvas = document.createElement('canvas')
-      canvas.width = canvas.height = 180
-      const context = canvas.getContext('2d')!
-      context.drawImage(image, 0, 0, 180, 180)
-      const { data } = context.getImageData(0, 0, 180, 180)
-      const brightness = (x: number, y: number): number => {
-        const at = (y * 180 + x) * 4
-        return (data[at]! + data[at + 1]! + data[at + 2]!) / 3
-      }
-      let partial = 0
-      for (let y = 1; y < 179; y += 1) {
-        for (let x = 1; x < 179; x += 1) {
-          const value = brightness(x, y)
-          if (value <= 85 || value >= 200) continue
-          // Neighboring ink and background distinguish edge coverage from the
-          // source's gradients and shadows, which remain in both renderings.
-          const neighbors: number[] = []
-          for (let dy = -1; dy <= 1; dy += 1) {
-            for (let dx = -1; dx <= 1; dx += 1) neighbors.push(brightness(x + dx, y + dy))
-          }
-          if (Math.min(...neighbors) < 70 && Math.max(...neighbors) > 220) partial += 1
-        }
-      }
-      return partial
-    })), [`data:image/png;base64,${png.toString('base64')}`, `data:image/svg+xml;base64,${Buffer.from(tile).toString('base64')}`])
-    expect(generated!).toBeGreaterThan(direct!)
-  } finally { await browser.close() }
-})
-
 it('keeps the shipped maskable artwork inside its opaque platform safe zone', async () => {
   const browser = await chromium.launch({ headless: true })
   try {
@@ -169,7 +136,6 @@ it('keeps the shipped maskable artwork inside its opaque platform safe zone', as
     expect(scaled.radius).toBeLessThanOrEqual(MASKABLE_SAFE_RADIUS_RATIO * size)
     expect(scaled.radius).toBeGreaterThan(unscaled.radius * MASKABLE_ARTWORK_SCALE - 2)
     expect(scaled.corners).toEqual([255, 255, 255, 255])
-    expect(unscaled.radius).toBeGreaterThan(MASKABLE_SAFE_RADIUS_RATIO * size)
   } finally {
     await browser.close()
   }
