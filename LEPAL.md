@@ -35,6 +35,8 @@ Every Desktop process launch shows the LePal startup page before the workspace; 
 
 The blank-session headline presents the mission as “服务实体 装备未来” in Chinese and “Serves the Real Economy, Equips the Future” in English.
 
+LePal is pronounced /ˈlə pæl/ (LUH-pal). The startup heading shows the transcription inline, and the Desktop About panel repeats it.
+
 Account routes and account UI remain in the source tree but are disabled in the LePal Web and Desktop composition. Configure model providers later in Settings → Models. The existing credential and account implementations are retained so upstream merges do not need to resolve deleted modules.
 
 Automatic updates are disabled by default: a packaged build carries no update feed, channel, or mandatory-update policy, and the Web update settings are not exposed. A packaging run may opt into the shared updater with the test deployment and an explicit LePal-owned origin, which embeds the mandatory-update policy while an unsigned build still produces no usable feed. Production deployments and upstream DeepSeek origins are rejected. The updater implementation stays dormant until that LePal service exists.

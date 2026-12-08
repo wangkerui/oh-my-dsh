@@ -15,7 +15,7 @@ Every Desktop process launch opens the branded startup page after the Host repor
 
 ## Copy
 
-The heading reads **LePal**, your **Le**asing **Pal**. Montserrat Medium 500 renders LePal, Le, and Pal; Light 300 renders the remaining letters, so the name explanation needs no additional font asset. The company vision replaces the inherited product slogan: 成为金融租赁行业的领先者 in Chinese and “To become a leader in the financial leasing industry” in English.
+The heading reads **LePal** /ˈlə pæl/ (LUH-pal), your **Le**asing **Pal**. Montserrat Medium 500 renders LePal, Le, and Pal; Light 300 renders the remaining letters, so the name explanation needs no additional font asset. The company vision replaces the inherited product slogan: 成为金融租赁行业的领先者 in Chinese and “To become a leader in the financial leasing industry” in English.
 
 ## Workspace entry
 

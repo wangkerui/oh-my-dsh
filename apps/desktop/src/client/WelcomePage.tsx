@@ -51,7 +51,11 @@ export function Welcome({ api }: { api: WelcomeApi }) {
     <main className="welcome">
       <img className="brand" src="assets/welcome-brand.svg" alt={m.welcomeBrand} width="472" height="40" />
       <div className="tagline">
-        <h1 id="welcome-heading">{renderEmphasis(m.welcomeHeading)}</h1>
+        <h1 id="welcome-heading">
+          <strong className="brand-name">{m.welcomeBrand}</strong>
+          <span className="phonetic" aria-hidden="true"> {m.welcomePronunciation}</span>
+          <span className="apposition">, {renderEmphasis(m.welcomeLeasingPal)}</span>
+        </h1>
         <p id="welcome-vision">{m.welcomeVision}</p>
       </div>
       <p id="welcome-error" className="welcome-error" role="alert" hidden={error === ''}>{error}</p>

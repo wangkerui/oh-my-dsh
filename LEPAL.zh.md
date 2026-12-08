@@ -35,6 +35,8 @@ lepal plugin --profile web list
 
 新会话空白页以使命作为标题：中文为“服务实体 装备未来”，英文为“Serves the Real Economy, Equips the Future”。
 
+LePal 读作 /ˈlə pæl/（LUH-pal）。启动页主标题内联展示该音标，Desktop 的“关于”面板也会重复说明。
+
 账号路由和账号 UI 仍保留在源码中，但在 LePal Web 与 Desktop 组合中禁用。稍后在设置 → 模型中配置 provider。现有凭证和账号实现保留，避免上游合并时需要处理已删除模块。
 
 自动更新默认关闭：打包版本不携带更新源、更新通道或强制更新策略，也不暴露 Web 更新设置。发布负责人可以在打包时选择 test 部署和显式配置的 LePal 自有 origin 来启用共享更新器，此时只写入强制更新策略，unsigned 构建仍不生成可用的更新源。production 部署和上游 DeepSeek 的 origin 会被拒绝。LePal 自有服务就绪前，更新器实现保持休眠。

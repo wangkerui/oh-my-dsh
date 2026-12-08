@@ -23,8 +23,8 @@ function mount(language = 'zh-CN', enterWorkspace = vi.fn(async () => {})): { ap
 
 describe('desktop welcome presentation', () => {
   it.each([
-    ['en', ['LePal', 'LePal, your Leasing Pal', 'To become a leader in the financial leasing industry', 'Get started']],
-    ['zh-CN', ['LePal', 'LePal, your Leasing Pal', '成为金融租赁行业的领先者', '开始使用']],
+    ['en', ['LePal', 'LePal /ˈlə pæl/, your Leasing Pal', 'To become a leader in the financial leasing industry', 'Get started']],
+    ['zh-CN', ['LePal', 'LePal /ˈlə pæl/, your Leasing Pal', '成为金融租赁行业的领先者', '开始使用']],
   ] as const)('renders the %s brand entry and company vision', (language, [brandName, heading, vision, action]) => {
     const { api } = mount(language)
     const image = document.querySelector('img')!
@@ -34,6 +34,7 @@ describe('desktop welcome presentation', () => {
     expect(image.getAttribute('alt')).toBe(brandName)
     expect(document.querySelector('#welcome-heading')?.textContent).toBe(heading)
     expect([...document.querySelectorAll('#welcome-heading strong')].map(node => node.textContent)).toEqual(['LePal', 'Le', 'Pal'])
+    expect(document.querySelector('#welcome-heading .phonetic')?.textContent?.trim()).toBe('/ˈlə pæl/')
     expect(document.querySelector('#welcome-vision')?.textContent).toBe(vision)
     expect(screen.getByRole('button', { name: action }).textContent).toBe(action)
     expect(document.activeElement).toBe(screen.getByRole('button', { name: action }))

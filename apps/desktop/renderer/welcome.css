@@ -118,6 +118,19 @@ body {
   font-weight: 500;
 }
 
+/* The pronunciation rides the heading but keeps the body face and caption size. */
+.tagline h1 .phonetic {
+  margin: 0 2px 0 8px;
+  color: var(--dsw-alias-label-tertiary);
+  font: 400 15px/24px var(--dsw-font-family);
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+.tagline h1 .apposition {
+  color: var(--dsw-alias-label-secondary);
+}
+
 .tagline p {
   margin: 0;
   font: 400 15px/24px var(--dsw-font-family);

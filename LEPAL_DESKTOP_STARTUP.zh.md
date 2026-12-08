@@ -15,7 +15,7 @@
 
 ## 文案
 
-主标题为 **LePal**, your **Le**asing **Pal**。Montserrat Medium 500 用于 LePal、Le 和 Pal，Light 300 用于其余字母，因此名称释义不需要额外字体资源。公司愿景替代继承的产品标语：中文“成为金融租赁行业的领先者”，英文“To become a leader in the financial leasing industry”。
+主标题为 **LePal** /ˈlə pæl/（LUH-pal），your **Le**asing **Pal**。Montserrat Medium 500 用于 LePal、Le 和 Pal，Light 300 用于其余字母，因此名称释义不需要额外字体资源。公司愿景替代继承的产品标语：中文“成为金融租赁行业的领先者”，英文“To become a leader in the financial leasing industry”。
 
 ## 进入工作区
 
