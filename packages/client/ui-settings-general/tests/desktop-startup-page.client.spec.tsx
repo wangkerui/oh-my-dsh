@@ -21,10 +21,12 @@ describe('desktop startup page row', () => {
     const { bridge } = mount()
     const trigger = await screen.findByRole('button', { name: 'Startup page' })
     expect(trigger.textContent).toContain('Every launch')
+    expect(screen.getByText('Applies to the next launch. The brand page appears on every app launch.')).toBeTruthy()
     fireEvent.click(trigger)
     fireEvent.click(await screen.findByRole('menuitem', { name: 'First launch only' }))
     await waitFor(() => { expect(bridge.set).toHaveBeenCalledWith('once') })
     await waitFor(() => { expect(trigger.textContent).toContain('First launch only') })
+    expect(screen.getByText('Applies to the next launch. The brand page appears only on the first launch.')).toBeTruthy()
   })
 
   it('renders the Chinese choices through the locale seat', async () => {

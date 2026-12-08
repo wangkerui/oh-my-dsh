@@ -18,6 +18,12 @@ const LABEL: Record<DesktopStartupPagePolicy, 'desktop.startup.every-launch' | '
 
 const POLICIES = ['every-launch', 'once', 'signed-out'] as const
 
+const DESCRIPTION: Record<DesktopStartupPagePolicy, 'desktop.startup.description.every-launch' | 'desktop.startup.description.once' | 'desktop.startup.description.signed-out'> = {
+  'every-launch': 'desktop.startup.description.every-launch',
+  once: 'desktop.startup.description.once',
+  'signed-out': 'desktop.startup.description.signed-out',
+}
+
 /**
  * Render the Desktop-only startup-page control without a Host settings dependency.
  * @param props - Shell bridge and localized copy.
@@ -55,7 +61,7 @@ export function DesktopStartupPageRow({ bridge, t }:
   return <div className={css.row} role="group" aria-label={t('desktop.startup.title')}>
     <div className={css.rowText}>
       <div className={css.title}>{t('desktop.startup.title')}</div>
-      <div className={css.description}>{t('desktop.startup.description')}</div>
+      <div className={css.description}>{t(policy === undefined ? 'desktop.startup.description' : DESCRIPTION[policy])}</div>
       {error !== undefined && <div role="alert">{t(error === 'read' ? 'desktop.startup.readError' : 'desktop.startup.saveError')}</div>}
     </div>
     <Menu open={open} onClose={() => { setOpen(false) }} portal align="end"
