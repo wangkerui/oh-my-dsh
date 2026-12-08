@@ -87,6 +87,7 @@
     "@deepseek-ai/dsh-client-ui-lepal-brand": "workspace:*",
     "@deepseek-ai/dsh-client-ui-lepal-skill-explorer": "workspace:*",
     "@deepseek-ai/dsh-client-ui-lepal-feedback": "workspace:*",
+    "@deepseek-ai/dsh-client-ui-lepal-changelog": "workspace:*",
     "@deepseek-ai/dsh-client-ui-chat": "workspace:*",
     "@deepseek-ai/dsh-client-ui-commands": "workspace:*",
     "@deepseek-ai/dsh-client-ui-context-menu": "workspace:*",

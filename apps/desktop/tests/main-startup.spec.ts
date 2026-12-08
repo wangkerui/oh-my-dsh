@@ -987,7 +987,9 @@ describe('desktop main startup', () => {
     const chinese = locale === 'zh-CN'
     expect(harness.dialog.showMessageBox).toHaveBeenLastCalledWith(expect.objectContaining({
       type: 'info', title: chinese ? '关于 LePal' : 'About LePal', message: 'LePal',
-      detail: chinese ? `版本 V1.0.0\n\n${zh.aboutAttribution}` : `Version V1.0.0\n\n${en.aboutAttribution}`,
+      detail: chinese
+        ? `版本 1.0.0\n\n${zh.aboutCopyright}\n\n${zh.aboutCredits}`
+        : `Version 1.0.0\n\n${en.aboutCopyright}\n\n${en.aboutCredits}`,
       buttons: [chinese ? '确定' : 'OK'], cancelId: 0,
     }))
     // A dialog that cannot open is logged, not surfaced as an unhandled rejection.
@@ -995,6 +997,16 @@ describe('desktop main startup', () => {
     ;(about!.click as () => void)()
     await vi.advanceTimersByTimeAsync(0)
     expect(console.error).toHaveBeenLastCalledWith(expect.objectContaining({ message: 'overlay unavailable' }))
+  })
+
+  it('refreshes the native About copy when the UI language changes', async () => {
+    await readyForUpdate()
+    const window = harness.windows[0]!
+    harness.ipcOn.mock.calls.find(([channel]) => channel === DESKTOP_IPC.localeChanged)![1](
+      { sender: window.webContents, senderFrame: window.webContents.mainFrame }, 'zh')
+    expect(harness.app.setAboutPanelOptions).toHaveBeenLastCalledWith(expect.objectContaining({
+      copyright: zh.aboutCopyright, credits: zh.aboutCredits,
+    }))
   })
 
   it.each(['missing-file', 'missing-field', 'disabled'] as const)('suppresses every test auth dialog for %s while continuing update checks', async (configuration) => {
