@@ -84,9 +84,9 @@ describe.skipIf(!existsSync(preload('preload-app')))('built sandboxed Desktop pr
       expect(send).toHaveBeenCalledWith('dsh-desktop:locale-changed', 'zh')
     } else {
       expect(exposed.has('dshWelcome')).toBe(true)
-      const bridge = exposed.get('dshWelcome') as { completeWelcome(): Promise<void> }
-      void bridge.completeWelcome()
-      expect(invoke).toHaveBeenCalledWith('dsh-welcome:complete')
+      const bridge = exposed.get('dshWelcome') as { enterWorkspace(): Promise<void> }
+      void bridge.enterWorkspace()
+      expect(invoke).toHaveBeenCalledWith('dsh-welcome:enter')
     }
   })
 })

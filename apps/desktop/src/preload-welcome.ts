@@ -1,4 +1,4 @@
-/** Localized welcome copy and its one completion action. */
+/** Localized startup-page copy and its one workspace entry action. */
 
 import { contextBridge, ipcRenderer } from 'electron'
 import { resolveDesktopLocale } from './locale.ts'
@@ -9,6 +9,6 @@ const locale = process.argv.find(argument => argument.startsWith(prefix))?.slice
 if (locale === undefined) throw new Error('desktop welcome: missing window locale')
 const api: WelcomeApi = {
   ...resolveDesktopLocale(locale),
-  completeWelcome: () => ipcRenderer.invoke(WELCOME_IPC.complete) as Promise<void>,
+  enterWorkspace: () => ipcRenderer.invoke(WELCOME_IPC.enter) as Promise<void>,
 }
 contextBridge.exposeInMainWorld('dshWelcome', api)

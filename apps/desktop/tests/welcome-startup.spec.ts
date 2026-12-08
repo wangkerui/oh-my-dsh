@@ -1,7 +1,8 @@
 vi.mock('../src/web-document.ts', () => ({
   authenticateWebHost: async () => 'test-cookie', serveWebDocument: vi.fn(), forwardWebRequest: vi.fn(), removeLegacyHostCookies: async () => {},
 }))
-/** One-time welcome startup uses Host preferences before entering the workspace. */
+/** Per-launch brand startup uses Host preferences before entering the workspace. */
+
 
 import { afterEach, expect, it, vi } from 'vitest'
 import type { BrowserWindowConstructorOptions } from 'electron'
@@ -14,7 +15,6 @@ const state = vi.hoisted(() => ({
   dialogLocale: undefined as (() => DesktopLocale) | undefined,
   beforeRead: vi.fn(async () => {}),
   beforeWelcome: vi.fn(async () => {}),
-  markComplete: vi.fn(async () => {}),
   quit: vi.fn(),
   startHost: vi.fn().mockResolvedValue({ url: 'http://127.0.0.1:3080/?token=test', injections: [] }),
   stopHost: vi.fn<() => Promise<void>>().mockResolvedValue(undefined),
@@ -129,11 +129,6 @@ vi.mock('../src/locale-cache.ts', () => ({
   readDesktopLocaleCache: () => undefined,
   writeDesktopLocaleCache: vi.fn(),
 }))
-vi.mock('../src/welcome-state.ts', () => ({
-  welcomeStatePath: (userData: string) => `${userData}/welcome.json`,
-  readWelcomeCompleted: async () => false,
-  writeWelcomeCompleted: state.markComplete,
-}))
 vi.mock('node:fs/promises', async importOriginal => ({
   ...await importOriginal<typeof import('node:fs/promises')>(),
   readFile: vi.fn(async () => '{}'),
@@ -171,7 +166,6 @@ it.each([false, true])('starts the brand-only welcome without carrying update fo
   state.preference = 'zh'
   state.themePreference = updated ? 'dark' : 'light'
   state.operations = undefined
-  state.markComplete.mockClear()
   if (updated) vi.stubGlobal('process', { ...process, platform: 'win32', argv: ['desktop', '--updated'] })
   vi.useFakeTimers()
   vi.stubEnv('DSH_CLIENT_VERSION', '1.2.3')
@@ -215,8 +209,7 @@ it.each([false, true])('starts the brand-only welcome without carrying update fo
   state.loadWorkspace.mockClear()
   expect(state.welcomeLocale).toMatchObject({ id: 'zh-CN' })
   expect(state.dialogLocale!().id).toBe('zh-CN')
-  await state.operations!.completeWelcome()
-  expect(state.markComplete).toHaveBeenCalledOnce()
+  await state.operations!.enterWorkspace()
   expect(state.loadWorkspace).not.toHaveBeenCalled()
   expect(state.showWorkspace).toHaveBeenCalledOnce()
   expect(state.moveTopWorkspace).not.toHaveBeenCalled()
@@ -246,5 +239,4 @@ it.each([false, true])('starts the brand-only welcome without carrying update fo
   expect(state.dialogLocale!().id).toBe('en')
   expect(state.menu).toHaveBeenCalledTimes(initialMenus + 1)
   expect(await bootstrap(event)).toEqual({ languages: ['en-US'], preference: 'en' })
-  expect(state.markComplete).toHaveBeenCalledOnce()
 })

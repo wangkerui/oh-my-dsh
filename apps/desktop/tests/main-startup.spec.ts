@@ -56,6 +56,7 @@ const harness = await vi.hoisted(async () => {
   let prepared = deferred()
   let hostStarted = deferred()
   let navigated = deferred()
+  let welcomeReady = deferred()
   let dialogShown = deferred()
   let quitCompleted = deferred()
   let policyBlocked = deferred()
@@ -136,6 +137,7 @@ const harness = await vi.hoisted(async () => {
       this.urls.push(path)
       this.webContents.mainFrame.url = path
       this.show()
+      if (path.endsWith(join('renderer', 'welcome.html'))) welcomeReady.resolve()
     })
     static getAllWindows() { return windows.filter(window => !window.destroyed) }
     setMenu() {}
@@ -268,6 +270,7 @@ const harness = await vi.hoisted(async () => {
     }),
     get preparing() { return preparing }, get prepared() { return prepared },
     get hostStarted() { return hostStarted }, get navigated() { return navigated },
+    get welcomeReady() { return welcomeReady },
     get dialogShown() { return dialogShown }, get quitCompleted() { return quitCompleted },
     get policyBlocked() { return policyBlocked },
     get embeddedPolicy() { return embeddedPolicy },
@@ -301,7 +304,7 @@ const harness = await vi.hoisted(async () => {
       nativeTheme.removeAllListeners()
       nativeTheme.themeSource = 'system'; nativeTheme.shouldUseDarkColors = false
       preparing = deferred(); prepared = deferred(); hostStarted = deferred()
-      navigated = deferred(); dialogShown = deferred(); quitCompleted = deferred()
+      navigated = deferred(); welcomeReady = deferred(); dialogShown = deferred(); quitCompleted = deferred()
       policyBlocked = deferred()
       embeddedPolicy = undefined
       fileDrag.install.mockReset()
@@ -517,9 +520,9 @@ afterEach(async () => {
 })
 
 describe('desktop main startup', () => {
-  it('shows the one-time brand welcome and records completion before entering the workspace', async () => {
+  it('shows the brand welcome despite a legacy completion record before entering the workspace', async () => {
     const statePath = join(harness.app.getPath('userData'), 'welcome.json')
-    rmSync(statePath, { force: true })
+    const legacyState = readFileSync(statePath, 'utf8')
     await import('../src/main.ts')
     await harness.preparing.promise
     harness.prepared.resolve()
@@ -531,11 +534,11 @@ describe('desktop main startup', () => {
     expect(welcome.loadFile).toHaveBeenCalledWith(join('desktop-test-app', 'renderer', 'welcome.html'))
     expect(harness.navigated.promise).toBeDefined()
     const event = { sender: welcome.webContents, senderFrame: welcome.webContents.mainFrame }
-    await harness.handlers.get(WELCOME_IPC.complete)!(event)
+    await harness.handlers.get(WELCOME_IPC.enter)!(event)
     await harness.navigated.promise
-    expect(JSON.parse(readFileSync(statePath, 'utf8'))).toEqual({ version: 1, completed: true })
+    expect(readFileSync(statePath, 'utf8')).toBe(legacyState)
     expect(welcome.destroyed).toBe(true)
-    expect(harness.handlers.has(WELCOME_IPC.complete)).toBe(false)
+    expect(harness.handlers.has(WELCOME_IPC.enter)).toBe(false)
   })
 
   it.each([true, false])('selects the package manager before Host startup (packaged=%s)', async (packaged) => {
@@ -1238,6 +1241,7 @@ describe('desktop main startup', () => {
         else expect(window.options).toMatchObject({ backgroundColor: '#00000000', vibrancy: 'sidebar' })
       })
       host.ready.resolve()
+      await enterThroughWelcome()
       await Promise.resolve(invoke(DESKTOP_IPC.boot))
       await vi.waitFor(() => { expect(window.show).toHaveBeenCalledOnce() })
       expect(host.fetch).toHaveBeenCalledOnce()
@@ -1626,6 +1630,14 @@ describe('desktop main startup', () => {
     expect(harness.openExternal).not.toHaveBeenCalled()
   })
 
+  async function enterThroughWelcome() {
+    await harness.welcomeReady.promise
+    const welcome = harness.windows.find(window =>
+      window.loadFile.mock.calls.some(([path]) => path.endsWith(join('renderer', 'welcome.html'))))!
+    const event = { sender: welcome.webContents, senderFrame: welcome.webContents.mainFrame }
+    await harness.handlers.get(WELCOME_IPC.enter)!(event)
+  }
+
   async function readyForUpdate() {
     await import('../src/main.ts')
     await harness.preparing.promise
@@ -1633,15 +1645,17 @@ describe('desktop main startup', () => {
     await harness.hostStarted.promise
     harness.hosts[0]!.ready.resolve()
     await harness.navigated.promise
+    await enterThroughWelcome()
+    harness.windows[0]!.hide.mockClear()
     return harness.hosts[0]!
   }
 
   it.each([
-    ['win32', ['--updated'], true],
-    ['win32', [], false],
-    ['darwin', ['--updated'], false],
-    ['linux', ['--updated'], false],
-  ] as const)('raises the first workspace only for a Windows installer restart (%s, %j)', async (platform, args, raises) => {
+    ['win32', ['--updated']],
+    ['win32', []],
+    ['darwin', ['--updated']],
+    ['linux', ['--updated']],
+  ] as const)('keeps ordinary workspace activation after the startup page (%s, %j)', async (platform, args) => {
     vi.stubGlobal('process', { ...process, platform, argv: ['desktop', ...args] })
     await import('../src/main.ts')
     await harness.preparing.promise
@@ -1650,17 +1664,14 @@ describe('desktop main startup', () => {
     harness.prepared.resolve()
     await harness.hostStarted.promise
     harness.hosts[0]!.ready.resolve()
-    await window.shown.promise
+    await enterThroughWelcome()
     expect(window.show).toHaveBeenCalledOnce()
-    expect(window.moveTop).toHaveBeenCalledTimes(raises ? 1 : 0)
-    expect(window.focus).toHaveBeenCalledTimes(raises ? 1 : 0)
+    expect(window.moveTop).not.toHaveBeenCalled()
+    expect(window.focus).not.toHaveBeenCalled()
     expect(window.setAlwaysOnTop).not.toHaveBeenCalled()
-    if (raises) {
-      expect(window.show.mock.invocationCallOrder[0]).toBeLessThan(window.moveTop.mock.invocationCallOrder[0]!)
-    }
     window.destroy()
     harness.app.emit('second-instance')
-    const replacement = harness.windows[1]!
+    const replacement = harness.windows.at(-1)!
     await replacement.shown.promise
     expect(replacement.show).toHaveBeenCalledOnce()
     expect(replacement.moveTop).not.toHaveBeenCalled()
@@ -2043,7 +2054,7 @@ describe('desktop main startup', () => {
     await harness.policyBlocked.promise
     const modal = harness.windows[0]!
     expect(modal).toBeDefined()
-    expect(harness.windows).toHaveLength(1)
+    expect(harness.windows.filter(window => !window.isDestroyed())).toHaveLength(1)
     const status = harness.handlers.get(MANDATORY_IPC.status)!
     const action = harness.handlers.get(MANDATORY_IPC.action)!
     const owned = { sender: modal.webContents, senderFrame: modal.webContents.mainFrame }
@@ -2597,7 +2608,7 @@ describe('desktop main startup', () => {
     expect(replacement.updateTasks.mock.calls).toEqual([['inspect']])
     expect(replacement.stop).not.toHaveBeenCalled()
     if (mandatory) {
-      expect(harness.windows).toHaveLength(1)
+      expect(harness.windows.filter(window => !window.isDestroyed())).toHaveLength(1)
       expect(harness.windows[0]!.isDestroyed()).toBe(false)
     }
   })
@@ -2634,7 +2645,7 @@ describe('desktop main startup', () => {
     expect(replacement.updateTasks.mock.calls).toEqual([['inspect']])
     expect(replacement.stop).not.toHaveBeenCalled()
     if (mandatory) {
-      expect(harness.windows).toHaveLength(1)
+      expect(harness.windows.filter(window => !window.isDestroyed())).toHaveLength(1)
       expect(harness.windows[0]!.isDestroyed()).toBe(false)
     }
   })
@@ -3020,7 +3031,7 @@ describe('desktop main startup', () => {
     expect(console.warn).toHaveBeenCalledWith('desktop login shell: /account/shell failed (timeout)')
     expect(harness.analytics).toHaveBeenCalledExactlyOnceWith({ eventName: 'desktop_app_launch', timestamp: Date.now(), attributes: {} })
     expect(harness.hosts[0]!.start).toHaveBeenCalledTimes(1)
-    expect(harness.windows).toHaveLength(1)
+    expect(harness.windows).toHaveLength(2)
     expect(window.urls).toEqual(['dsh-app://app/'])
   })
 

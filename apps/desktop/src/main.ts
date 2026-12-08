@@ -48,9 +48,7 @@ import { pruneCrashReports, RendererConsoleTail, writeCrashReport, type CrashRep
 import { OperationJournal } from './operation-journal.ts'
 import { runOperationReportJob, type OperationReportJobResult } from './operation-report-job.ts'
 import { openWelcomeWindow } from './welcome-window.ts'
-import { needsWelcome } from './welcome-api.ts'
 import { connectDesktopWelcome, type DesktopWelcomeBackend } from './welcome-backend.ts'
-import { readWelcomeCompleted, welcomeStatePath, writeWelcomeCompleted } from './welcome-state.ts'
 import { DesktopUpdateJournal } from './update-journal.ts'
 import { DesktopUpdatePreparationError } from './update-error.ts'
 import { DesktopUpdateSchedule, resolveDesktopUpdateScheduleConfig } from './update-schedule.ts'
@@ -420,8 +418,6 @@ async function main(): Promise<void> {
     if (failure?.status === 'rejected') throw failure.reason
   }
   let enteredWorkspace = false
-  // NSIS passes --updated when it launches the application after installation.
-  let raiseAfterUpdate = process.platform === 'win32' && process.argv.includes('--updated')
   let shellInstallerOwnsQuit = false
   let requireCleanStop = false
   let updateStoppedHost = false
@@ -615,12 +611,9 @@ async function main(): Promise<void> {
     return state
   }
 
-  const readWelcomeState = async () => {
+  const readWelcomePreferences = async () => {
     if (backend.host === undefined || welcomeBackend === undefined) throw new Error('desktop welcome: backend unavailable')
-    return {
-      ...await welcomeBackend.readStartupPreferences(),
-      completed: await readWelcomeCompleted(welcomeStatePath(app.getPath('userData'))),
-    }
+    return welcomeBackend.readStartupPreferences()
   }
   stopForRecovery = async () => {
     const reports = stopOperationReports()
@@ -1311,6 +1304,7 @@ async function main(): Promise<void> {
   }
   const enterWorkspace = async ({ activate = true }: { activate?: boolean } = {}): Promise<void> => {
     if (quitting) return
+    const fromWelcome = welcomeWindow !== undefined || openingWelcome !== undefined
     const window = mainWindow ?? createMainWindow()
     await navigateMain(applicationUrl)
     if (isQuitting() || recovery.active || window.isDestroyed()) return
@@ -1318,16 +1312,9 @@ async function main(): Promise<void> {
     if (activate) window.show()
     else window.showInactive()
     enteredWorkspace = true
-    if (welcomeWindow !== undefined) {
-      welcomeWindow.close()
-      window.webContents.send(DESKTOP_IPC.enterWorkspace)
-    }
+    if (welcomeWindow !== undefined) welcomeWindow.close()
+    if (fromWelcome) window.webContents.send(DESKTOP_IPC.enterWorkspace)
     welcomeWindow = undefined
-    if (raiseAfterUpdate) {
-      raiseAfterUpdate = false
-      window.moveTop()
-      window.focus()
-    }
     if (activate && development && process.env.DSH_DESKTOP_OPEN_DEVTOOLS !== '0') {
       window.webContents.openDevTools({ mode: 'detach' })
     }
@@ -1341,17 +1328,8 @@ async function main(): Promise<void> {
       return Promise.resolve()
     }
     openingWelcome ??= (async () => {
-      const statePath = welcomeStatePath(app.getPath('userData'))
       welcomeWindow = await openWelcomeWindow(locale, {
-        completeWelcome: async () => {
-          try {
-            await writeWelcomeCompleted(statePath)
-          } catch (error) {
-            // Welcome completion is not a credential or task prerequisite.
-            console.error('desktop welcome: completion state could not be saved', error)
-          }
-          await enterWorkspace()
-        },
+        enterWorkspace: async () => { await enterWorkspace() },
       })
       const window = welcomeWindow
       window.once('closed', () => {
@@ -1362,27 +1340,24 @@ async function main(): Promise<void> {
         if (process.platform === 'darwin') mainWindow?.destroy()
         else app.quit()
       })
-      if (isQuitting() || recovery.active || enteredWorkspace) window.close()
-      else mainWindow?.hide()
+      if (isQuitting() || recovery.active || enteredWorkspace) {
+        if (welcomeWindow === window) welcomeWindow = undefined
+        window.close()
+      } else mainWindow?.hide()
     })().finally(() => { openingWelcome = undefined })
     return openingWelcome
   }
   const openInitialWindow = async (): Promise<void> => {
     if (quitting || recovery.active) return
-    const state = await readWelcomeState()
+    const preferences = await readWelcomePreferences()
     if (isQuitting() || backend.state.phase !== 'ready') return
-    nativeTheme.themeSource = state.themePreference
-    locale = resolveDesktopStartupLocale(state.localePreference, systemLanguages)
+    nativeTheme.themeSource = preferences.themePreference
+    locale = resolveDesktopStartupLocale(preferences.localePreference, systemLanguages)
     writeDesktopLocaleCache(app.getPath('userData'), locale.id)
     windowsLanguage = locale.id
     refreshApplicationMenu()
-    if (!enteredWorkspace && needsWelcome(state)) {
-      // A later login must retain its own activation policy instead of replaying startup focus.
-      raiseAfterUpdate = false
-      await showWelcome()
-    } else {
-      await enterWorkspace()
-    }
+    if (!enteredWorkspace) await showWelcome()
+    else await enterWorkspace()
   }
   focusPrimaryWindow = () => {
     if (quitting) return

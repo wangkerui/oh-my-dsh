@@ -18,7 +18,7 @@ The public CLI command becomes `lepal` with no installed `dsh` alias. The TypeSc
 
 User data defaults to `~/.lepal`. LePal does not inspect or migrate `~/.dsh`; `DSH_HOME` remains the explicit override. Desktop and the CLI share the selected LePal home, while official DeepSeek Harness remains separately installable.
 
-First run is a one-time brand page with one Get started action. It stores completion in LePal Electron user data and performs no account, credential, endpoint, or model-discovery operation. The LePal Web and Desktop compositions omit the account routes and account UI while keeping the API-key provider available for later configuration in Models.
+Startup uses a brand-only page with one Get started action and performs no account, credential, endpoint, or model-discovery operation. [Recurring brand startup](../feature/2026-12-07-lepal-recurring-brand-startup.md) owns the per-process launch policy and the removal of completion persistence. The LePal Web and Desktop compositions omit the account routes and account UI while keeping the API-key provider available for later configuration in Models.
 
 P0 packages with updates disabled. A packaging run can opt into the shared updater with the test deployment and an explicit LePal-owned origin, which embeds the mandatory-update policy but produces no usable feed for an unsigned build; production deployments and upstream DeepSeek origins are rejected. Otherwise it writes no update feed or mandatory-update policy, performs no automatic or user-initiated check, and exposes no Web update settings. The shared updater implementation remains dormant for a future LePal-owned service. Signed builds require an explicit publisher name in addition to platform signing credentials.
 
@@ -38,7 +38,7 @@ Upstream documentation is not rewritten: LePal behavior lives in a new `LEPAL.md
 
 - Continuing on `le-pal-dev` was rejected because its branding, private gateway, bundled third-party plugin, and CI policy changes cannot be reviewed or reverted independently.
 - Renaming `@deepseek-ai/dsh-*` packages and internal `DSH_*` identifiers was rejected because it breaks plugin compatibility and upstream merging without improving user-visible identity.
-- Keeping the upstream account flow and API-key welcome was rejected because it depends on external `dsh://` completion pages and contradicts the one-time brand-only entry.
+- Keeping the upstream account flow and API-key welcome was rejected because it depends on external `dsh://` completion pages and contradicts the brand-only entry.
 - Keeping automatic updates pointed at the upstream service was rejected because LePal has no ownership of that namespace or signing identity.
 
 ## Verification
