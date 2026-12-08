@@ -21,6 +21,13 @@ export interface PreparedRuntimePatches {
   workspaceOnly: string[]
 }
 
+function lockDocument(text: string): Record<string, unknown> {
+  const documents = yaml.loadAll(text).filter((value): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value))
+  const document = documents.find(value => 'patchedDependencies' in value) ?? documents.at(-1)
+  if (document === undefined) throw new Error('desktop patches: lockfile is empty')
+  return document
+}
+
 function patchIdentity(spec: string): { name: string; version: string } {
   const separator = spec.lastIndexOf('@')
   const name = spec.slice(0, separator)
@@ -51,7 +58,7 @@ export function prepareRuntimePatches(
   const source = yaml.load(readFileSync(join(repositoryRoot, 'pnpm-workspace.yaml'), 'utf8')) as {
     patchedDependencies: Record<string, string>
   }
-  const sourceLock = yaml.load(readFileSync(join(repositoryRoot, 'pnpm-lock.yaml'), 'utf8')) as {
+  const sourceLock = lockDocument(readFileSync(join(repositoryRoot, 'pnpm-lock.yaml'), 'utf8')) as {
     patchedDependencies: Record<string, string>
   }
   for (const spec of Object.keys(source.patchedDependencies)) {

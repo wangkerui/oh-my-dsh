@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for guide.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/upgrade-guide/v0.2.2-rc.5/lepal-cli-command/guide.md
+/:
+  en: 311e026f96b40367
+  zh: 7554a8715c43b9dd
+/the-public-cli-executable-changes-from-dsh-to-lepal:
+  en: 26989d313e28c344
+  zh: 2514c1ea422c166b
+/the-public-cli-executable-changes-from-dsh-to-lepal/change:
+  en: 454e3bd7028efd8d
+  zh: 874aa814f9e91093
+/the-public-cli-executable-changes-from-dsh-to-lepal/migration:
+  en: 6efd56451d737252
+  zh: c27b48e84ae42f88

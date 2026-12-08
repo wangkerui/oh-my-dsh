@@ -60,15 +60,15 @@ describe('CLI help discovery', () => {
     const pages = await collectCliHelp(async (args) => {
       visited.push(args.join(' '))
       if (args.length === 0) return 'Usage: dsh [--profile] <name>\n'
-      if (args[0] === 'plugin') return 'Usage: dsh plugin --profile <name> <args...>\n'
+      if (args[0] === 'plugin') return 'Usage: lepal plugin --profile <name> <args...>\n'
       const selected = args[0] === '--profile' ? args.slice(1) : args
       if (selected[1] === 'nested') return 'Usage: nested\n'
       return `Usage: ${selected[0]} [command]\n\nCommands:\n  nested  Run the nested command\n`
     }, ['web'])
     expect(visited).toEqual(['', 'plugin', 'web', 'web nested', '--profile web'])
     expect(pages.map(page => page.invocations)).toEqual([
-      ['dsh'], ['dsh plugin'], ['dsh web', 'dsh --profile web'],
-      ['dsh web nested', 'dsh --profile web nested'],
+      ['lepal'], ['lepal plugin'], ['lepal web', 'lepal --profile web'],
+      ['lepal web nested', 'lepal --profile web nested'],
     ])
   })
 
@@ -78,14 +78,14 @@ describe('CLI help discovery', () => {
     const pages = await collectCliHelp(async (args) => {
       visited.push(args.join(' '))
       if (args.length === 0) return 'Usage: dsh\n'
-      if (args[0] === 'plugin') return 'Usage: dsh plugin\n'
+      if (args[0] === 'plugin') return 'Usage: lepal plugin\n'
       const selected = args[0] === '--profile' ? args.slice(1) : args
       return selected[1] === 'serve' || selected[1] === 's' ? 'Usage: web serve\n' : parent
     }, ['web'])
     expect(visited).toEqual(['', 'plugin', 'web', 'web serve', 'web s', 'web help', '--profile web'])
     expect(pages.map(page => page.invocations)).toEqual([
-      ['dsh'], ['dsh plugin'], ['dsh web', 'dsh web help', 'dsh --profile web', 'dsh --profile web help'],
-      ['dsh web serve', 'dsh web s', 'dsh --profile web serve', 'dsh --profile web s'],
+      ['lepal'], ['lepal plugin'], ['lepal web', 'lepal web help', 'lepal --profile web', 'lepal --profile web help'],
+      ['lepal web serve', 'lepal web s', 'lepal --profile web serve', 'lepal --profile web s'],
     ])
   })
 

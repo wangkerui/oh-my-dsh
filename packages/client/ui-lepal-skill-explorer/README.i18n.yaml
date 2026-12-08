@@ -1,0 +1,43 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/client/ui-lepal-skill-explorer/README.md
+/:
+  en: 84959fed9882fa48
+  zh: 376ce25d05a28176
+/deepseek-ai-dsh-client-ui-lepal-skill-explorer:
+  en: 8275bed657196237
+  zh: c4e5a8b7d7b6f80b
+/deepseek-ai-dsh-client-ui-lepal-skill-explorer/summary:
+  en: 2e99a5c3b78f3037
+  zh: 6111552fb8460907
+/deepseek-ai-dsh-client-ui-lepal-skill-explorer/table-of-contents:
+  en: d152484eb41ac6b4
+  zh: 9f0336825ccdaacd
+/deepseek-ai-dsh-client-ui-lepal-skill-explorer/use-this-package:
+  en: 43e822082a53fb82
+  zh: dc0ad5b369e4fa3f
+/deepseek-ai-dsh-client-ui-lepal-skill-explorer/use-this-package/when-to-choose-it:
+  en: 6ded56071bf3f630
+  zh: b70e40e5b5c09489
+/deepseek-ai-dsh-client-ui-lepal-skill-explorer/use-this-package/minimal-configuration:
+  en: 4eff999be7fa450e
+  zh: 33725552e196db49
+/deepseek-ai-dsh-client-ui-lepal-skill-explorer/understand-the-implementation:
+  en: 8e4ff1829e16649e
+  zh: 43e3a59b091ecefa
+/deepseek-ai-dsh-client-ui-lepal-skill-explorer/further-exploration:
+  en: 7e3a7ea8370e693d
+  zh: fe1fb587201998fb
+/deepseek-ai-dsh-client-ui-lepal-skill-explorer/model-experience:
+  en: e4f416d3f6b3df8a
+  zh: 22b2bd51b3e7a1f5
+/deepseek-ai-dsh-client-ui-lepal-skill-explorer/model-experience/kv-cache-effect:
+  en: a1703f40b74498e6
+  zh: ca5551f095849d52
+/deepseek-ai-dsh-client-ui-lepal-skill-explorer/known-limitations-and-deferred-work:
+  en: 66535409485b775c
+  zh: c844f299f94f1200
+/deepseek-ai-dsh-client-ui-lepal-skill-explorer/known-limitations-and-deferred-work/dev-note:
+  en: 4db1234097fee9a4
+  zh: 936c7025eeb87c10

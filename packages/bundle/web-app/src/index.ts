@@ -205,7 +205,7 @@ export function apply(ctx: Context, config: Config): void {
     )
   }
   if (ctx.webServer.protocol === 'http:' && !isLoopbackHost(boundHost)) {
-    console.warn(`dsh web: listening on ${boundHost} over plain HTTP; restrict this port to a trusted proxy or network`)
+    console.warn(`lepal web: listening on ${boundHost} over plain HTTP; restrict this port to a trusted proxy or network`)
   }
   // The bind URL belongs to this host. Under SSH, the operator reaches it
   // through a local forwarding address that this process cannot derive.
@@ -219,7 +219,7 @@ export function apply(ctx: Context, config: Config): void {
       runtimeCtx.shellEnv.register({
         name: 'web-runtime',
         variables: {
-          [DSH_WEB_URL]: { description: 'Advertised URL of the DeepSeek Harness Web GUI serving this session.' },
+          [DSH_WEB_URL]: { description: 'Advertised URL of the LePal Web GUI serving this session.' },
         },
         resolve: () => ({ [DSH_WEB_URL]: appRootUrl() }),
       })
@@ -238,15 +238,18 @@ export function apply(ctx: Context, config: Config): void {
       ctx.emit(ctx.webServer, 'webserver/entry-url', appRootUrl(), entries)
       ANNOUNCED_ROOTS.add(ctx[Context.root])
       if (config.printUrl) {
-        for (const entry of entries) console.log(`${entry.label}: ${entry.url}`)
+        for (const entry of entries) {
+          const label = entry.label === 'dsh web' ? 'lepal web' : entry.label
+          console.log(`${label}: ${entry.url}`)
+        }
       }
       const entry = entries.find(entry => entry.open)
       if (handoffBrowser && entry !== undefined) {
-        console.log('dsh web: opening the default browser; pass --no-open to disable')
+        console.log('lepal web: opening the default browser; pass --no-open to disable')
         opening = internals.openBrowser(entry.url, lifetime.signal).catch((error: unknown) => {
           if (lifetime.signal.aborted) return
           const reason = (error instanceof Error ? error.message : String(error)).replaceAll(entry.url, '[login URL]')
-          console.error(`web-app: could not open the default browser because ${reason}; use the dsh web URL printed at startup`)
+          console.error(`web-app: could not open the default browser because ${reason}; use the lepal web URL printed at startup`)
         })
       }
     }
@@ -255,7 +258,7 @@ export function apply(ctx: Context, config: Config): void {
     else {
       void settled.then(async () => {
         if (lifetime.signal.aborted) return
-        await auditStartupEntries(ctx[Context.root], 'dsh web', () => {})
+        await auditStartupEntries(ctx[Context.root], 'lepal web', () => {})
         announceReady()
       }).catch(() => {
         // The Loader/startup audit owns failure diagnostics; failed startup remains unpublished.

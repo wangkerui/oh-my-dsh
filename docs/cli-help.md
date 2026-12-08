@@ -9,29 +9,29 @@ Run `pnpm run gen-cli-help` to regenerate; run `pnpm run verify-cli-help` to che
 
 ## Contents
 
-- [`dsh`](#dsh)
-- [`dsh plugin`](#dsh-plugin)
-- [`dsh acp`](#dsh-acp)
-- [`dsh headless`](#dsh-headless)
-- [`dsh sdk`](#dsh-sdk)
-- [`dsh sdk-minimal`](#dsh-sdk-minimal)
-- [`dsh web`](#dsh-web)
+- [`lepal`](#lepal)
+- [`lepal plugin`](#lepal-plugin)
+- [`lepal acp`](#lepal-acp)
+- [`lepal headless`](#lepal-headless)
+- [`lepal sdk`](#lepal-sdk)
+- [`lepal sdk-minimal`](#lepal-sdk-minimal)
+- [`lepal web`](#lepal-web)
 
-<a id="dsh"></a>
-## `dsh`
+<a id="lepal"></a>
+## `lepal`
 
-Invocations: `dsh --help`
+Invocations: `lepal --help`
 
 ```text
-Usage: dsh [--profile] <name> [options] [app-args...]
-       dsh plugin --profile <name> <pnpm-args...>
+Usage: lepal [--profile] <name> [options] [app-args...]
+       lepal plugin --profile <name> <pnpm-args...>
 
-dsh: boot a DeepSeek Harness profile — an ordered stack of plugin-bundle patch
-layers under your own overrides.
+lepal: boot a LePal profile — an ordered stack of plugin-bundle patch layers
+under your own overrides.
 
 Arguments:
   args                           arguments for the booted profile's app (see:
-                                 dsh --profile <name> --help)
+                                 lepal --profile <name> --help)
 
 Options:
   -V, --version                  output the version number
@@ -47,24 +47,24 @@ Options:
                                  or --patch overlays and exit
 
 Examples:
-  dsh web                                   boot the web profile (same as: dsh --profile web)
-  dsh rescue --from-default-profile web
+  lepal web                                   boot the web profile (same as: lepal --profile web)
+  lepal rescue --from-default-profile web
                                             recreate rescue from the shipped web template, then boot it
-  dsh headless "run the tests"              answer one task, print the result, and exit
-  dsh tui --patch ./extra.yml               boot a custom profile with one extra overlay
-  dsh tui --resume <session>                arguments after the launcher flags reach the app
-  dsh web --help                            the web app's own flags and help
-  dsh plugin --profile tui add <package>    install a plugin into the tui profile
+  lepal headless "run the tests"              answer one task, print the result, and exit
+  lepal tui --patch ./extra.yml               boot a custom profile with one extra overlay
+  lepal tui --resume <session>                arguments after the launcher flags reach the app
+  lepal web --help                            the web app's own flags and help
+  lepal plugin --profile tui add <package>    install a plugin into the tui profile
 
 ```
 
-<a id="dsh-plugin"></a>
-## `dsh plugin`
+<a id="lepal-plugin"></a>
+## `lepal plugin`
 
-Invocations: `dsh plugin --help`
+Invocations: `lepal plugin --help`
 
 ```text
-Usage: dsh plugin [options] [args...]
+Usage: lepal plugin [options] [args...]
 
 manage a profile's plugins by forwarding the remaining arguments to pnpm in the
 profile directory
@@ -79,13 +79,13 @@ Options:
   -h, --help        show this help
 ```
 
-<a id="dsh-acp"></a>
-## `dsh acp`
+<a id="lepal-acp"></a>
+## `lepal acp`
 
-Invocations: `dsh acp --help`, `dsh --profile acp --help`
+Invocations: `lepal acp --help`, `lepal --profile acp --help`
 
 ```text
-Usage: dsh --profile acp [options]
+Usage: lepal --profile acp [options]
 
 Serve automation clients over Agent Client Protocol stdio.
 
@@ -93,17 +93,17 @@ Options:
   -h, --help  show this help
 
 Example:
-  dsh --profile acp     serve ACP until the client disconnects
+  lepal --profile acp     serve ACP until the client disconnects
 
 ```
 
-<a id="dsh-headless"></a>
-## `dsh headless`
+<a id="lepal-headless"></a>
+## `lepal headless`
 
-Invocations: `dsh headless --help`, `dsh --profile headless --help`
+Invocations: `lepal headless --help`, `lepal --profile headless --help`
 
 ```text
-Usage: dsh --profile headless [options] [task...]
+Usage: lepal --profile headless [options] [task...]
 
 Answer one task and exit; the answer goes to stdout and diagnostics to stderr.
 
@@ -125,60 +125,60 @@ Options:
   -h, --help                  show this help
 
 Examples:
-  dsh --profile headless "run the tests"          answer one task and exit
-  echo "run the tests" | dsh --profile headless   read the task from stdin
-  dsh --profile headless --json "run the tests"   emit machine-readable run events
-  dsh --profile headless --session-id session-… "continue"   resume an existing Session
-  dsh --profile headless --permission-mode workspace-write --add-dir /repo/.git "commit the fix"
+  lepal --profile headless "run the tests"          answer one task and exit
+  echo "run the tests" | lepal --profile headless   read the task from stdin
+  lepal --profile headless --json "run the tests"   emit machine-readable run events
+  lepal --profile headless --session-id session-… "continue"   resume an existing Session
+  lepal --profile headless --permission-mode workspace-write --add-dir /repo/.git "commit the fix"
                                                         grant shared Git metadata for this task
 
 ```
 
-<a id="dsh-sdk"></a>
-## `dsh sdk`
+<a id="lepal-sdk"></a>
+## `lepal sdk`
 
-Invocations: `dsh sdk --help`, `dsh --profile sdk --help`
+Invocations: `lepal sdk --help`, `lepal --profile sdk --help`
 
 ```text
-Usage: dsh --profile sdk [options]
+Usage: lepal --profile sdk [options]
 
-Serve DeepSeek Harness SDK clients over stdio JSON-RPC.
+Serve LePal SDK clients over stdio JSON-RPC.
 
 Options:
   -h, --help  show this help
 
 Example:
-  dsh --profile sdk     serve one SDK runtime until its client disconnects
+  lepal --profile sdk     serve one SDK runtime until its client disconnects
 
 ```
 
-<a id="dsh-sdk-minimal"></a>
-## `dsh sdk-minimal`
+<a id="lepal-sdk-minimal"></a>
+## `lepal sdk-minimal`
 
-Invocations: `dsh sdk-minimal --help`, `dsh --profile sdk-minimal --help`
+Invocations: `lepal sdk-minimal --help`, `lepal --profile sdk-minimal --help`
 
 ```text
-Usage: dsh --profile sdk-minimal [options]
+Usage: lepal --profile sdk-minimal [options]
 
-Serve DeepSeek Harness SDK clients over stdio JSON-RPC.
+Serve LePal SDK clients over stdio JSON-RPC.
 
 Options:
   -h, --help  show this help
 
 Example:
-  dsh --profile sdk-minimal     serve one SDK runtime until its client disconnects
+  lepal --profile sdk-minimal     serve one SDK runtime until its client disconnects
 
 ```
 
-<a id="dsh-web"></a>
-## `dsh web`
+<a id="lepal-web"></a>
+## `lepal web`
 
-Invocations: `dsh web --help`, `dsh --profile web --help`
+Invocations: `lepal web --help`, `lepal --profile web --help`
 
 ```text
-Usage: dsh --profile web [options]
+Usage: lepal --profile web [options]
 
-Serve the DeepSeek Harness browser UI.
+Serve the LePal browser UI.
 
 Options:
   --host <host>                  bind address: one concrete IPv4 or IPv6 literal
@@ -199,13 +199,13 @@ Options:
   -h, --help                     show this help
 
 Examples:
-  dsh --profile web                          serve on the composed host and port
-  dsh --profile web --no-open                serve without opening a browser
-  dsh --profile web --port 8080              serve on another port
-  dsh --profile web --host 10.0.0.7          bind one local interface address
-  dsh --profile web --public-url https://app.example/ui/ --trusted-host app.example
+  lepal --profile web                          serve on the composed host and port
+  lepal --profile web --no-open                serve without opening a browser
+  lepal --profile web --port 8080              serve on another port
+  lepal --profile web --host 10.0.0.7          bind one local interface address
+  lepal --profile web --public-url https://app.example/ui/ --trusted-host app.example
                                              advertise a prefix-stripping HTTPS proxy entry and admit its authority
-  dsh --profile web --tls-cert ./server-chain.pem --tls-key ./server-key.pem
+  lepal --profile web --tls-cert ./server-chain.pem --tls-key ./server-key.pem
                                              serve HTTPS with an existing certificate and key
 
 ```

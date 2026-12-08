@@ -24,7 +24,7 @@ export type NotificationFilter = (notification: HarnessNotification) => boolean
 export interface HarnessClientOptions {
   /** Answer or dismiss runtime questions; observe the signal to release host work on runtime cancellation. */
   onUserQuestion?: (request: SdkUserQuestionRequest, context: { signal: AbortSignal }) => Promise<SdkUserQuestionResult>
-  /** Absolute or caller-relative dsh CLI module; omitted resolves this package's same-version dependency. */
+  /** Absolute or caller-relative lepal CLI module; omitted resolves the same-version dependency's `bin.lepal` entry. */
   dshBin?: string
   /** Named profile serving the SDK protocol (default `sdk`). */
   profile?: string
@@ -32,7 +32,7 @@ export interface HarnessClientOptions {
   patches?: string[]
   /** Explicit Harness home for this child; relative paths resolve before spawn. */
   dshHome?: string
-  /** Working directory for the dsh process itself. */
+  /** Working directory for the LePal CLI process itself. */
   processCwd?: string
   /**
    * The complete child environment, read when {@link HarnessClient.start}

@@ -27,6 +27,24 @@ it('serves the Web entry and assets without starting or contacting a Host', asyn
   expect((await serveWebDocument(new Request('dsh-app://app/missing.js'), root)).status).toBe(404)
 })
 
+it('injects the installed Desktop version into the application document only', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'desktop-web-version-'))
+  roots.push(root)
+  await writeFile(join(root, 'index.html'), '<html><head></head><body></body></html>')
+  const app = await (await serveWebDocument(new Request('dsh-app://app/'), root, '9.9.9')).text()
+  expect(app).toContain('globalThis.__LEPAL_APP_VERSION__ = "9.9.9"')
+  const shell = await (await serveWebDocument(new Request('dsh-app://shell/index.html'), root)).text()
+  expect(shell).not.toContain('__LEPAL_APP_VERSION__')
+})
+
+it('requires the Host authentication exchange and retains only its cookie value', async () => {
+  const fetch = vi.fn().mockResolvedValueOnce(new Response(null, { status: 303, headers: { 'set-cookie': 'session=owned; HttpOnly; SameSite=Strict' } }))
+    .mockResolvedValueOnce(new Response('unauthorized', { status: 401 }))
+  vi.stubGlobal('fetch', fetch)
+  expect(await authenticateWebHost('http://127.0.0.1:1234/?token=owned')).toBe('session=owned')
+  await expect(authenticateWebHost('http://127.0.0.1:1234/')).rejects.toThrow('authentication failed')
+})
+
 it('forwards upload bytes and cancellation with Host credentials while keeping the response streaming', async () => {
   const body = new ReadableStream({ start(controller) { controller.enqueue(new TextEncoder().encode('stream')); controller.close() } })
   const fetch = vi.fn().mockResolvedValue(new Response(body, { headers: { 'content-encoding': 'gzip', 'set-cookie': 'private' } }))

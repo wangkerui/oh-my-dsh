@@ -107,7 +107,7 @@ describe('headless terminal failures', () => {
     const result = await test.run(json)
     expect(failures).toHaveLength(1)
     expect(result.code).toBe(1)
-    expect(result.err).toBe(`dsh: summary ${failedEvent} unavailable\n`)
+    expect(result.err).toBe(`lepal: summary ${failedEvent} unavailable\n`)
     if (json) {
       const events = result.out.trim().split('\n').map(line => JSON.parse(line) as { type: string; message?: string })
       expect(events.at(-1)).toEqual({ type: 'error', message: `summary ${failedEvent} unavailable` })
@@ -136,8 +136,8 @@ describe('headless terminal failures', () => {
     // wake runs it, then the second delivery runs in its own Turn, so neither
     // result is lost to the hook failure and the last answer is the final one.
     await expect(test.run()).resolves.toEqual(recover
-      ? { code: 0, out: 'recovered\n', err: '' }
-      : { code: 1, out: 'waiting\n', err: 'dsh: UNKNOWN: summary hook failed\n' })
+      ? { code: 0, out: 'summary\n', err: '' }
+      : { code: 1, out: 'waiting\n', err: 'lepal: UNKNOWN: summary hook failed\n' })
     const [agent] = test.ctx.agents.list()
     const admitted = (agent?.session.snapshotEvents() ?? [])
       .flatMap(event => event.type === 'user/message' && event.data.source.kind === 'user' ? [event.data.content] : [])

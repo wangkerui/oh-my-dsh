@@ -7,15 +7,25 @@ const MIME: Readonly<Record<string, string>> = {
   '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.json': 'application/json',
   '.woff2': 'font/woff2', '.png': 'image/png', '.ico': 'image/x-icon',
 }
-const BOOT = '<script>globalThis.__DSH_BOOT_READY__ = Promise.withResolvers()</script>'
+/**
+ * Boot script for the application document. Desktop injects the installed
+ * `app.getVersion()` so Settings reports the same version as About.
+ * @param appVersion - installed version, or undefined for shell-owned pages.
+ * @returns the inline script placed at the start of `<head>`.
+ */
+function bootScript(appVersion?: string): string {
+  const version = appVersion === undefined ? '' : `;globalThis.__LEPAL_APP_VERSION__ = ${JSON.stringify(appVersion)}`
+  return `<script>globalThis.__DSH_BOOT_READY__ = Promise.withResolvers()${version}</script>`
+}
 
 /**
  * Read an application-owned static asset; the index waits for asynchronous Host injections.
  * @param request - Local application request.
  * @param root - Packaged Web dist directory.
+ * @param appVersion - Installed Desktop version injected into the application document.
  * @returns Static response, or a missing/invalid path response.
  */
-export async function serveWebDocument(request: Request, root: string): Promise<Response> {
+export async function serveWebDocument(request: Request, root: string, appVersion?: string): Promise<Response> {
   if (!['GET', 'HEAD'].includes(request.method)) return new Response(null, { status: 405 })
   const url = new URL(request.url)
   let pathname: string
@@ -29,7 +39,7 @@ export async function serveWebDocument(request: Request, root: string): Promise<
     throw error
   }
   const content = pathname === '/' || pathname === '/index.html'
-    ? body.toString().replace('<head>', '<head>' + BOOT) : new Uint8Array(body)
+    ? body.toString().replace('<head>', '<head>' + bootScript(appVersion)) : new Uint8Array(body)
   return new Response(request.method === 'HEAD' ? null : content, {
     headers: { 'content-type': MIME[extname(target)] ?? 'application/octet-stream' },
   })

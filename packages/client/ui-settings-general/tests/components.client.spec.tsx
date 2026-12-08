@@ -37,7 +37,7 @@ import { DesktopUpdateBadge } from '../src/client/DesktopUpdateIndicator.tsx'
 import { HostReleasePrompt, type HostReleasePromptProps } from '../src/client/HostReleasePrompt.tsx'
 import type { DesktopUpdateView } from '../src/types.ts'
 
-afterEach(() => { cleanup(); vi.unstubAllEnvs() })
+afterEach(() => { cleanup(); vi.unstubAllEnvs(); vi.unstubAllGlobals() })
 
 // The seat's key domain is settings ∪ common; the stub answers from the
 // package dictionary and falls back to the key like the real chain.
@@ -324,6 +324,18 @@ describe('current version', () => {
     render(<CurrentVersionRow {...kit} t={translate} useChannel={inactiveUseChannel} />)
     expect(screen.getByText(expected)).toBeTruthy()
     expect(screen.queryByRole('button')).toBeNull()
+  })
+
+  it('prefers the installed Desktop version injected by the application document', () => {
+    vi.stubEnv('DSH_CLIENT_VERSION', '1.2.3-rc.4')
+    vi.stubGlobal('__LEPAL_APP_VERSION__', '9.9.9')
+    const translate: TriggerContentProps['t'] = (key, params) => {
+      let text = (en as Record<string, string>)[key] ?? key
+      for (const [name, value] of Object.entries(params ?? {})) text = text.replace(`{${name}}`, String(value))
+      return text
+    }
+    render(<CurrentVersionRow {...kit} t={translate} />)
+    expect(screen.getByText('Current version: 9.9.9')).toBeTruthy()
   })
 
   it('omits the row when a partial build has no version metadata', () => {

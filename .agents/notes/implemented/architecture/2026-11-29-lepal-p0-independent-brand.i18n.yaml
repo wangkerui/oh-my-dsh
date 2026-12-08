@@ -1,0 +1,22 @@
+# Bilingual-pair consistency record for 2026-11-29-lepal-p0-independent-brand.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/implemented/architecture/2026-11-29-lepal-p0-independent-brand.md
+/agent-note-lepal-p0-independent-product-identity:
+  en: bcd1b93a4ae396d2
+  zh: fb7e4682657a2d30
+/agent-note-lepal-p0-independent-product-identity/problem:
+  en: 08c46e0c6c9e8289
+  zh: 180ddaabed58b634
+/agent-note-lepal-p0-independent-product-identity/decision:
+  en: 63ed2abc75d2f516
+  zh: a0dcc8152b037613
+/agent-note-lepal-p0-independent-product-identity/consequences:
+  en: b2cf208091d646fa
+  zh: 54fa698031e492aa
+/agent-note-lepal-p0-independent-product-identity/alternatives-considered:
+  en: 1fce5da7f686cc2b
+  zh: 09d148d57d7ebf52
+/agent-note-lepal-p0-independent-product-identity/verification:
+  en: 573569196d38baba
+  zh: a562c849d3121b7a

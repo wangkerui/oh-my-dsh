@@ -5,7 +5,7 @@ import { dirname, isAbsolute, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { readDesktopPackageSettings as readSettings } from './desktop-file-settings.mjs'
 import { resolveDesktopAppId, resolveMacOSNotarizationEnvironment, resolveMacOSSigningEnvironment, resolveNpmRegistry } from './desktop-release-environment.mjs'
-import { resolveDesktopAutoUpdateConfig } from '@deepseek-ai/dsh-desktop-publisher/desktop-auto-update-environment.mjs'
+import { resolveDesktopAutoUpdateConfig, resolveDesktopAutoUpdateEnvironment } from '@deepseek-ai/dsh-desktop-publisher/desktop-auto-update-environment.mjs'
 import { createWindowsTokenSigner } from './windows-sign.mjs'
 import { resolveDesktopPolicyEnvironment } from './desktop-policy-environment.mjs'
 import { validateMacOSSignatureCacheDirectory } from './macos-signature-cache-directory.mjs'
@@ -15,10 +15,11 @@ import { resolveWindowsPackageSettings } from './windows-package-settings.mjs'
 import { resolveDesktopTargetBuildPaths } from './desktop-build-paths.mjs'
 
 const APP_ROOT = fileURLToPath(new URL('..', import.meta.url))
-const SHARED_SETTING = /^(?:DSH_DESKTOP_(?:APP_ID|AUTO_UPDATE_ENV|NPM_REGISTRY|MANDATORY_UPDATE_(?:CONFIG|(?:TEST|PROD)_ORIGIN))|DOWNLOAD_TEST_RELEASE_ID|DOWNLOAD_PROD_EO_ZONE_ID|DOWNLOAD_(?:TEST|PROD)_(?:ORIGIN|COS_BUCKET|COS_SECRET_ID|COS_SECRET_KEY))$/u
+const LEPAL_APP_ID = 'com.lepal.harness'
+const SHARED_SETTING = /^(?:DSH_DESKTOP_(?:APP_ID|AUTO_UPDATE_ENV|UPDATES_DISABLED|PUBLISHER_NAME|NPM_REGISTRY|MANDATORY_UPDATE_(?:CONFIG|(?:TEST|PROD)_ORIGIN))|DOWNLOAD_TEST_RELEASE_ID|DOWNLOAD_PROD_EO_ZONE_ID|DOWNLOAD_(?:TEST|PROD)_(?:ORIGIN|COS_BUCKET|COS_SECRET_ID|COS_SECRET_KEY))$/u
 const WINDOWS_SETTING = /^DSH_DESKTOP_WINDOWS_(?:CER_FILE|SIGNTOOL|KEY_CONTAINER|TOKEN_PIN|SIGNATURE_CACHE_DIR|SIGNATURE_CACHE_CONCURRENCY|PACK_CONCURRENCY|COMPRESSION_LEVEL)$/u
 const MACOS_SETTING = /^(?:DSH_DESKTOP_MACOS_(?:SIGNING_IDENTITY|TEAM_ID|SIGNATURE_CACHE_DIR|PACK_CONCURRENCY|ZIP_COMPRESSION_LEVEL|DOWNLOAD_PROXY|NOTARIZATION_PROXY)|APPLE_(?:API_KEY|API_KEY_ID|API_ISSUER|ID|APP_SPECIFIC_PASSWORD|TEAM_ID|KEYCHAIN|KEYCHAIN_PROFILE)|CSC_(?:LINK|KEY_PASSWORD))$/u
-const AMBIENT_RELEASE_SETTING = /^(?:DSH_DESKTOP_(?:APP_ID|AUTO_UPDATE_ENV|MANDATORY_UPDATE_.*|WINDOWS_.*|MACOS_.*)|APPLE_.*|(?:WIN_)?CSC_.*|DOWNLOAD_(?:TEST|PROD)_.*)$/iu
+const AMBIENT_RELEASE_SETTING = /^(?:DSH_DESKTOP_(?:APP_ID|AUTO_UPDATE_ENV|UPDATES_DISABLED|PUBLISHER_NAME|MANDATORY_UPDATE_.*|WINDOWS_.*|MACOS_.*)|APPLE_.*|(?:WIN_)?CSC_.*|DOWNLOAD_(?:TEST|PROD)_.*)$/iu
 
 /**
  * Select local macOS test defaults without reading dotenv files or inheriting release settings.
@@ -28,7 +29,8 @@ const AMBIENT_RELEASE_SETTING = /^(?:DSH_DESKTOP_(?:APP_ID|AUTO_UPDATE_ENV|MANDA
 export function localMacOSPackageEnvironment(environment = process.env) {
   return {
     ...Object.fromEntries(Object.entries(environment).filter(([name]) => !AMBIENT_RELEASE_SETTING.test(name))),
-    DSH_DESKTOP_APP_ID: 'com.deepseek.harness',
+    DSH_DESKTOP_APP_ID: 'com.lepal.harness',
+    DSH_DESKTOP_UPDATES_DISABLED: '1',
     DSH_DESKTOP_UNSIGNED: '1',
   }
 }
@@ -71,7 +73,7 @@ export function loadDesktopPackageEnvironment(platform, environment = process.en
     : /^DSH_DESKTOP_MACOS_(?:SIGNATURE_CACHE_DIR|PACK_CONCURRENCY|ZIP_COMPRESSION_LEVEL|DOWNLOAD_PROXY|NOTARIZATION_PROXY)$/u
   const settings = readSettings(path, name => preset === undefined
     ? SHARED_SETTING.test(name) || platformSetting.test(name)
-    : /^(?:DSH_DESKTOP_(?:APP_ID|AUTO_UPDATE_ENV|NPM_REGISTRY|MANDATORY_UPDATE_(?:CONFIG|(?:TEST|PROD)_ORIGIN))|DOWNLOAD_TEST_(?:ORIGIN|RELEASE_ID))$/u.test(name) || publicPlatformSetting.test(name))
+    : /^(?:DSH_DESKTOP_(?:APP_ID|AUTO_UPDATE_ENV|UPDATES_DISABLED|PUBLISHER_NAME|NPM_REGISTRY|MANDATORY_UPDATE_(?:CONFIG|(?:TEST|PROD)_ORIGIN))|DOWNLOAD_TEST_(?:ORIGIN|RELEASE_ID))$/u.test(name) || publicPlatformSetting.test(name))
   if (preset !== undefined) {
     if (settings.DSH_DESKTOP_AUTO_UPDATE_ENV !== preset) throw new Error('desktop package: preset deployment must match its name')
     if (!options.unsigned && (platform === 'darwin' || !options.prepareOnly)) {
@@ -111,7 +113,48 @@ function requireReadableFile(environment, name) {
 }
 
 /**
+ * Parse one configured service origin and reject the upstream DeepSeek namespace.
+ * @param {string} value Configured origin.
+ * @param {string} name Environment variable used in diagnostics.
+ * @returns {void}
+ */
+function requireLePalServiceOrigin(value, name) {
+  let url
+  try { url = new URL(value) }
+  catch { throw new Error(`desktop package: ${name} must be an absolute HTTPS origin`) }
+  if (url.protocol !== 'https:' || url.username !== '' || url.password !== '' || url.pathname !== '/'
+    || url.search !== '' || url.hash !== '') {
+    throw new Error(`desktop package: ${name} must be an HTTPS origin without credentials, path, query, or fragment`)
+  }
+  if (url.hostname === 'deepseek.com' || url.hostname.endsWith('.deepseek.com')) {
+    throw new Error(`desktop package: ${name} must name a LePal-owned origin, not the upstream DeepSeek service`)
+  }
+}
+
+/**
+ * Require an explicit LePal update service before a LePal build embeds update configuration.
+ * The test deployment owns the origin; the production deployment is the fixed upstream service.
+ * @param {NodeJS.ProcessEnv} environment Selected packaging settings.
+ * @returns {void}
+ */
+function requireLePalUpdateService(environment) {
+  if (resolveDesktopAutoUpdateEnvironment(environment) !== 'test') {
+    throw new Error('desktop package: LePal updates require the test deployment with a LePal-owned origin, or DSH_DESKTOP_UPDATES_DISABLED=1')
+  }
+  const updateOrigin = environment.DOWNLOAD_TEST_ORIGIN?.trim()
+  if (updateOrigin === undefined || updateOrigin === '') {
+    throw new Error('desktop package: LePal requires DOWNLOAD_TEST_ORIGIN or DSH_DESKTOP_UPDATES_DISABLED=1')
+  }
+  requireLePalServiceOrigin(updateOrigin, 'DOWNLOAD_TEST_ORIGIN')
+  const policyOrigin = environment.DSH_DESKTOP_MANDATORY_UPDATE_TEST_ORIGIN?.trim()
+  if (policyOrigin !== undefined && policyOrigin !== '') {
+    requireLePalServiceOrigin(policyOrigin, 'DSH_DESKTOP_MANDATORY_UPDATE_TEST_ORIGIN')
+  }
+}
+
+/**
  * Validate the packaging mode before preparation without invoking a token or Apple's services.
+ * A LePal build embeds update configuration only for the test deployment with explicit, non-upstream origins.
  * @param {NodeJS.ProcessEnv} environment Selected local defaults or file-owned release settings.
  * @param {{ platform: 'win32' | 'darwin', arch: string }} target Selected release target.
  * @param {{ unsigned?: boolean, prepareOnly?: boolean, skipNotarization?: boolean }} options Explicit packaging mode.
@@ -119,13 +162,19 @@ function requireReadableFile(environment, name) {
  */
 export function validateDesktopPackageEnvironment(environment, target, options = {}) {
   resolveDesktopTargetBuildPaths(environment, target.platform, target.arch)
-  resolveDesktopAppId(environment)
+  const appId = resolveDesktopAppId(environment)
   resolveNpmRegistry(environment)
-  if (target.platform !== 'darwin' || !options.unsigned) resolveDesktopPolicyEnvironment(environment)
+  const updatesDisabled = environment.DSH_DESKTOP_UPDATES_DISABLED === '1'
+  if (appId === LEPAL_APP_ID && !updatesDisabled) requireLePalUpdateService(environment)
+  if (!updatesDisabled && (target.platform !== 'darwin' || !options.unsigned)) resolveDesktopPolicyEnvironment(environment)
+  if (appId === LEPAL_APP_ID && !options.unsigned && !options.prepareOnly
+    && (environment.DSH_DESKTOP_PUBLISHER_NAME === undefined || environment.DSH_DESKTOP_PUBLISHER_NAME.trim() === '')) {
+    throw new Error('desktop package: signed LePal builds require DSH_DESKTOP_PUBLISHER_NAME')
+  }
   if (target.platform === 'darwin') resolveMacOSPackageSettings(environment)
   else resolveWindowsPackageSettings(environment)
   if (options.unsigned) return
-  if (!options.prepareOnly) resolveDesktopAutoUpdateConfig(environment, target.platform, target.arch)
+  if (!options.prepareOnly && !updatesDisabled) resolveDesktopAutoUpdateConfig(environment, target.platform, target.arch)
   if (target.platform === 'win32') {
     if (!options.prepareOnly) createWindowsTokenSigner({
       certificateFile: environment.DSH_DESKTOP_WINDOWS_CER_FILE,

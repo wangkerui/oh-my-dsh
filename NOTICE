@@ -1,0 +1,29 @@
+LePal
+Copyright (c) 2026 LePal
+
+LePal is an independent fork of DeepSeek Harness. The inherited source is
+Copyright (c) 2026 DeepSeek and is licensed under the MIT License; see LICENSE.
+
+LePal additions and modifications are Copyright (c) 2026 LePal and are
+licensed under the MIT License.
+
+This product includes an adapted version of the skill-creator skill from
+Anthropic's "skills" repository:
+
+  https://github.com/anthropics/skills/tree/main/skills/skill-creator
+
+Original work copyright 2026 Anthropic, PBC.
+Licensed under the Apache License, Version 2.0.
+The adapted files, their license, and their notice ship under
+skills/skill-creator/ in the LePal Skill Explorer package. LePal changes are
+recorded in that notice.
+
+Third-party software is listed in THIRD_PARTY_NOTICES.md. LePal-specific
+assets and non-npm components are listed in LEPAL_THIRD_PARTY_NOTICES.md.
+
+"DeepSeek", "DeepSeek Harness", and related marks are trademarks of DeepSeek.
+LePal is not affiliated with, endorsed by, or sponsored by DeepSeek.
+
+The feedback entry opens a third-party collection page in the user's browser.
+That page is not operated by LePal and is governed by its own terms and
+privacy policy.

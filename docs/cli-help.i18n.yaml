@@ -9,26 +9,26 @@
   en: b7174eab3476579d
   zh: 5ddab967320e3cff
 /dsh-cli-help/contents:
-  en: 00308bcc6dc90afd
-  zh: 16f7442b76686a02
-/dsh-cli-help/dsh:
-  en: e0695abcf7d8b521
-  zh: 712c23b3c8a115ca
-/dsh-cli-help/dsh-plugin:
-  en: adad99c125d0ac51
-  zh: f11024971184f737
-/dsh-cli-help/dsh-acp:
-  en: bcb0f84577ce5f03
-  zh: 4382e617006849db
-/dsh-cli-help/dsh-headless:
-  en: 878a1dd78017964d
-  zh: bb43d91b4beb9bda
-/dsh-cli-help/dsh-sdk:
-  en: 701f239c5157dedb
-  zh: ee11be2932b05ce4
-/dsh-cli-help/dsh-sdk-minimal:
-  en: 8f0d7548d299ffd3
-  zh: fa2262e70d6819a0
-/dsh-cli-help/dsh-web:
-  en: 5d073104e8954cc8
-  zh: 91cd28f7c6ac96ac
+  en: 73e9866ec6c01fc8
+  zh: 0068b98d0614cb94
+/dsh-cli-help/lepal:
+  en: 07010b5761f97445
+  zh: 9a6a4d0821bdfbbb
+/dsh-cli-help/lepal-plugin:
+  en: fe9f43f801439136
+  zh: d1a8b58dd37d6234
+/dsh-cli-help/lepal-acp:
+  en: 0831d0a42860aa71
+  zh: 02c13577bca0f6c0
+/dsh-cli-help/lepal-headless:
+  en: 2652b5443df837f6
+  zh: 0dff6691d4a314b5
+/dsh-cli-help/lepal-sdk:
+  en: 40e29846a95691b4
+  zh: b079245d4b4296dd
+/dsh-cli-help/lepal-sdk-minimal:
+  en: eae192dff0fe8f3a
+  zh: efea7e985b0b780f
+/dsh-cli-help/lepal-web:
+  en: 15ec318ab504be89
+  zh: 8de08d6be968ebd0

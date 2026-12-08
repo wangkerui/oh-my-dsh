@@ -1,53 +1,57 @@
 {
   "darwin:en-US": {
     "menu": [
-      { "label": "About DeepSeek Harness", "role": "about" },
+      { "label": "About LePal", "role": "about" },
       { "type": "separator" }
     ],
     "options": {
-      "applicationName": "DeepSeek Harness",
+      "applicationName": "LePal",
       "applicationVersion": "1.0.0",
       "version": "",
-      "copyright": "",
+      "copyright": "Copyright © LePal",
+      "credits": "LePal is an independent fork of DeepSeek Harness, licensed under MIT. Legal notices are in the application resources under legal/.",
       "iconPath": "<app icon>"
     }
   },
   "darwin:zh-CN": {
     "menu": [
-      { "label": "关于 DeepSeek Harness", "role": "about" },
+      { "label": "关于 LePal", "role": "about" },
       { "type": "separator" }
     ],
     "options": {
-      "applicationName": "DeepSeek Harness",
+      "applicationName": "LePal",
       "applicationVersion": "1.0.0",
       "version": "",
-      "copyright": "",
+      "copyright": "Copyright © LePal",
+      "credits": "LePal is an independent fork of DeepSeek Harness, licensed under MIT. Legal notices are in the application resources under legal/.",
       "iconPath": "<app icon>"
     }
   },
   "win32:zh-CN": {
     "menu": [
-      { "label": "关于 DeepSeek Harness" },
+      { "label": "关于 LePal" },
       { "type": "separator" }
     ],
     "options": {
-      "applicationName": "DeepSeek Harness",
+      "applicationName": "LePal",
       "applicationVersion": "1.0.0",
       "version": "",
-      "copyright": "",
+      "copyright": "Copyright © LePal",
+      "credits": "LePal is an independent fork of DeepSeek Harness, licensed under MIT. Legal notices are in the application resources under legal/.",
       "iconPath": "<app icon>"
     }
   },
   "win32:en-US": {
     "menu": [
-      { "label": "About DeepSeek Harness" },
+      { "label": "About LePal" },
       { "type": "separator" }
     ],
     "options": {
-      "applicationName": "DeepSeek Harness",
+      "applicationName": "LePal",
       "applicationVersion": "1.0.0",
       "version": "",
-      "copyright": "",
+      "copyright": "Copyright © LePal",
+      "credits": "LePal is an independent fork of DeepSeek Harness, licensed under MIT. Legal notices are in the application resources under legal/.",
       "iconPath": "<app icon>"
     }
   }

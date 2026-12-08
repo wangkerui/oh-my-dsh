@@ -114,11 +114,53 @@ describe('Desktop local packaging configuration', () => {
     const local = localMacOSPackageEnvironment(parent)
     expect(local).toEqual({
       PATH: parent.PATH, HTTPS_PROXY: parent.HTTPS_PROXY, DSH_DESKTOP_NPM_REGISTRY: parent.DSH_DESKTOP_NPM_REGISTRY,
-      DSH_DESKTOP_APP_ID: 'com.deepseek.harness', DSH_DESKTOP_UNSIGNED: '1',
+      DSH_DESKTOP_APP_ID: 'com.lepal.harness', DSH_DESKTOP_UNSIGNED: '1', DSH_DESKTOP_UPDATES_DISABLED: '1',
     })
     expect(() => { validateDesktopPackageEnvironment(local, MACOS, { unsigned: true }) }).not.toThrow()
     expect(parent.DSH_DESKTOP_UNSIGNED).toBe('0')
     expect(parent.DSH_DESKTOP_APP_ID).toBe('com.example.release')
+  })
+
+  it('accepts a LePal release that selects an explicit LePal-owned update service', () => {
+    const environment = {
+      ...RELEASE, DSH_DESKTOP_APP_ID: 'com.lepal.harness', DSH_DESKTOP_AUTO_UPDATE_ENV: 'test',
+      DOWNLOAD_TEST_ORIGIN: 'https://updates.lepal.example.com',
+    }
+    expect(() => { validateDesktopPackageEnvironment(environment, WINDOWS, { unsigned: true }) }).not.toThrow()
+  })
+
+  it('requires an explicit update service for a LePal release without the disabled switch', () => {
+    expect(() => {
+      validateDesktopPackageEnvironment({ ...POLICY, DSH_DESKTOP_APP_ID: 'com.lepal.harness' }, WINDOWS, { unsigned: true })
+    }).toThrow('DOWNLOAD_TEST_ORIGIN')
+  })
+
+  it('rejects a LePal release that reuses the upstream production update service', () => {
+    const environment = { ...RELEASE, DSH_DESKTOP_APP_ID: 'com.lepal.harness', DSH_DESKTOP_AUTO_UPDATE_ENV: 'production' }
+    expect(() => { validateDesktopPackageEnvironment(environment, WINDOWS, { unsigned: true }) })
+      .toThrow('LePal updates require the test deployment')
+  })
+
+  it('rejects an upstream update origin for a LePal release', () => {
+    const environment = {
+      ...RELEASE, DSH_DESKTOP_APP_ID: 'com.lepal.harness', DOWNLOAD_TEST_ORIGIN: 'https://download.deepseek.com',
+    }
+    expect(() => { validateDesktopPackageEnvironment(environment, WINDOWS, { unsigned: true }) })
+      .toThrow('DOWNLOAD_TEST_ORIGIN must name a LePal-owned origin')
+  })
+
+  it('rejects an upstream mandatory-update policy origin for a LePal release', () => {
+    const environment = {
+      ...RELEASE, DSH_DESKTOP_APP_ID: 'com.lepal.harness',
+      DSH_DESKTOP_MANDATORY_UPDATE_TEST_ORIGIN: 'https://policy.deepseek.com',
+    }
+    expect(() => { validateDesktopPackageEnvironment(environment, WINDOWS, { unsigned: true }) })
+      .toThrow('DSH_DESKTOP_MANDATORY_UPDATE_TEST_ORIGIN must name a LePal-owned origin')
+  })
+
+  it('keeps updates disabled as the LePal default', () => {
+    const environment = { ...RELEASE, DSH_DESKTOP_APP_ID: 'com.lepal.harness', DSH_DESKTOP_UPDATES_DISABLED: '1' }
+    expect(() => { validateDesktopPackageEnvironment(environment, WINDOWS, { unsigned: true }) }).not.toThrow()
   })
 
   it('takes cache concurrency from the Windows file and defaults to four without ambient overrides', async () => {
@@ -260,7 +302,7 @@ describe('Desktop local packaging configuration', () => {
     const local = localMacOSPackageEnvironment({})
     expect(() => { validateDesktopPackageEnvironment(local, MACOS, { unsigned: true }) }).not.toThrow()
     expect(() => { validateDesktopPackageEnvironment(local, MACOS) })
-      .toThrow('DSH_DESKTOP_MANDATORY_UPDATE_TEST_ORIGIN')
+      .toThrow('DSH_DESKTOP_PUBLISHER_NAME')
     expect(() => { validateDesktopPackageEnvironment(RELEASE, MACOS) }).toThrow('DSH_DESKTOP_MACOS_SIGNING_IDENTITY')
   })
 

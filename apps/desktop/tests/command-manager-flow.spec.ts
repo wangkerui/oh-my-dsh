@@ -9,7 +9,7 @@ import type { MessageBoxOptions, MessageBoxReturnValue } from 'electron'
 import { DesktopCommandManager } from '../src/command-management.ts'
 import { en, zh, type DesktopMessages } from '../src/locale.ts'
 
-const external = vi.hoisted(() => ({ shell: null as string | null, cancelAuthorization: false, elevations: 0 }))
+const external = vi.hoisted(() => ({ shell: null as string | null, cancelAuthorization: false, elevations: 0, shellProbe: '' }))
 
 vi.mock('node:os', async (importOriginal) => {
   const actual = await importOriginal<typeof import('node:os')>()
@@ -21,7 +21,11 @@ vi.mock('node:child_process', async (importOriginal) => {
   const { promisify } = await import('node:util')
   const execute = promisify(actual.execFile)
   const invoke = async (file: string, args: string[], options: ExecFileOptions) => {
-    if (file !== '/usr/bin/osascript') return execute(file, args, options)
+    if (file !== '/usr/bin/osascript') {
+      const probe = args.find(argument => argument.includes('command -v'))
+      if (probe !== undefined) external.shellProbe = probe
+      return execute(file, args, options)
+    }
     external.elevations++
     // Exercise AppleScript's real stdout/error transport without authorizing an OS mutation.
     return execute(file, external.cancelAuthorization ? ['-e', 'error number -128']
@@ -30,7 +34,7 @@ vi.mock('node:child_process', async (importOriginal) => {
   return { ...actual, execFile: Object.assign(vi.fn(), { [promisify.custom]: invoke }) }
 })
 
-afterEach(() => { external.shell = null; external.cancelAuthorization = false; external.elevations = 0 })
+afterEach(() => { external.shell = null; external.cancelAuthorization = false; external.elevations = 0; external.shellProbe = '' })
 
 async function fixture(options: {
   failure?: string
@@ -52,13 +56,13 @@ async function fixture(options: {
   await writeFile(join(worker, 'package.json'), '{"type":"module"}\n')
   const state = {
     fingerprint: 'a'.repeat(64), managed: options.managed ?? false, available: true, kind: options.managed ? 'symlink' : 'file',
-    destination: join(root, process.platform === 'win32' ? 'dsh.cmd' : 'dsh'),
+    destination: join(root, process.platform === 'win32' ? 'lepal.cmd' : 'lepal'),
     directory: root, launcher: join(root, 'desktop-dsh'),
-    activeCommand: options.managed && !options.shadowed ? join(root, process.platform === 'win32' ? 'dsh.cmd' : 'dsh') : join(root, 'other-dsh'),
+    activeCommand: options.managed && !options.shadowed ? join(root, process.platform === 'win32' ? 'lepal.cmd' : 'lepal') : join(root, 'other-lepal'),
   }
   if (process.platform === 'darwin') {
     const shell = join(root, 'lookup-shell')
-    await writeFile(shell, '#!/bin/sh\nprintf "\\0DSH_COMMAND\\0"\ncat "$(dirname "$0")/selected-command"\nprintf "\\0"\n', { mode: 0o755 })
+    await writeFile(shell, '#!/bin/sh\nprintf "\\0LEPAL_COMMAND\\0"\ncat "$(dirname "$0")/selected-command"\nprintf "\\0"\n', { mode: 0o755 })
     await writeFile(join(root, 'selected-command'), state.activeCommand + '\n')
     external.shell = shell
   }
@@ -97,6 +101,14 @@ it('requires confirmation before replacing an existing command', async () => {
   await f.manager.show()
   expect(f.show.mock.calls[1]![0]).toMatchObject({ message: en.cliCommandSwitch, defaultId: 1, cancelId: 1 })
   expect(await f.calls()).toEqual([{ operation: 'inspect' }])
+})
+
+it.skipIf(process.platform !== 'darwin')('looks up the LePal command instead of the upstream dsh command', async () => {
+  const f = await fixture()
+  f.show.mockResolvedValue({ response: 1, checkboxChecked: false })
+  await f.manager.show()
+  expect(external.shellProbe).toContain('command -v lepal')
+  expect(external.shellProbe).not.toContain('command -v dsh')
 })
 
 it('passes the displayed fingerprint and reports a stale worker refusal', async () => {
