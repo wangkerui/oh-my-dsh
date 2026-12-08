@@ -41,6 +41,20 @@ export interface DesktopUpdateView {
   readonly opening: boolean
 }
 
+/** When the Desktop brand page appears at process startup. */
+export type DesktopStartupPagePolicy = 'every-launch' | 'once' | 'signed-out'
+
+/** Shell-owned startup-page policy exposed through the isolated preload. */
+export interface DesktopStartupPageBridge {
+  /** @returns Policy applied by the next process launch. */
+  get(): Promise<DesktopStartupPagePolicy>
+  /**
+   * @param policy - Explicit user choice to persist for the next launch.
+   * @returns The persisted policy; the running launch keeps its current decision.
+   */
+  set(policy: DesktopStartupPagePolicy): Promise<DesktopStartupPagePolicy>
+}
+
 /** Shell-owned channel choices exposed through the isolated preload. */
 export type DesktopUpdateChannel = 'nightly' | 'stable'
 

@@ -11,21 +11,21 @@ const html = readFileSync(join(import.meta.dirname, '../renderer/welcome.html'),
 const brand = readFileSync(join(import.meta.dirname, '../renderer/assets/welcome-brand.svg'), 'utf8')
 afterEach(cleanup)
 
-function mount(language = 'zh-CN', completeWelcome = vi.fn(async () => {})): { api: WelcomeApi; completeWelcome: typeof completeWelcome } {
+function mount(language = 'zh-CN', enterWorkspace = vi.fn(async () => {})): { api: WelcomeApi; enterWorkspace: typeof enterWorkspace } {
   cleanup()
   const api: WelcomeApi = {
     ...resolveDesktopLocale(language),
-    completeWelcome,
+    enterWorkspace,
   }
   render(<Welcome api={api} />)
-  return { api, completeWelcome }
+  return { api, enterWorkspace }
 }
 
 describe('desktop welcome presentation', () => {
   it.each([
-    ['en', ['LePal', 'LePal', 'Build potential. Explore intelligence.', 'Get started']],
-    ['zh-CN', ['LePal', 'LePal', '组装无限可能，共探智能上限', '开始使用']],
-  ] as const)('renders the %s brand-only entry', (language, [brandName, heading, description, action]) => {
+    ['en', ['LePal', 'LePal /ˈlə pæl/, your Leasing Pal', 'To become a leader in the financial leasing industry', 'Get started']],
+    ['zh-CN', ['LePal', 'LePal /ˈlə pæl/, your Leasing Pal', '成为金融租赁行业的领先者', '开始使用']],
+  ] as const)('renders the %s brand entry and company vision', (language, [brandName, heading, vision, action]) => {
     const { api } = mount(language)
     const image = document.querySelector('img')!
     expect(document.documentElement.lang).toBe(language)
@@ -33,7 +33,9 @@ describe('desktop welcome presentation', () => {
     expect(image.getAttribute('src')).toBe('assets/welcome-brand.svg')
     expect(image.getAttribute('alt')).toBe(brandName)
     expect(document.querySelector('#welcome-heading')?.textContent).toBe(heading)
-    expect(document.querySelector('#welcome-description')?.textContent).toBe(description)
+    expect([...document.querySelectorAll('#welcome-heading strong')].map(node => node.textContent)).toEqual(['LePal', 'Le', 'Pal'])
+    expect(document.querySelector('#welcome-heading .phonetic')?.textContent?.trim()).toBe('/ˈlə pæl/')
+    expect(document.querySelector('#welcome-vision')?.textContent).toBe(vision)
     expect(screen.getByRole('button', { name: action }).textContent).toBe(action)
     expect(document.activeElement).toBe(screen.getByRole('button', { name: action }))
     expect(document.querySelector('form')).toBeNull()
@@ -43,12 +45,12 @@ describe('desktop welcome presentation', () => {
 
   it('prevents a competing completion and shows a retryable failure', async () => {
     const pending = Promise.withResolvers<undefined>()
-    const completeWelcome = vi.fn(() => pending.promise)
-    mount('en', completeWelcome)
+    const enterWorkspace = vi.fn(() => pending.promise)
+    mount('en', enterWorkspace)
     const button = screen.getByRole('button', { name: 'Get started' })
     fireEvent.click(button)
     fireEvent.click(button)
-    expect(completeWelcome).toHaveBeenCalledOnce()
+    expect(enterWorkspace).toHaveBeenCalledOnce()
     expect(button).toHaveProperty('disabled', true)
     expect(button.getAttribute('aria-busy')).toBe('true')
     pending.reject(new Error('private startup failure'))
@@ -56,7 +58,7 @@ describe('desktop welcome presentation', () => {
     expect(document.querySelector('#welcome-error')?.textContent).toBe('Could not open the workspace. Please try again.')
     expect(document.body.textContent).not.toContain('private startup failure')
     fireEvent.click(button)
-    expect(completeWelcome).toHaveBeenCalledTimes(2)
+    expect(enterWorkspace).toHaveBeenCalledTimes(2)
   })
 
   it('keeps visible copy in locale dictionaries and denies network access', () => {

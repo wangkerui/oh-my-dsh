@@ -2,34 +2,19 @@
 
 import type { DesktopLocale } from './locale.ts'
 
-/** Private native welcome channels, installed only while its window exists. */
+/** Private native startup-page channels, installed only while its window exists. */
 export const WELCOME_IPC = {
-  complete: 'dsh-welcome:complete',
+  enter: 'dsh-welcome:enter',
 } as const
 
-/** Host-owned operations used by the welcome window. */
+/** Host-owned operations used by the startup page. */
 export interface WelcomeOperations {
   /**
-   * Record completion and enter the workspace.
+   * Enter the workspace from the per-launch brand page.
    * @returns completion after the main window becomes visible.
    */
-  completeWelcome(): Promise<void>
+  enterWorkspace(): Promise<void>
 }
 
-/** The renderer receives localized copy and the only completion operation. */
+/** The renderer receives localized copy and the only workspace entry operation. */
 export type WelcomeApi = DesktopLocale & WelcomeOperations
-
-/** First-run facts supplied after Desktop preferences and persisted state load. */
-export interface WelcomeEntryState {
-  /** Whether a valid completion record already exists. */
-  readonly completed: boolean
-}
-
-/**
- * Decide whether startup shows the one-time welcome.
- * @param state - Persisted completion state.
- * @returns True only before the user completes the welcome.
- */
-export function needsWelcome(state: WelcomeEntryState): boolean {
-  return !state.completed
-}

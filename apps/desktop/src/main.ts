@@ -48,9 +48,7 @@ import { pruneCrashReports, RendererConsoleTail, writeCrashReport, type CrashRep
 import { OperationJournal } from './operation-journal.ts'
 import { runOperationReportJob, type OperationReportJobResult } from './operation-report-job.ts'
 import { openWelcomeWindow } from './welcome-window.ts'
-import { needsWelcome } from './welcome-api.ts'
 import { connectDesktopWelcome, type DesktopWelcomeBackend } from './welcome-backend.ts'
-import { readWelcomeCompleted, welcomeStatePath, writeWelcomeCompleted } from './welcome-state.ts'
 import { DesktopUpdateJournal } from './update-journal.ts'
 import { DesktopUpdatePreparationError } from './update-error.ts'
 import { DesktopUpdateSchedule, resolveDesktopUpdateScheduleConfig } from './update-schedule.ts'
@@ -62,6 +60,9 @@ import { desktopClientMetadata, desktopClientVersion } from './client-metadata.t
 import { DesktopMandatoryUpdateWindow } from './mandatory-update-window.ts'
 import { DesktopPolicyTestAuth } from './policy-test-auth.ts'
 import { readDesktopSettings } from './settings.ts'
+import { DesktopSettingsFile, isStartupPagePolicy } from './settings-file.ts'
+import { shouldShowStartupPage } from './startup-policy.ts'
+import { readStartupPageSeen, startupPageStatePath, writeStartupPageSeen } from './startup-page-state.ts'
 import { readDesktopLocaleCache, writeDesktopLocaleCache } from './locale-cache.ts'
 import { DesktopUpdateDialog, type UpdateDialogOptions } from './update-dialog.ts'
 import { readDesktopRuntime } from './runtime-tree.ts'
@@ -372,6 +373,7 @@ function createWindow(preload: string, show = false, primary = false): BrowserWi
 
 async function main(): Promise<void> {
   const desktopSettings = await readDesktopSettings(app.getPath('userData'))
+  let startupPagePolicy = desktopSettings.startupPage
   void pruneCrashReports(app.getPath('logs'))
   const journalDirectory = process.env.DSH_DESKTOP_UPDATE_JOURNAL_DIR
   const updateJournal = journalDirectory === undefined ? undefined : new DesktopUpdateJournal(journalDirectory, app.getVersion())
@@ -420,8 +422,6 @@ async function main(): Promise<void> {
     if (failure?.status === 'rejected') throw failure.reason
   }
   let enteredWorkspace = false
-  // NSIS passes --updated when it launches the application after installation.
-  let raiseAfterUpdate = process.platform === 'win32' && process.argv.includes('--updated')
   let shellInstallerOwnsQuit = false
   let requireCleanStop = false
   let updateStoppedHost = false
@@ -615,12 +615,9 @@ async function main(): Promise<void> {
     return state
   }
 
-  const readWelcomeState = async () => {
+  const readWelcomePreferences = async () => {
     if (backend.host === undefined || welcomeBackend === undefined) throw new Error('desktop welcome: backend unavailable')
-    return {
-      ...await welcomeBackend.readStartupPreferences(),
-      completed: await readWelcomeCompleted(welcomeStatePath(app.getPath('userData'))),
-    }
+    return welcomeBackend.readStartupPreferences()
   }
   stopForRecovery = async () => {
     const reports = stopOperationReports()
@@ -865,6 +862,17 @@ async function main(): Promise<void> {
     assertProductSender(event)
     return channelState
   })
+  ipcMain.handle(DESKTOP_IPC.startupPageGet, (event) => {
+    assertProductSender(event)
+    return startupPagePolicy
+  })
+  ipcMain.handle(DESKTOP_IPC.startupPageSet, async (event, policy: unknown) => {
+    assertProductSender(event)
+    if (!isStartupPagePolicy(policy)) throw new Error('desktop startup page: unsupported policy')
+    await new DesktopSettingsFile(app.getPath('userData')).saveStartupPage(policy)
+    startupPagePolicy = policy
+    return startupPagePolicy
+  })
   let channelRequests = 0
   ipcMain.handle(DESKTOP_IPC.updatesChannelSet, async (event, channel: unknown): Promise<DesktopChannelChangeResult> => {
     assertProductSender(event)
@@ -1104,7 +1112,7 @@ async function main(): Promise<void> {
     // The release has no separate build number; omit Electron's bundle version.
     version: '',
     copyright: 'Copyright © LePal',
-    credits: 'LePal is an independent fork of DeepSeek Harness, licensed under MIT. Legal notices are in the application resources under legal/.',
+    credits: 'LePal (pronounced /ˈlə pæl/, LUH-pal) is an independent fork of DeepSeek Harness, licensed under MIT. Legal notices ship in the application’s legal/ directory.',
     iconPath: applicationIconPath,
   })
   // A custom application menu replaces Electron's default menu, so macOS needs
@@ -1311,6 +1319,7 @@ async function main(): Promise<void> {
   }
   const enterWorkspace = async ({ activate = true }: { activate?: boolean } = {}): Promise<void> => {
     if (quitting) return
+    const fromWelcome = welcomeWindow !== undefined || openingWelcome !== undefined
     const window = mainWindow ?? createMainWindow()
     await navigateMain(applicationUrl)
     if (isQuitting() || recovery.active || window.isDestroyed()) return
@@ -1318,16 +1327,9 @@ async function main(): Promise<void> {
     if (activate) window.show()
     else window.showInactive()
     enteredWorkspace = true
-    if (welcomeWindow !== undefined) {
-      welcomeWindow.close()
-      window.webContents.send(DESKTOP_IPC.enterWorkspace)
-    }
+    if (welcomeWindow !== undefined) welcomeWindow.close()
+    if (fromWelcome) window.webContents.send(DESKTOP_IPC.enterWorkspace)
     welcomeWindow = undefined
-    if (raiseAfterUpdate) {
-      raiseAfterUpdate = false
-      window.moveTop()
-      window.focus()
-    }
     if (activate && development && process.env.DSH_DESKTOP_OPEN_DEVTOOLS !== '0') {
       window.webContents.openDevTools({ mode: 'detach' })
     }
@@ -1341,16 +1343,16 @@ async function main(): Promise<void> {
       return Promise.resolve()
     }
     openingWelcome ??= (async () => {
-      const statePath = welcomeStatePath(app.getPath('userData'))
       welcomeWindow = await openWelcomeWindow(locale, {
-        completeWelcome: async () => {
-          try {
-            await writeWelcomeCompleted(statePath)
-          } catch (error) {
-            // Welcome completion is not a credential or task prerequisite.
-            console.error('desktop welcome: completion state could not be saved', error)
-          }
+        enterWorkspace: async () => {
           await enterWorkspace()
+          if (startupPagePolicy !== 'once') return
+          try {
+            await writeStartupPageSeen(startupPageStatePath(app.getPath('userData')))
+          } catch (error) {
+            // Completion is not a credential or task prerequisite.
+            console.error('desktop startup page: completion state could not be saved', error)
+          }
         },
       })
       const window = welcomeWindow
@@ -1362,26 +1364,41 @@ async function main(): Promise<void> {
         if (process.platform === 'darwin') mainWindow?.destroy()
         else app.quit()
       })
-      if (isQuitting() || recovery.active || enteredWorkspace) window.close()
-      else mainWindow?.hide()
+      if (isQuitting() || recovery.active || enteredWorkspace) {
+        if (welcomeWindow === window) welcomeWindow = undefined
+        window.close()
+      } else mainWindow?.hide()
     })().finally(() => { openingWelcome = undefined })
     return openingWelcome
   }
   const openInitialWindow = async (): Promise<void> => {
     if (quitting || recovery.active) return
-    const state = await readWelcomeState()
+    const preferences = await readWelcomePreferences()
     if (isQuitting() || backend.state.phase !== 'ready') return
-    nativeTheme.themeSource = state.themePreference
-    locale = resolveDesktopStartupLocale(state.localePreference, systemLanguages)
+    nativeTheme.themeSource = preferences.themePreference
+    locale = resolveDesktopStartupLocale(preferences.localePreference, systemLanguages)
     writeDesktopLocaleCache(app.getPath('userData'), locale.id)
     windowsLanguage = locale.id
     refreshApplicationMenu()
-    if (!enteredWorkspace && needsWelcome(state)) {
-      // A later login must retain its own activation policy instead of replaying startup focus.
-      raiseAfterUpdate = false
-      await showWelcome()
-    } else {
-      await enterWorkspace()
+    if (enteredWorkspace) { await enterWorkspace(); return }
+    const policy = startupPagePolicy
+    const seen = policy === 'once'
+      ? await readStartupPageSeen(startupPageStatePath(app.getPath('userData'))).catch((error: unknown) => {
+        console.error('desktop startup page: completion state could not be read', error)
+        return false
+      })
+      : false
+    const signedIn = policy === 'signed-out' ? await readSignedIn() : true
+    if (shouldShowStartupPage(policy, { seen, signedIn })) await showWelcome()
+    else await enterWorkspace()
+  }
+
+  const readSignedIn = async (): Promise<boolean> => {
+    try {
+      return (await welcomeBackend?.account.state())?.status === 'credential-stored'
+    } catch {
+      // An unavailable account surface cannot prove a signed-in user, so keep the brand entry.
+      return false
     }
   }
   focusPrimaryWindow = () => {

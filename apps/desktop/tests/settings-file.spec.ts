@@ -29,7 +29,7 @@ it('distinguishes missing files from absent fields without creating a file durin
   await expect(readFile(file.path)).rejects.toMatchObject({ code: 'ENOENT' })
   await file.saveUpdates({})
   expect(await file.read()).toMatchObject({ kind: 'ready', fields: {
-    channel: { kind: 'absent' }, allowTestAuthPopupWindow: { kind: 'absent' },
+    channel: { kind: 'absent' }, allowTestAuthPopupWindow: { kind: 'absent' }, startupPage: { kind: 'absent' },
   } })
 })
 
@@ -219,4 +219,15 @@ it.each([false, true])('leaves an uncertain write for explicit recovery, committ
   expect(JSON.parse(await readFile(`${file.path}.save.jsonl`, 'utf8'))).toMatchObject({ effect: 'unknown' })
   await expect(fs.access(`${file.path}.lock`)).rejects.toMatchObject({ code: 'ENOENT' })
   expect(await settings.load()).toEqual({ kind: 'ready', channel: committed ? 'stable' : 'nightly' })
+})
+
+it('persists the startup page policy without disturbing update fields or unknown keys', async () => {
+  const { file } = await fixture('{"updates":{"channel":"stable"},"custom":1}')
+  await file.saveStartupPage('once')
+  expect(await file.read()).toMatchObject({ kind: 'ready', fields: {
+    startupPage: { kind: 'valid', value: 'once' }, channel: { kind: 'valid', value: 'stable' },
+  } })
+  expect(JSON.parse(await readFile(file.path, 'utf8'))).toMatchObject({
+    startupPage: 'once', updates: { channel: 'stable' }, custom: 1,
+  })
 })

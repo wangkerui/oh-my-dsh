@@ -31,7 +31,11 @@ lepal plugin --profile web list
 
 ## P0 产品行为
 
-首次启动显示一次性纯品牌页，只有一个“开始使用”操作。它不执行账号、凭证、服务地址或模型发现操作。完成状态写入 LePal Electron 用户数据。
+每次 Desktop 进程启动都会在工作区之前显示 LePal 启动页；其行为记录在 [Desktop 启动页](LEPAL_DESKTOP_STARTUP.zh.md)。页面不执行账号、凭证、服务地址或模型发现操作。
+
+新会话空白页以使命作为标题：中文为“服务实体 装备未来”，英文为“Serves the Real Economy, Equips the Future”。
+
+LePal 读作 /ˈlə pæl/（LUH-pal）。启动页主标题内联展示该音标，Desktop 的“关于”面板也会重复说明。
 
 账号路由和账号 UI 仍保留在源码中，但在 LePal Web 与 Desktop 组合中禁用。稍后在设置 → 模型中配置 provider。现有凭证和账号实现保留，避免上游合并时需要处理已删除模块。
 
@@ -78,4 +82,5 @@ Windows 命令在 Windows 环境执行。如果打包主机无法访问 GitHub�
 - [LePal 命令指南](docs/upgrade-guide/v0.2.2-rc.5/lepal-cli-command/guide.zh.md) — 将脚本从 `dsh` 迁移到 `lepal`。
 - [LePal home 指南](docs/upgrade-guide/v0.2.2-rc.5/lepal-home-directory/guide.zh.md) — 手工把数据迁移到 `~/.lepal`。
 - [LePal Desktop 身份指南](docs/upgrade-guide/v0.2.2-rc.5/lepal-desktop-identity/guide.zh.md) — 与官方 DeepSeek Harness 共存。
+- [LEPAL_DESKTOP_STARTUP.zh.md](LEPAL_DESKTOP_STARTUP.zh.md) — 每次启动的启动页、文案与进入工作区。
 - [LePal P0 Agent Note](.agents/notes/implemented/architecture/2026-11-29-lepal-p0-independent-brand.zh.md) — 理由与备选方案。

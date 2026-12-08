@@ -31,7 +31,11 @@ The default data directory is `~/.lepal`. LePal does not inspect, copy, migrate,
 
 ## P0 product behavior
 
-The first run shows a one-time brand-only page with one Get started action. It performs no account, credential, endpoint, or model-discovery operation. Completion is stored in LePal's Electron user data.
+Every Desktop process launch shows the LePal startup page before the workspace; the [Desktop startup page](LEPAL_DESKTOP_STARTUP.md) records its behavior. It performs no account, credential, endpoint, or model-discovery operation.
+
+The blank-session headline presents the mission as “服务实体 装备未来” in Chinese and “Serves the Real Economy, Equips the Future” in English.
+
+LePal is pronounced /ˈlə pæl/ (LUH-pal). The startup heading shows the transcription inline, and the Desktop About panel repeats it.
 
 Account routes and account UI remain in the source tree but are disabled in the LePal Web and Desktop composition. Configure model providers later in Settings → Models. The existing credential and account implementations are retained so upstream merges do not need to resolve deleted modules.
 
@@ -78,4 +82,5 @@ Run the Windows command on Windows. If the packaging host cannot reach GitHub bu
 - [LePal command guide](docs/upgrade-guide/v0.2.2-rc.5/lepal-cli-command/guide.md) — migrating scripts from `dsh` to `lepal`.
 - [LePal home guide](docs/upgrade-guide/v0.2.2-rc.5/lepal-home-directory/guide.md) — moving data to `~/.lepal` manually.
 - [LePal Desktop identity guide](docs/upgrade-guide/v0.2.2-rc.5/lepal-desktop-identity/guide.md) — coexistence with official DeepSeek Harness.
+- [LEPAL_DESKTOP_STARTUP.md](LEPAL_DESKTOP_STARTUP.md) — the per-launch startup page, its copy, and workspace entry.
 - [LePal P0 Agent Note](.agents/notes/implemented/architecture/2026-11-29-lepal-p0-independent-brand.md) — rationale and alternatives.

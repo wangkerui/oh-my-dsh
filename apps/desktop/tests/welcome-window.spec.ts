@@ -1,7 +1,7 @@
 import { join } from 'node:path'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { resolveDesktopLocale } from '../src/locale.ts'
-import { needsWelcome, WELCOME_IPC } from '../src/welcome-api.ts'
+import { WELCOME_IPC } from '../src/welcome-api.ts'
 
 const electron = vi.hoisted(() => ({
   create: vi.fn<(options: unknown) => ReturnType<typeof createWindow>>(),
@@ -40,7 +40,7 @@ function createWindow() {
 beforeEach(() => { electron.create.mockReset(); electron.handlers.clear() })
 
 function operations() {
-  return { completeWelcome: vi.fn(async () => {}) }
+  return { enterWorkspace: vi.fn(async () => {}) }
 }
 
 describe('desktop welcome window', () => {
@@ -105,13 +105,13 @@ describe('desktop welcome window', () => {
     expect(window.destroy).not.toHaveBeenCalled()
   })
 
-  it('accepts completion only from its own top frame and removes the handler on close', async () => {
+  it('accepts workspace entry only from its own top frame and removes the handler on close', async () => {
     const window = createWindow()
     electron.create.mockReturnValue(window)
     const complete = vi.fn(async () => {})
-    await openWelcomeWindow(resolveDesktopLocale('en'), { completeWelcome: complete })
+    await openWelcomeWindow(resolveDesktopLocale('en'), { enterWorkspace: complete })
     const own = { sender: window.webContents, senderFrame: window.webContents.mainFrame }
-    const handler = electron.handlers.get(WELCOME_IPC.complete)!
+    const handler = electron.handlers.get(WELCOME_IPC.enter)!
     await expect(handler({ sender: {}, senderFrame: {} })).rejects.toThrow('unowned frame')
     await expect(handler({ ...own, senderFrame: {} })).rejects.toThrow('unowned frame')
     expect(complete).not.toHaveBeenCalled()
@@ -143,24 +143,19 @@ describe('desktop welcome window', () => {
     electron.create.mockReturnValueOnce(previous).mockReturnValueOnce(current)
     const previousComplete = vi.fn(async () => {})
     const currentComplete = vi.fn(async () => {})
-    await openWelcomeWindow(resolveDesktopLocale('en'), { completeWelcome: previousComplete })
-    const previousHandler = electron.handlers.get(WELCOME_IPC.complete)!
+    await openWelcomeWindow(resolveDesktopLocale('en'), { enterWorkspace: previousComplete })
+    const previousHandler = electron.handlers.get(WELCOME_IPC.enter)!
     const previousSender = { sender: previous.webContents, senderFrame: previous.webContents.mainFrame }
-    await openWelcomeWindow(resolveDesktopLocale('en'), { completeWelcome: currentComplete })
-    const currentHandler = electron.handlers.get(WELCOME_IPC.complete)!
+    await openWelcomeWindow(resolveDesktopLocale('en'), { enterWorkspace: currentComplete })
+    const currentHandler = electron.handlers.get(WELCOME_IPC.enter)!
     await expect(previousHandler(previousSender)).rejects.toThrow('unowned frame')
     await expect(currentHandler(previousSender)).rejects.toThrow('unowned frame')
     previous.once.mock.calls[0]![1]()
-    expect(electron.handlers.get(WELCOME_IPC.complete)).toBe(currentHandler)
+    expect(electron.handlers.get(WELCOME_IPC.enter)).toBe(currentHandler)
     await currentHandler({ sender: current.webContents, senderFrame: current.webContents.mainFrame })
     expect(currentComplete).toHaveBeenCalledOnce()
     expect(previousComplete).not.toHaveBeenCalled()
     current.once.mock.calls[0]![1]()
     expect(electron.handlers.size).toBe(0)
-  })
-
-  it('shows the entry until completion is recorded', () => {
-    expect(needsWelcome({ completed: false })).toBe(true)
-    expect(needsWelcome({ completed: true })).toBe(false)
   })
 })

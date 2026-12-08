@@ -5,6 +5,8 @@
   - button "Plugins"
   - button "Automation tasks"
   - button "Unpin Automation tasks from sidebar"
+  - button "Skills"
+  - button "Unpin Skills from sidebar"
   - button "More"
 - text: Workspaces
 - button "Search sessions"
@@ -14,10 +16,11 @@
 - tree "Sessions":
   - treeitem "workspace" [expanded]
   - treeitem "New Session" [selected]
-- button "Account menu": More
+- button "Feedback"
+- button "Settings"
 - banner:
   - button "Open right sidebar"
-- text: Into the Unknown Preview
+- text: Serves the Real Economy, Equips the Future Preview
 - button "Choose workspace": workspace
 - button "Standard mode"
 - textbox "Describe what you want to build, / commands, @ files or sessions"

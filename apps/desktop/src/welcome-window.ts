@@ -1,4 +1,4 @@
-/** Native one-time welcome window and its presentation-only renderer. */
+/** Native per-launch brand window and its presentation-only renderer. */
 
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -49,10 +49,10 @@ export function welcomeWindowOptions(platform: NodeJS.Platform, locale: DesktopL
 let disposeActiveHandlers: (() => void) | undefined
 
 /**
- * Open the process's sole welcome window with desktop-owned operations.
+ * Open the process's sole startup brand window with desktop-owned operations.
  * Replaces IPC ownership immediately; the caller closes the previous native window.
  * @param locale - shell-owned localized copy.
- * @param operations - the one-time completion action.
+ * @param operations - the workspace entry action.
  * @returns the visible window; a failed load destroys it before rejecting.
  */
 export async function openWelcomeWindow(locale: DesktopLocale, operations: WelcomeOperations): Promise<BrowserWindow> {
@@ -63,7 +63,7 @@ export async function openWelcomeWindow(locale: DesktopLocale, operations: Welco
   const disposeHandlers = (): void => {
     if (!active) return
     active = false
-    ipcMain.removeHandler(WELCOME_IPC.complete)
+    ipcMain.removeHandler(WELCOME_IPC.enter)
     disposeActiveHandlers = undefined
   }
   disposeActiveHandlers = disposeHandlers
@@ -72,9 +72,9 @@ export async function openWelcomeWindow(locale: DesktopLocale, operations: Welco
       throw new Error('desktop welcome: rejected action from an unowned frame')
     }
   }
-  ipcMain.handle(WELCOME_IPC.complete, async (event) => {
+  ipcMain.handle(WELCOME_IPC.enter, async (event) => {
     assertSender(event)
-    await operations.completeWelcome()
+    await operations.enterWorkspace()
   })
   window.once('closed', disposeHandlers)
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))

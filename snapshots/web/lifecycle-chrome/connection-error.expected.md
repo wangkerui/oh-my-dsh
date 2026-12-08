@@ -1,2 +1,3 @@
-- button "Account menu": More
+- button "Feedback"
+- button "Settings"
 - button "Reconnecting, reconnect now": Reconnecting

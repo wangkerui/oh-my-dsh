@@ -109,8 +109,26 @@ body {
 
 .tagline h1 {
   margin: 0 0 12px;
+  color: var(--dsw-alias-label-secondary);
+  font: 300 28px/36px var(--dsw-font-family-brand);
+}
+
+.tagline h1 strong {
   color: var(--dsw-alias-label-primary);
-  font: 500 28px/36px var(--dsw-font-family-brand);
+  font-weight: 500;
+}
+
+/* The pronunciation rides the heading but keeps the body face and caption size. */
+.tagline h1 .phonetic {
+  margin: 0 2px 0 8px;
+  color: var(--dsw-alias-label-tertiary);
+  font: 400 15px/24px var(--dsw-font-family);
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+.tagline h1 .apposition {
+  color: var(--dsw-alias-label-secondary);
 }
 
 .tagline p {

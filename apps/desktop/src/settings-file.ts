@@ -8,17 +8,23 @@ const preferencesSchema = z.object({
   allowTestAuthPopupWindow: z.boolean(),
   channel: z.enum(['nightly', 'stable']),
 })
-const documentSchema = z.looseObject({ updates: z.looseObject({}).optional() })
+const startupPageSchema = z.enum(['every-launch', 'once', 'signed-out'])
+const documentSchema = z.looseObject({
+  updates: z.looseObject({}).optional(),
+  startupPage: z.unknown().optional(),
+})
 
 /** Known field values before consumers supply defaults for absent fields. */
 export type DesktopUpdatePreferences = z.infer<typeof preferencesSchema>
+/** When the Desktop brand page appears at process startup. */
+export type DesktopStartupPagePolicy = z.infer<typeof startupPageSchema>
 /** Unknown root and updates fields survive a read-modify-write operation. */
 export type DesktopSettingsDocument = z.infer<typeof documentSchema>
 /** Handling-relevant failure details; validation failures never include document contents. */
 export type DesktopSettingsProblem =
   | { kind: 'read' }
   | { kind: 'invalid'; reason: 'json' | 'structure' }
-  | { kind: 'invalid'; reason: 'field'; field: keyof DesktopUpdatePreferences }
+  | { kind: 'invalid'; reason: 'field'; field: keyof DesktopUpdatePreferences | 'startupPage' }
   | { kind: 'write'; operation: 'initialize' | 'save'; effect: 'unchanged' | 'unknown' | 'written' }
 
 /** A storage or validation failure; business consumers decide fallback or suspension. */
@@ -47,9 +53,10 @@ export type DesktopSettingsRead =
     kind: 'ready'
     document: DesktopSettingsDocument
     fields: { [K in keyof DesktopUpdatePreferences]: DesktopSettingsField<DesktopUpdatePreferences[K]> }
+      & { startupPage: DesktopSettingsField<DesktopStartupPagePolicy> }
   }
 
-function field<T>(schema: z.ZodType<T>, value: unknown, name: keyof DesktopUpdatePreferences, path: string): DesktopSettingsField<T> {
+function field<T>(schema: z.ZodType<T>, value: unknown, name: keyof DesktopUpdatePreferences | 'startupPage', path: string): DesktopSettingsField<T> {
   if (value === undefined) return { kind: 'absent' }
   const result = schema.safeParse(value)
   return result.success ? { kind: 'valid', value: result.data }
@@ -63,6 +70,15 @@ function field<T>(schema: z.ZodType<T>, value: unknown, name: keyof DesktopUpdat
  */
 export function isDesktopUpdateChannel(value: unknown): value is DesktopUpdatePreferences['channel'] {
   return preferencesSchema.shape.channel.safeParse(value).success
+}
+
+/**
+ * Validate a startup-page policy at the IPC boundary using the file schema.
+ * @param value - Untrusted input.
+ * @returns Whether the input is a supported policy.
+ */
+export function isStartupPagePolicy(value: unknown): value is DesktopStartupPagePolicy {
+  return startupPageSchema.safeParse(value).success
 }
 
 /**
@@ -104,6 +120,7 @@ export class DesktopSettingsFile {
       allowTestAuthPopupWindow: field(preferencesSchema.shape.allowTestAuthPopupWindow,
         document.updates?.allowTestAuthPopupWindow, 'allowTestAuthPopupWindow', this.path),
       channel: field(preferencesSchema.shape.channel, document.updates?.channel, 'channel', this.path),
+      startupPage: field(startupPageSchema, document.startupPage, 'startupPage', this.path),
     } }
   }
 
@@ -133,7 +150,21 @@ export class DesktopSettingsFile {
     if (result.kind === 'error') throw result.error
   }
 
-  private async mutate(request: { kind: 'initialize' } | { kind: 'save'; updates: Partial<DesktopUpdatePreferences> }): Promise<DesktopSettingsRead> {
+  /**
+   * Replace the startup-page policy under the shared writer lock.
+   * @param policy - Validated policy for the next process launch.
+   * @returns After atomic replacement and lock release; otherwise throws DesktopSettingsFileError.
+   */
+  async saveStartupPage(policy: DesktopStartupPagePolicy): Promise<void> {
+    const result = await this.mutate({ kind: 'save', startupPage: policy })
+    if (result.kind === 'error') throw result.error
+  }
+
+  private async mutate(request: { kind: 'initialize' } | {
+    kind: 'save'
+    updates?: Partial<DesktopUpdatePreferences>
+    startupPage?: DesktopStartupPagePolicy
+  }): Promise<DesktopSettingsRead> {
     let effect: 'unchanged' | 'unknown' | 'written' = 'unchanged'
     try {
       await mkdir(dirname(this.path), { recursive: true, mode: 0o700 })
@@ -142,8 +173,12 @@ export class DesktopSettingsFile {
         if (current.kind === 'error') throw current.error
         if (request.kind === 'initialize' && current.kind !== 'missing') return current
         const document = current.kind === 'ready' ? current.document : {}
-        const updates = request.kind === 'initialize' ? { allowTestAuthPopupWindow: false } : request.updates
-        const next = { ...document, updates: { ...document.updates, ...updates } }
+        const updates = request.kind === 'initialize' ? { allowTestAuthPopupWindow: false } : request.updates ?? {}
+        const next = {
+          ...document,
+          updates: { ...document.updates, ...updates },
+          ...(request.kind === 'save' && request.startupPage !== undefined ? { startupPage: request.startupPage } : {}),
+        }
         const raw = `${JSON.stringify(next, null, 2)}\n`
         effect = 'unknown'
         if (request.kind === 'initialize') {
