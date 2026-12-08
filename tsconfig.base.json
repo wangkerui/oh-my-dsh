@@ -312,6 +312,7 @@
       "@deepseek-ai/dsh-client-ui-lepal-brand": ["./packages/client/ui-lepal-brand/src"],
       "@deepseek-ai/dsh-client-ui-lepal-skill-explorer": ["./packages/client/ui-lepal-skill-explorer/src"],
       "@deepseek-ai/dsh-client-ui-lepal-feedback": ["./packages/client/ui-lepal-feedback/src"],
+      "@deepseek-ai/dsh-client-ui-lepal-changelog": ["./packages/client/ui-lepal-changelog/src"],
       "@deepseek-ai/dsh-client-ui-approval": ["./packages/client/ui-approval/src"],
       "@deepseek-ai/dsh-client-ui-approval/client": ["./packages/client/ui-approval/src/client/index.ts"],
       "@deepseek-ai/dsh-client-ui-chat": ["./packages/client/ui-chat/src"],
