@@ -41,7 +41,8 @@ describe('installer preparation preserves application dependencies', () => {
     const resources = (config.extraResources ?? []) as readonly { from?: string; to?: string }[]
     for (const file of ['LICENSE', 'NOTICE', 'THIRD_PARTY_NOTICES.md', 'LEPAL_LEGAL.md', 'LEPAL_PRIVACY.md',
       'LEPAL_THIRD_PARTY_NOTICES.md']) {
-      const resource = resources.find(candidate => candidate.to === `legal/${file}`)
+      const directory = file.startsWith('LEPAL_') ? 'legal/lepal' : 'legal'
+      const resource = resources.find(candidate => candidate.to === `${directory}/${file}`)
       expect(resource?.from).toBeDefined()
       expect(existsSync(resource!.from!)).toBe(true)
     }

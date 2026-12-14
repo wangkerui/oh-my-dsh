@@ -54,7 +54,7 @@ The host half registers a `SkillProvider` at `BUNDLED_SKILL_RANK`. It reads the 
 
 - [Skills subsystem](../../../docs/subsystems/skills.md) — provider registry and skill loading.
 - [skill-filesystem](../../skill/skill-filesystem/README.md) — the filesystem provider this package complements.
-- [Skill Explorer plan](../../../LEPAL_P1_PLAN.md) — P1 UI, import, and file-operation scope.
+- [Skill Explorer plan](../../../lepal/LEPAL_P1_PLAN.md) — P1 UI, import, and file-operation scope.
 
 -----
 

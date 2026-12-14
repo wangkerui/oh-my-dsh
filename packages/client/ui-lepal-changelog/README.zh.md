@@ -7,7 +7,7 @@ kind: "package-reference"
 
 [English](README.md) | 中文
 
-## 摘要
+## 概述
 
 本包在设置中增加 LePal 更新日志页面。每个已发布版本按最新在前展示用户可感知的变化；条目随浏览器包一起提供，因此页面不需要 Host 或网络访问。本包不增加设置项，也不产生模型可见内容。
 
@@ -18,7 +18,7 @@ kind: "package-reference"
 - [进一步探索](#further-exploration)
 - [模型体验](#model-experience)
 - [已知限制与延后事项](#known-limitations-and-deferred-work)
-- [开发者说明](#dev-note)
+- [开发备注](#dev-note)
 
 -----
 
@@ -74,6 +74,6 @@ LePal 的发布组合会挂载本包，无需安装、启用或配置。
 - **两种语言** — 条目提供英文与简体中文；其他语言回退到英文。
 
 <a id="dev-note"></a>
-### 开发者说明
+### 开发备注
 
-条目位于 `src/client/entries.ts`；新增版本时同步维护 [LEPAL_CHANGELOG.md](../../../LEPAL_CHANGELOG.md)。
+条目位于 `src/client/entries.ts`；新增版本时同步维护 [LEPAL_CHANGELOG.md](../../../lepal/LEPAL_CHANGELOG.md)。

@@ -2,7 +2,7 @@
 
 [English](LEPAL.md) | 中文
 
-本仓库是在 DeepSeek Harness 引擎之上增加 LePal 产品层。继承的 [README](README.zh.md) 和 `docs/` 仍描述双方共用的上游引擎。本补充文件只记录 LePal 特有差异，使上游文档保持原样，并让后续合并范围尽量小。
+本仓库是在 DeepSeek Harness 引擎之上增加 LePal 产品层。继承的 [README](../README.zh.md) 和 `docs/` 仍描述双方共用的上游引擎。本补充文件只记录 LePal 特有差异，使上游文档保持原样，并让后续合并范围尽量小。
 
 ## 产品边界
 
@@ -51,7 +51,7 @@ LePal 读作 /ˈlə pæl/（LUH-pal）。启动页主标题内联展示该音标
 
 ## 文档与合并策略
 
-不为品牌改写上游 README、包 README 和 `docs/` 文件。LePal 特有行为写入本补充文件、`LEPAL_P0_PLAN.md`、新增升级指南或新增包 README。只有共享契约变化、继续保留原文档会产生错误描述时，才修改上游文档。
+不为品牌改写上游 README、包 README 和 `docs/` 文件。LePal 特有行为写入本补充文件、`LEPAL_P0_PLAN.md`、新增升级指南或新增包 README。独立的 LePal Markdown 文档统一放在 `lepal/`。只有共享契约变化、继续保留原文档会产生错误描述时，才修改上游文档。
 
 优先新增，其次修改，最后才删除。优先新增品牌包、locale 行和文档文件。账号后端、通知模块及其测试夹具继续存在；LePal 组合隐藏其入口，并用新增品牌欢迎页替代旧账号页。不删除上游测试夹具。不再描述 LePal 实际交付面的旧测试会带原因跳过。
 
@@ -68,7 +68,7 @@ pnpm run package:desktop:mac:arm64:unsigned
 pnpm run package:desktop:win:x64:unsigned
 ```
 
-Windows 命令在 Windows 环境执行。如果打包主机无法访问 GitHub，但已有 Electron zip（例如位于 `apps/desktop/.desktop-build/downloads/`），把 `DSH_DESKTOP_ELECTRON_ARCHIVE` 指向该 zip，即可跳过网络下载和校验文件获取。请在真实终端中运行打包：runtime smoke 会创建伪终端，在非 TTY runner 中可能 abort。若 Harness shell 导出了 `ELECTRON_RUN_AS_NODE=1`，执行前必须 unset。签名 macOS 和 Windows 打包需要[打包指南](apps/desktop/packaging/README.zh.md)定义的发布主体与平台凭据。正式命令记录在 [LEPAL_P0_PLAN.md](LEPAL_P0_PLAN.md)。
+Windows 命令在 Windows 环境执行。如果打包主机无法访问 GitHub，但已有 Electron zip（例如位于 `apps/desktop/.desktop-build/downloads/`），把 `DSH_DESKTOP_ELECTRON_ARCHIVE` 指向该 zip，即可跳过网络下载和校验文件获取。在链接工作树中复用主工作根的 Electron 下载与 Desktop pnpm 缓存，见 [Desktop 工作树缓存指南](LEPAL_DESKTOP_WORKTREE_CACHE.zh.md)。请在真实终端中运行打包：runtime smoke 会创建伪终端，在非 TTY runner 中可能 abort。若 Harness shell 导出了 `ELECTRON_RUN_AS_NODE=1`，执行前必须 unset。签名 macOS 和 Windows 打包需要[打包指南](../apps/desktop/packaging/README.zh.md)定义的发布主体与平台凭据。正式命令记录在 [LEPAL_P0_PLAN.md](LEPAL_P0_PLAN.md)。
 
 ## 文档导航
 
@@ -78,9 +78,10 @@ Windows 命令在 Windows 环境执行。如果打包主机无法访问 GitHub�
 - [LEPAL_P1_IDENTITY_LEGAL_PLAN.md](LEPAL_P1_IDENTITY_LEGAL_PLAN.md) — P1 产品身份与法律归属方案。
 - [LEPAL_LEGAL.zh.md](LEPAL_LEGAL.zh.md) — 许可、归属、商标与分发边界。
 - [LEPAL_PRIVACY.zh.md](LEPAL_PRIVACY.zh.md) — 本地数据、模型请求、遥测默认值与反馈入口。
-- [NOTICE](NOTICE) 与 [LEPAL_THIRD_PARTY_NOTICES.md](LEPAL_THIRD_PARTY_NOTICES.md) — fork 归属和 LePal 专属第三方声明。
-- [LePal 命令指南](docs/upgrade-guide/v0.2.2-rc.5/lepal-cli-command/guide.zh.md) — 将脚本从 `dsh` 迁移到 `lepal`。
-- [LePal home 指南](docs/upgrade-guide/v0.2.2-rc.5/lepal-home-directory/guide.zh.md) — 手工把数据迁移到 `~/.lepal`。
-- [LePal Desktop 身份指南](docs/upgrade-guide/v0.2.2-rc.5/lepal-desktop-identity/guide.zh.md) — 与官方 DeepSeek Harness 共存。
+- [NOTICE](../NOTICE) 与 [LEPAL_THIRD_PARTY_NOTICES.md](LEPAL_THIRD_PARTY_NOTICES.md) — fork 归属和 LePal 专属第三方声明。
+- [LePal 命令指南](../docs/upgrade-guide/v0.2.2-rc.5/lepal-cli-command/guide.zh.md) — 将脚本从 `dsh` 迁移到 `lepal`。
+- [LePal home 指南](../docs/upgrade-guide/v0.2.2-rc.5/lepal-home-directory/guide.zh.md) — 手工把数据迁移到 `~/.lepal`。
+- [LePal Desktop 身份指南](../docs/upgrade-guide/v0.2.2-rc.5/lepal-desktop-identity/guide.zh.md) — 与官方 DeepSeek Harness 共存。
 - [LEPAL_DESKTOP_STARTUP.zh.md](LEPAL_DESKTOP_STARTUP.zh.md) — 每次启动的启动页、文案与进入工作区。
-- [LePal P0 Agent Note](.agents/notes/implemented/architecture/2026-11-29-lepal-p0-independent-brand.zh.md) — 理由与备选方案。
+- [LEPAL_DESKTOP_WORKTREE_CACHE.zh.md](LEPAL_DESKTOP_WORKTREE_CACHE.zh.md) — 复用主工作根的 Electron 与 Desktop pnpm 缓存。
+- [LePal P0 Agent Note](../.agents/notes/implemented/architecture/2026-11-29-lepal-p0-independent-brand.zh.md) — 理由与备选方案。

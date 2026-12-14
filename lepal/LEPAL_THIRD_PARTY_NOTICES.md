@@ -1,6 +1,6 @@
 # LePal third-party notices supplement
 
-This file supplements [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md), which is generated from workspace manifests and covers upstream npm dependencies. It records LePal-specific npm dependencies, assets, and non-npm components whose declarations are owned here rather than by that generator. Do not edit the generated file by hand.
+This file supplements [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md), which is generated from workspace manifests and covers upstream npm dependencies. It records LePal-specific npm dependencies, assets, and non-npm components whose declarations are owned here rather than by that generator. Do not edit the generated file by hand.
 
 ## Anthropic `skills/skill-creator`
 
@@ -37,4 +37,4 @@ The Desktop application embeds Electron and Chromium. Electron ships their licen
 
 ## Upstream DeepSeek Harness
 
-LePal inherits DeepSeek Harness under the MIT License. The upstream copyright notice is in the root `LICENSE` and in [NOTICE](NOTICE).
+LePal inherits DeepSeek Harness under the MIT License. The upstream copyright notice is in the root `LICENSE` and in [NOTICE](../NOTICE).
