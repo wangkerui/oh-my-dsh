@@ -30,6 +30,7 @@ async function setup(admit = true): Promise<{ ctx: Context; routes: CapturedRout
   ctx.provide('connection', {
     admit: () => admit ? { peer: {} } : { rejection: 401 },
   } as never)
+  ctx.provide('connection.authentication', {} as never)
   await ctx.plugin(SkillExplorer)
   return { ctx, routes }
 }

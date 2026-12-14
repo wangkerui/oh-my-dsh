@@ -411,7 +411,7 @@ function routes(ctx: Context): WebRoute[] {
 export function apply(ctx: Context): void {
   ctx.skills.registerProvider(() => creatorProvider)
   ctx.skills.registerProvider(() => reviewerProvider)
-  ctx.inject(['webServer', 'connection'], (scope) => {
+  ctx.inject(['webServer', 'connection', 'connection.authentication'], (scope) => {
     for (const route of routes(scope)) scope.effect(() => scope.webServer.register(route), `lepal-skill-explorer: ${route.path}`)
   })
 }

@@ -47,6 +47,7 @@ async function setup(): Promise<void> {
     register: (route: CapturedRoute) => { routes.push(route); return () => {} },
   } as never)
   ctx.provide('connection', { admit: () => ({ peer: {} }) } as never)
+  ctx.provide('connection.authentication', {} as never)
   ctx.provide('workspaceRegistry', { list: () => [{ path: cwd }] } as never)
   await ctx.plugin(SkillExplorer)
 }
