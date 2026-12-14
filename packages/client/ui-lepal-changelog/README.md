@@ -76,4 +76,4 @@ None; this package neither assembles nor sends a model request.
 <a id="dev-note"></a>
 ### Dev Note
 
-Entries live in `src/client/entries.ts`; keep [LEPAL_CHANGELOG.md](../../../LEPAL_CHANGELOG.md) in step when adding a release.
+Entries live in `src/client/entries.ts`; keep [LEPAL_CHANGELOG.md](../../../lepal/LEPAL_CHANGELOG.md) in step when adding a release.

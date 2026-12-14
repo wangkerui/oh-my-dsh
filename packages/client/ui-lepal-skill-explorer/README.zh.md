@@ -54,7 +54,7 @@ Host 半边在 `BUNDLED_SKILL_RANK` 注册 `SkillProvider`。它读取内置的 
 
 - [Skills 子系统](../../../docs/subsystems/skills.zh.md) — provider registry 与 skill 加载。
 - [skill-filesystem](../../skill/skill-filesystem/README.zh.md) — 本包补充的文件系统 provider。
-- [Skill Explorer 计划](../../../LEPAL_P1_PLAN.md) — P1 的 UI、导入和文件操作范围。
+- [Skill Explorer 计划](../../../lepal/LEPAL_P1_PLAN.md) — P1 的 UI、导入和文件操作范围。
 
 -----
 

@@ -2,7 +2,7 @@
 
 [English](LEPAL_DESKTOP_STARTUP.md) | 中文
 
-本补充文件记录 LePal 特有的 Desktop 启动界面。描述上游账号引导流程的继承版[Desktop README](apps/desktop/README.zh.md)保持不变。
+本补充文件记录 LePal 特有的 Desktop 启动界面。描述上游账号引导流程的继承版[Desktop README](../apps/desktop/README.zh.md)保持不变。
 
 ## 每次启动
 
@@ -35,4 +35,4 @@ Windows 安装器携带 `--updated` 重启应用时显示与普通启动相同�
 
 ## 验证
 
-Desktop 渲染、窗口、启动和主生命周期测试覆盖该界面，Conversation 标题测试覆盖使命文案。[每次启动显示品牌页的决策](.agents/notes/implemented/feature/2026-12-07-lepal-recurring-brand-startup.zh.md)记录理由与备选方案。
+Desktop 渲染、窗口、启动和主生命周期测试覆盖该界面，Conversation 标题测试覆盖使命文案。[每次启动显示品牌页的决策](../.agents/notes/implemented/feature/2026-12-07-lepal-recurring-brand-startup.zh.md)记录理由与备选方案。

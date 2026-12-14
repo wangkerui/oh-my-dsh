@@ -13,7 +13,7 @@ export interface ChangelogEntry {
   }[]
 }
 
-/** Newest first. Add one entry per release and keep LEPAL_CHANGELOG.md in step. */
+/** Newest first. Add one entry per release and keep lepal/LEPAL_CHANGELOG.md in step. */
 export const ENTRIES: readonly ChangelogEntry[] = [{
   version: '0.2.1',
   releasedAt: '2026-12-08',

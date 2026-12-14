@@ -10,7 +10,7 @@ Status: implemented
 
 ## 决策
 
-P0 在 `dsh-v0.2.2-rc.5` 上游基线上创建窄范围的独立 LePal 产品。完整改造面和验收条件记录在 [LEPAL_P0_PLAN.md](../../../../LEPAL_P0_PLAN.md)。
+P0 在 `dsh-v0.2.2-rc.5` 上游基线上创建窄范围的独立 LePal 产品。完整改造面和验收条件记录在 [LEPAL_P0_PLAN.md](../../../../lepal/LEPAL_P0_PLAN.md)。
 
 产品使用 LePal 显示文案、专用 Client 品牌填充、LePal PWA 和应用图形、独立的 `com.lepal.harness` 应用 ID、LePal Electron 用户数据、`LePal.app`/`LePal.exe`、`lepal-*` 产物，并且只注册 `lepal://` 协议。
 
@@ -32,7 +32,7 @@ CLI 改名属于对外破坏性变更，由 [LePal 命令升级指南](../../../
 
 在提供法定发布主体、Desktop 版本、Windows 签名凭据、macOS Developer ID、Team ID 和 notarization 凭据前，正式签名产物仍然受阻。不得把未签名的本地包声称为已签名发布。
 
-不重写上游文档：LePal 行为写入新的 `LEPAL.md` 补充文件、新增升级指南和生成型参考页。账号与欢迎模块保留在源码树中，旧账号 e2e 带原因跳过而不是删除，使合并主要落在较小的产品组合面上。打包、签名和安装命令交给发布负责人执行，不把未执行动作当作本地已验证。
+不重写上游文档：LePal 行为写入 `lepal/LEPAL.md` 补充文件、新增升级指南和生成型参考页。账号与欢迎模块保留在源码树中，旧账号 e2e 带原因跳过而不是删除，使合并主要落在较小的产品组合面上。打包、签名和安装命令交给发布负责人执行，不把未执行动作当作本地已验证。
 
 ## 考虑过的备选方案
 
@@ -43,4 +43,4 @@ CLI 改名属于对外破坏性变更，由 [LePal 命令升级指南](../../../
 
 ## 验证
 
-由 LePal 品牌插件测试、Client 组合启动、Desktop 启动与 Welcome 生命周期测试、CLI built-bin 验收、Desktop 打包测试、文档门禁、`build:artifacts` 和 `build:check` 验证。详细证据和未解决的发布输入保留在 [LEPAL_P0_PLAN.md](../../../../LEPAL_P0_PLAN.md)。
+由 LePal 品牌插件测试、Client 组合启动、Desktop 启动与 Welcome 生命周期测试、CLI built-bin 验收、Desktop 打包测试、文档门禁、`build:artifacts` 和 `build:check` 验证。详细证据和未解决的发布输入保留在 [LEPAL_P0_PLAN.md](../../../../lepal/LEPAL_P0_PLAN.md)。

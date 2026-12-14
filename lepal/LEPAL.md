@@ -2,7 +2,7 @@
 
 English | [中文](LEPAL.zh.md)
 
-This repository is a LePal product layer on the DeepSeek Harness engine. The inherited [README](README.md) and everything under `docs/` continue to describe the shared upstream engine. This supplement records only the LePal-specific differences, so upstream documentation can remain unchanged and merges stay narrow.
+This repository is a LePal product layer on the DeepSeek Harness engine. The inherited [README](../README.md) and everything under `docs/` continue to describe the shared upstream engine. This supplement records only the LePal-specific differences, so upstream documentation can remain unchanged and merges stay narrow.
 
 ## Product boundary
 
@@ -51,7 +51,7 @@ The three LePal-specific client packages ship inside the LePal application.
 
 ## Documentation and merge policy
 
-Upstream README, package README, and `docs/` files are not rewritten for branding. Add LePal-specific behavior in this supplement, `LEPAL_P0_PLAN.md`, the new upgrade guides, or a new package README. Modify an upstream document only when a shared contract changed and leaving it unchanged would be factually unsafe.
+Upstream README, package README, and `docs/` files are not rewritten for branding. Add LePal-specific behavior in this supplement, `LEPAL_P0_PLAN.md`, the new upgrade guides, or a new package README. Keep standalone LePal Markdown documents in `lepal/`. Modify an upstream document only when a shared contract changed and leaving it unchanged would be factually unsafe.
 
 Prefer additions over edits and edits over deletions. New brand packages, new locale rows, and new documentation files are preferred. The account backend, notification modules, and their test fixtures remain in the tree; the LePal composition hides their entries and the new brand welcome replaces the legacy account page. No upstream test fixture is removed. A legacy test that no longer describes a shipped LePal surface is skipped with a reason.
 
@@ -68,7 +68,7 @@ pnpm run package:desktop:mac:arm64:unsigned
 pnpm run package:desktop:win:x64:unsigned
 ```
 
-Run the Windows command on Windows. If the packaging host cannot reach GitHub but already has the Electron zip (for example under `apps/desktop/.desktop-build/downloads/`), set `DSH_DESKTOP_ELECTRON_ARCHIVE` to that zip to skip the network download and checksum fetch. Run packaging from a real terminal: its runtime smoke creates a pseudo-terminal and can abort under a non-TTY runner. A harness shell that exports `ELECTRON_RUN_AS_NODE=1` must unset it for the command. Signed macOS and Windows packaging require the publisher and platform credentials defined in [the packaging guide](apps/desktop/packaging/README.md). The exact production commands are recorded in [LEPAL_P0_PLAN.md](LEPAL_P0_PLAN.md).
+Run the Windows command on Windows. If the packaging host cannot reach GitHub but already has the Electron zip (for example under `apps/desktop/.desktop-build/downloads/`), set `DSH_DESKTOP_ELECTRON_ARCHIVE` to that zip to skip the network download and checksum fetch. To reuse the main worktree's Electron download and Desktop pnpm caches from a linked worktree, follow [the Desktop worktree cache guide](LEPAL_DESKTOP_WORKTREE_CACHE.md). Run packaging from a real terminal: its runtime smoke creates a pseudo-terminal and can abort under a non-TTY runner. A harness shell that exports `ELECTRON_RUN_AS_NODE=1` must unset it for the command. Signed macOS and Windows packaging require the publisher and platform credentials defined in [the packaging guide](../apps/desktop/packaging/README.md). The exact production commands are recorded in [LEPAL_P0_PLAN.md](LEPAL_P0_PLAN.md).
 
 ## Documentation map
 
@@ -78,9 +78,10 @@ Run the Windows command on Windows. If the packaging host cannot reach GitHub bu
 - [LEPAL_P1_IDENTITY_LEGAL_PLAN.md](LEPAL_P1_IDENTITY_LEGAL_PLAN.md) — P1 product identity and legal-attribution plan.
 - [LEPAL_LEGAL.md](LEPAL_LEGAL.md) — licensing, attribution, trademarks, and distribution boundaries.
 - [LEPAL_PRIVACY.md](LEPAL_PRIVACY.md) — local data, model requests, telemetry defaults, and feedback entry.
-- [NOTICE](NOTICE) and [LEPAL_THIRD_PARTY_NOTICES.md](LEPAL_THIRD_PARTY_NOTICES.md) — fork attribution and LePal-specific third-party notices.
-- [LePal command guide](docs/upgrade-guide/v0.2.2-rc.5/lepal-cli-command/guide.md) — migrating scripts from `dsh` to `lepal`.
-- [LePal home guide](docs/upgrade-guide/v0.2.2-rc.5/lepal-home-directory/guide.md) — moving data to `~/.lepal` manually.
-- [LePal Desktop identity guide](docs/upgrade-guide/v0.2.2-rc.5/lepal-desktop-identity/guide.md) — coexistence with official DeepSeek Harness.
+- [NOTICE](../NOTICE) and [LEPAL_THIRD_PARTY_NOTICES.md](LEPAL_THIRD_PARTY_NOTICES.md) — fork attribution and LePal-specific third-party notices.
+- [LePal command guide](../docs/upgrade-guide/v0.2.2-rc.5/lepal-cli-command/guide.md) — migrating scripts from `dsh` to `lepal`.
+- [LePal home guide](../docs/upgrade-guide/v0.2.2-rc.5/lepal-home-directory/guide.md) — moving data to `~/.lepal` manually.
+- [LePal Desktop identity guide](../docs/upgrade-guide/v0.2.2-rc.5/lepal-desktop-identity/guide.md) — coexistence with official DeepSeek Harness.
 - [LEPAL_DESKTOP_STARTUP.md](LEPAL_DESKTOP_STARTUP.md) — the per-launch startup page, its copy, and workspace entry.
-- [LePal P0 Agent Note](.agents/notes/implemented/architecture/2026-11-29-lepal-p0-independent-brand.md) — rationale and alternatives.
+- [LEPAL_DESKTOP_WORKTREE_CACHE.md](LEPAL_DESKTOP_WORKTREE_CACHE.md) — reusing the main worktree's Electron and Desktop pnpm caches.
+- [LePal P0 Agent Note](../.agents/notes/implemented/architecture/2026-11-29-lepal-p0-independent-brand.md) — rationale and alternatives.

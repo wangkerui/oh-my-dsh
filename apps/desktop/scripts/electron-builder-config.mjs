@@ -112,9 +112,10 @@ export function createElectronBuilderConfig(
   const packaged = resolveDesktopBuildCommit(env)
   // Ship the repository-level license and notices with every Desktop artifact.
   const legalRoot = fileURLToPath(new URL('../../../', import.meta.url))
-  const legalResources = ['LICENSE', 'NOTICE', 'THIRD_PARTY_NOTICES.md', 'LEPAL_LEGAL.md', 'LEPAL_LEGAL.zh.md',
-    'LEPAL_PRIVACY.md', 'LEPAL_PRIVACY.zh.md', 'LEPAL_THIRD_PARTY_NOTICES.md']
+  const legalResources = ['LICENSE', 'NOTICE', 'THIRD_PARTY_NOTICES.md']
     .map(file => ({ from: join(legalRoot, file), to: `legal/${file}` }))
+  const lepalLegalResources = ['LEPAL_LEGAL.md', 'LEPAL_LEGAL.zh.md', 'LEPAL_PRIVACY.md', 'LEPAL_PRIVACY.zh.md',
+    'LEPAL_THIRD_PARTY_NOTICES.md'].map(file => ({ from: join(legalRoot, 'lepal', file), to: `legal/lepal/${file}` }))
   return {
     appId,
     protocols: [{ name: 'LePal', schemes: ['lepal'] }],
@@ -172,6 +173,7 @@ export function createElectronBuilderConfig(
       { from: buildPaths.runtime, to: 'runtime' },
       { from: fileURLToPath(new URL('../resources/icon-windows.png', import.meta.url)), to: 'icon.png' },
       ...legalResources,
+      ...lepalLegalResources,
       // Windows tray bitmaps; macOS keeps the Dock and ships no menu bar icon.
       ...(packagesWindows ? [{ from: fileURLToPath(new URL('../resources/tray-windows.ico', import.meta.url)), to: 'tray.ico' }] : []),
     ],

@@ -19,7 +19,8 @@ skills/skill-creator/ in the LePal Skill Explorer package. LePal changes are
 recorded in that notice.
 
 Third-party software is listed in THIRD_PARTY_NOTICES.md. LePal-specific
-assets and non-npm components are listed in LEPAL_THIRD_PARTY_NOTICES.md.
+assets and non-npm components are listed in
+lepal/LEPAL_THIRD_PARTY_NOTICES.md.
 
 "DeepSeek", "DeepSeek Harness", and related marks are trademarks of DeepSeek.
 LePal is not affiliated with, endorsed by, or sponsored by DeepSeek.

@@ -2,7 +2,7 @@
 
 English | [中文](LEPAL_DESKTOP_STARTUP.zh.md)
 
-This supplement records the LePal-specific Desktop startup surface. The inherited [Desktop README](apps/desktop/README.md), which describes the upstream account onboarding flow, stays unchanged.
+This supplement records the LePal-specific Desktop startup surface. The inherited [Desktop README](../apps/desktop/README.md), which describes the upstream account onboarding flow, stays unchanged.
 
 ## Every launch
 
@@ -35,4 +35,4 @@ Startup no longer reads or writes `welcome.json`. A record left by an earlier on
 
 ## Verification
 
-The Desktop renderer, window, startup, and main lifecycle tests cover this surface, and the conversation headline tests cover the mission. The [recurring brand startup decision](.agents/notes/implemented/feature/2026-12-07-lepal-recurring-brand-startup.md) records the rationale and the alternatives.
+The Desktop renderer, window, startup, and main lifecycle tests cover this surface, and the conversation headline tests cover the mission. The [recurring brand startup decision](../.agents/notes/implemented/feature/2026-12-07-lepal-recurring-brand-startup.md) records the rationale and the alternatives.
