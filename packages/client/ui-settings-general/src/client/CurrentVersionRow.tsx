@@ -20,9 +20,10 @@ export type CurrentVersionRowProps =
   InjectFace<CurrentVersionRowInjected>
 
 /**
- * Render the version embedded by the client build; clicking 5 times in Desktop opens the unlock confirmation.
+ * Render the installed release version; clicking 5 times in Desktop opens the unlock confirmation.
+ * Desktop injects `app.getVersion()` into the application document, while Web uses its build version.
  * @param props - runtime share, localized copy, and channel observation with optional Desktop unlock controls.
- * @returns the current release label and confirmation modal, or nothing when build metadata is absent.
+ * @returns the current release label and confirmation modal, or nothing when no version is available.
  */
 export function CurrentVersionRow({ t, useChannel, unlock }: CurrentVersionRowProps) {
   const snapshot = useChannel(value => value)
@@ -35,7 +36,8 @@ export function CurrentVersionRow({ t, useChannel, unlock }: CurrentVersionRowPr
     if (unlock === undefined) return
     void unlock()
   }, [unlock])
-  const version = process.env.DSH_CLIENT_VERSION
+  const installed = (globalThis as typeof globalThis & { __LEPAL_APP_VERSION__?: string }).__LEPAL_APP_VERSION__
+  const version = installed ?? process.env.DSH_CLIENT_VERSION
   if (version === undefined) return null
   const state = snapshot.state
   const canUnlock = unlock !== undefined

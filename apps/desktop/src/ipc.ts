@@ -1,7 +1,8 @@
 import type { DesktopFileActions } from '@deepseek-ai/dsh-client-ui-file-actions/types'
+import type { DesktopStartupPagePolicy } from '@deepseek-ai/dsh-client-ui-settings-general/types'
 /** Typed preload operations exposed only by the Electron shell. */
 
-export type { DesktopChannelState, DesktopChannelChangeResult } from '@deepseek-ai/dsh-client-ui-settings-general/types'
+export type { DesktopChannelState, DesktopChannelChangeResult, DesktopStartupPagePolicy } from '@deepseek-ai/dsh-client-ui-settings-general/types'
 import type { DesktopChannelBridge, DesktopChannelState } from '@deepseek-ai/dsh-client-ui-settings-general/types'
 import type { DesktopKeyboardApi, DesktopShortcutsApi } from '@deepseek-ai/dsh-client-shortcuts/protocol'
 import type { IpcMainInvokeEvent } from 'electron'
@@ -21,8 +22,6 @@ export const DESKTOP_IPC = {
   shortcutsRecording: 'dsh-desktop:shortcuts-recording',
   boot: 'dsh-desktop:boot',
   enterWorkspace: 'dsh-desktop:enter-workspace',
-  onboardingActive: 'dsh-desktop:onboarding-active',
-  onboardingApiKey: 'dsh-desktop:onboarding-api-key',
   bootFailed: 'dsh-desktop:boot-failed',
   browserAcquire: 'dsh-desktop:browser-acquire',
   browserRelease: 'dsh-desktop:browser-release',
@@ -35,6 +34,8 @@ export const DESKTOP_IPC = {
   deviceInfo: 'dsh-desktop:device-info',
   localeBootstrap: 'dsh-desktop:locale-bootstrap',
   localeChanged: 'dsh-desktop:locale-changed',
+  startupPageGet: 'dsh-desktop:startup-page-get',
+  startupPageSet: 'dsh-desktop:startup-page-set',
   updatesChannelGet: 'dsh-desktop:updates-channel-get',
   updatesChannelSet: 'dsh-desktop:updates-channel-set',
   updatesChannelUnlock: 'dsh-desktop:updates-channel-unlock',
@@ -98,6 +99,13 @@ export interface DesktopUpdatePresentation {
 export interface DshDesktopProductApi {
   readonly fileActions: DesktopFileActions
   readonly protocolVersion: 1
+  /** Startup-page policy; the next launch applies a saved choice. */
+  readonly startupPage: {
+    /** @returns Policy applied by the next process launch. */
+    get(): Promise<DesktopStartupPagePolicy>
+    /** @param policy - Explicit user choice to persist. @returns The persisted policy. */
+    set(policy: DesktopStartupPagePolicy): Promise<DesktopStartupPagePolicy>
+  }
   readonly browser: DesktopBrowserBridge
   readonly fileDrag: DesktopFileDrag
   readonly keyboard: DesktopKeyboardApi
@@ -112,7 +120,7 @@ export interface DshDesktopProductApi {
    * forwarding consumes it for the document's whole life, so plugins use frame forwarding instead.
    */
   readonly textures: SharedTextureClientExport
-  readonly updates: {
+  readonly updates?: {
     readonly channels: DesktopChannelBridge
     status(): Promise<DesktopUpdatePresentation>
     open(): Promise<void>

@@ -7,6 +7,7 @@ import { dirname, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { afterEach, expect, it } from 'vitest'
 import { resolveClientBuildEnvironment, writeClientBuildRecord } from '../../../scripts/client-build-environment.ts'
+import { releaseFamily } from '../../../scripts/release/families.ts'
 import { runGate } from '../../../scripts/run-gates.ts'
 import { COVERAGE_TEST_TIMEOUT_ENV, coverageTestTimeoutOptions } from '../../../scripts/coverage-partitions.ts'
 import { removeFixtureSafely } from '../../../scripts/test-fixture-cleanup.ts'
@@ -81,6 +82,16 @@ it('packs local client artifacts without a release publication record', async ()
     .toEqual({ name: '@deepseek-ai/dsh-probe', version: '1.2.3' })
   expect(existsSync(join(root, 'packed', PUBLISH_ORDER_FILE))).toBe(false)
 }, testTimeout)
+
+it('includes the LePal client packages in the local Desktop pack family', () => {
+  const root = resolve(import.meta.dirname, '../../..')
+  const names = releaseFamily('dsh').members(root).map(member => member.name)
+  expect(names).toEqual(expect.arrayContaining([
+    '@deepseek-ai/dsh-client-ui-lepal-brand',
+    '@deepseek-ai/dsh-client-ui-lepal-feedback',
+    '@deepseek-ai/dsh-client-ui-lepal-skill-explorer',
+  ]))
+})
 
 it.each(['official', 'stale', 'missing'] as const)('rejects %s client artifacts before replacing local packages', async (kind) => {
   const root = fixture(kind === 'official' ? 'official' : 'local')

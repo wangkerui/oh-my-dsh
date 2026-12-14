@@ -174,7 +174,7 @@ export async function collectCliHelp(
 ): Promise<HelpPage[]> {
   const pages = new Map<string, HelpPage>()
   const visit = async (args: string[], path: ReadonlySet<HelpPage>): Promise<HelpPage> => {
-    const invocation = ['dsh', ...args].join(' ')
+    const invocation = ['lepal', ...args].join(' ')
     const help = parseCliHelp(await readHelp(args))
     const existing = pages.get(help.output)
     if (existing !== undefined) {
@@ -219,7 +219,7 @@ async function collectHelp(): Promise<HelpPage[]> {
     signal.addEventListener('abort', abort, { once: true })
     try {
       const { stdout, stderr } = await help
-      if (stderr !== '') throw new Error(`${['dsh', ...args].join(' ')} --help wrote diagnostics: ${stderr}`)
+      if (stderr !== '') throw new Error(`${['lepal', ...args].join(' ')} --help wrote diagnostics: ${stderr}`)
       return stdout
     } finally {
       signal.removeEventListener('abort', abort)

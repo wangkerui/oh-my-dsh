@@ -541,15 +541,27 @@ export function credentialOnboardingStarted(page: Page): Promise<Request> {
  */
 export async function openSettings(page: Page, locale: 'en' | 'zh' | 'ja'): Promise<void> {
   const labels = { en: ['Account menu', 'Settings'], zh: ['账号菜单', '设置'], ja: ['アカウントメニュー', '設定'] } as const
-  const trigger = page.getByRole('button', {
+  const accountTrigger = page.getByRole('button', {
     name: labels[locale][0], exact: true, includeHidden: true,
   })
-  await trigger.waitFor({ state: 'attached' })
   await revealNavigationDrawer(page, locale)
-  if (!await trigger.isVisible()) {
+  if (await accountTrigger.count() === 0) {
+    // LePal hides the account launcher; its sidebar exposes Settings directly.
+    const settingsTrigger = page.getByRole('button', {
+      name: labels[locale][1], exact: true, includeHidden: true,
+    })
+    await settingsTrigger.waitFor({ state: 'attached' })
+    if (!await settingsTrigger.isVisible()) {
+      await page.getByRole('button', { name: { en: 'Open sidebar', zh: '打开侧边栏', ja: 'サイドバーを開く' }[locale], exact: true }).click()
+    }
+    await settingsTrigger.click()
+    return
+  }
+  await accountTrigger.waitFor({ state: 'attached' })
+  if (!await accountTrigger.isVisible()) {
     await page.getByRole('button', { name: { en: 'Open sidebar', zh: '打开侧边栏', ja: 'サイドバーを開く' }[locale], exact: true }).click()
   }
-  await trigger.click()
+  await accountTrigger.click()
   await page.getByRole('menuitem', { name: labels[locale][1], exact: true }).click()
 }
 

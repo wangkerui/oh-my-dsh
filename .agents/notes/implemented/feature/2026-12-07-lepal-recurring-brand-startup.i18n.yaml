@@ -1,0 +1,22 @@
+# Bilingual-pair consistency record for 2026-12-07-lepal-recurring-brand-startup.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/implemented/feature/2026-12-07-lepal-recurring-brand-startup.md
+/agent-note-lepal-recurring-brand-startup:
+  en: d6ac753e55cb8cc9
+  zh: a3633b1621e55557
+/agent-note-lepal-recurring-brand-startup/problem:
+  en: 2cf1e4876d0f532a
+  zh: d5e9bc5b8e115a35
+/agent-note-lepal-recurring-brand-startup/decision:
+  en: 802cb5d893d1646d
+  zh: 0364c516105aca5f
+/agent-note-lepal-recurring-brand-startup/consequences:
+  en: 1166bbc1f740b883
+  zh: 3ac7433d57fc0163
+/agent-note-lepal-recurring-brand-startup/alternatives-considered:
+  en: 5fcbcd89179f6a16
+  zh: 8fcd66b9ac6e84f5
+/agent-note-lepal-recurring-brand-startup/verification:
+  en: 670503d85ad4d112
+  zh: 43de792fdf1aa8ce

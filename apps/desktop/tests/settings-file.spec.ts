@@ -35,6 +35,7 @@ it('distinguishes missing files from absent fields without creating a file durin
       channel: { kind: 'absent' },
       channelUnlocked: { kind: 'absent' },
       allowTestAuthPopupWindow: { kind: 'absent' },
+      startupPage: { kind: 'absent' },
     },
   })
 })
@@ -296,5 +297,16 @@ it('discards historical unlock eligibility on any first versioned write', async 
   await file.saveUpdates({ allowTestAuthPopupWindow: false })
   expect(JSON.parse(await readFile(file.path, 'utf8'))).toEqual({
     version: '1', updates: { channel: 'stable', allowTestAuthPopupWindow: false },
+  })
+})
+
+it('persists the startup page policy without disturbing update fields or unknown keys', async () => {
+  const { file } = await fixture('{"updates":{"channel":"stable"},"custom":1}')
+  await file.saveStartupPage('once')
+  expect(await file.read()).toMatchObject({ kind: 'ready', fields: {
+    startupPage: { kind: 'valid', value: 'once' }, channel: { kind: 'valid', value: 'stable' },
+  } })
+  expect(JSON.parse(await readFile(file.path, 'utf8'))).toMatchObject({
+    startupPage: 'once', updates: { channel: 'stable' }, custom: 1,
   })
 })

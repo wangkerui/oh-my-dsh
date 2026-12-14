@@ -3,7 +3,7 @@
 import { afterEach, beforeEach, expect, onTestFinished, vi } from 'vitest'
 import { ok } from '@deepseek-ai/dsh-remote-mock'
 import { RemoteError } from '@deepseek-ai/dsh-typert-protocol'
-import { createClientTest, type TestClient, webApp } from '@deepseek-ai/dsh-client-test-runtime/src/assembly/index.ts'
+import { ClientRoster, createClientTest, type TestClient, webApp } from '@deepseek-ai/dsh-client-test-runtime/src/assembly/index.ts'
 import type { AccountNotificationBatch, AccountNotificationId, AccountDetails, AccountView, SignInAttemptId } from '@deepseek-ai/dsh-deepseek-account/types'
 import type { AccountSectionInjected } from '@deepseek-ai/dsh-client-ui-settings-account/client'
 import type { AccountNotificationsInjected } from '../src/client/AccountNotifications.tsx'
@@ -13,14 +13,32 @@ import { apply as notificationsApply, inject as notificationsInject } from '../s
 import type { AccountNotificationsConfig } from '../src/types.ts'
 import { notification } from './notification-fixture.ts'
 
-const it = createClientTest({ roster: webApp })
+const SELF = '@deepseek-ai/dsh-client-ui-settings-account'
+const NOTIFICATIONS = '@deepseek-ai/dsh-client-ui-account-notifications'
+/** The account features remain installable, while the LePal product roster omits them. */
+const accountRoster = ClientRoster.of([...webApp.rows, {
+  name: SELF,
+  inject: [
+    '@deepseek-ai/dsh-api-remotes',
+    '@deepseek-ai/dsh-client-locale',
+    '@deepseek-ai/dsh-client-ui-chat',
+    '@deepseek-ai/dsh-client-ui-layout',
+    '@deepseek-ai/dsh-client-ui-settings',
+    '@deepseek-ai/dsh-client-ui-theme',
+  ],
+  immediately: false,
+}, {
+  name: NOTIFICATIONS,
+  inject: ['@deepseek-ai/dsh-api-remotes', '@deepseek-ai/dsh-client-locale', SELF],
+  immediately: false,
+}])
+const it = createClientTest({ roster: accountRoster })
 /** The same composition with a one-second initial polling delay synced from the Host. */
-const itWithInterval = createClientTest({ roster: webApp, provide: {
+const itWithInterval = createClientTest({ roster: accountRoster, provide: {
   '@deepseek-ai/dsh-client-ui-account-notifications': { inject: notificationsInject, apply: (ctx: Context) => {
     notificationsApply(ctx, syncedConfig<AccountNotificationsConfig>({ notificationPollIntervalMs: 1_000 }))
   } },
 } })
-const SELF = '@deepseek-ai/dsh-client-ui-settings-account'
 const view: AccountView = { status: 'signed-out', attempt: null,
   links: { usageUrl: 'https://platform.deepseek.com/usage', topUpUrl: 'https://platform.deepseek.com/top_up' } }
 const stored: AccountView = { ...view, status: 'credential-stored' }

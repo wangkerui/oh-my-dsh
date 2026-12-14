@@ -27,6 +27,16 @@ it('serves the Web entry and assets without starting or contacting a Host', asyn
   expect((await serveWebDocument(new Request('dsh-app://app/missing.js'), root)).status).toBe(404)
 })
 
+it('injects the installed Desktop version into the application document only', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'desktop-web-version-'))
+  roots.push(root)
+  await writeFile(join(root, 'index.html'), '<html><head></head><body></body></html>')
+  const app = await (await serveWebDocument(new Request('dsh-app://app/'), root, '9.9.9')).text()
+  expect(app).toContain('globalThis.__LEPAL_APP_VERSION__ = "9.9.9"')
+  const shell = await (await serveWebDocument(new Request('dsh-app://shell/index.html'), root)).text()
+  expect(shell).not.toContain('__LEPAL_APP_VERSION__')
+})
+
 it('forwards upload bytes and cancellation with Host credentials while keeping the response streaming', async () => {
   const body = new ReadableStream({ start(controller) { controller.enqueue(new TextEncoder().encode('stream')); controller.close() } })
   const fetch = vi.fn().mockResolvedValue(new Response(body, { headers: { 'content-encoding': 'gzip', 'set-cookie': 'private' } }))

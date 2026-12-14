@@ -1,0 +1,16 @@
+This package contains an adapted version of the skill-creator skill from
+Anthropic's "skills" repository:
+
+  https://github.com/anthropics/skills/tree/main/skills/skill-creator
+
+Original work copyright 2026 Anthropic, PBC.
+Licensed under the Apache License, Version 2.0. See LICENSE.txt.
+
+LePal changes:
+- Replaced Claude Code, Claude.ai, and Cowork specific instructions.
+- Removed Anthropic's eval-viewer and the `claude -p` model-driving CLI;
+  retained and adapted the standard-library packaging and benchmark helpers.
+- Restated the workflow for LePal tools and the LePal Skill Explorer.
+- Added LePal packaging and safety checks.
+
+The adapted files are distributed under the Apache License, Version 2.0.

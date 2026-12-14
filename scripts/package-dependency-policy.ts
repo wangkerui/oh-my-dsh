@@ -97,6 +97,9 @@ const SAFE_HOST_DEPENDENCY_EXPORTS = {
   '@deepseek-ai/dsh-official-bundles': ['PROFILE_TEMPLATES'],
   // Messages and assembled blocks are plain data. Each caller owns its assembler.
   '@deepseek-ai/dsh-llm': ['BlockAssembler', 'callConfigEquals', 'createUserMessage'],
+  '@deepseek-ai/dsh-session': ['SessionId'],
+  // A fixed bundled rank constant; no module identity or mutable state is shared.
+  '@deepseek-ai/dsh-skill': ['BUNDLED_SKILL_RANK'],
   '@deepseek-ai/dsh-session-format': ['sessionFormatLogFilename'],
   // A string constant: the error code a kernel read reports for an unregistered state key.
   '@deepseek-ai/dsh-session-data': ['SESSION_STATE_UNREGISTERED'],

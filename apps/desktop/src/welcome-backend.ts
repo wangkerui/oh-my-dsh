@@ -25,6 +25,8 @@ export interface DesktopWelcomeBackend {
   read(): Promise<WelcomeState>
   /** @returns The saved UI language without account or provider requests. */
   readLocalePreference(): Promise<string | null>
+  /** @returns Only startup language and theme preferences, without account, credentials, or model reads. */
+  readStartupPreferences(): Promise<Pick<WelcomeState, 'localePreference' | 'themePreference'>>
   /**
    * @param apiKey - User-entered official provider key.
    * @returns A safe write outcome without provider diagnostics.
@@ -142,6 +144,14 @@ export function connectDesktopWelcome(
       const settings = await invoke({ namespace: 'settings', method: 'describe', args: {} })
       if (!record(settings) || !Array.isArray(settings.namespaces)) throw new Error('desktop welcome: missing settings namespaces')
       return localePreference(settings.namespaces)
+    },
+    async readStartupPreferences() {
+      const settings = await invoke({ namespace: 'settings', method: 'describe', args: {} })
+      if (!record(settings) || !Array.isArray(settings.namespaces)) throw new Error('desktop welcome: missing settings namespaces')
+      return {
+        localePreference: localePreference(settings.namespaces),
+        themePreference: themePreference(settings.namespaces),
+      }
     },
     async save(apiKey) {
       if (!/^[\x21-\x7e]+$/.test(apiKey)) return { ok: false }

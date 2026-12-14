@@ -15,17 +15,21 @@ const preferencesSchema = z.object({
 const documentSchema = z.looseObject({
   version: z.literal(DESKTOP_SETTINGS_VERSION).optional(),
   updates: z.looseObject({}).optional(),
+  startupPage: z.unknown().optional(),
 })
+const startupPageSchema = z.enum(['every-launch', 'once', 'signed-out'])
 
 /** Known field values before consumers supply defaults for absent fields. */
 export type DesktopUpdatePreferences = z.infer<typeof preferencesSchema>
+/** When the Desktop brand page appears at process startup. */
+export type DesktopStartupPagePolicy = z.infer<typeof startupPageSchema>
 /** Unknown root and updates fields survive a read-modify-write operation. */
 export type DesktopSettingsDocument = z.infer<typeof documentSchema>
 /** Handling-relevant failure details; validation failures never include document contents. */
 export type DesktopSettingsProblem =
   | { kind: 'read' }
   | { kind: 'invalid'; reason: 'json' | 'structure' }
-  | { kind: 'invalid'; reason: 'field'; field: keyof DesktopUpdatePreferences }
+  | { kind: 'invalid'; reason: 'field'; field: keyof DesktopUpdatePreferences | 'startupPage' }
   | { kind: 'write'; operation: 'initialize' | 'save'; effect: 'unchanged' | 'unknown' | 'written' }
 
 /** A storage or validation failure; business consumers decide fallback or suspension. */
@@ -47,6 +51,7 @@ export type DesktopSettingsField<T> =
   | { kind: 'invalid'; error: DesktopSettingsFileError }
 
 type DesktopSettingsFields = { [K in keyof DesktopUpdatePreferences]: DesktopSettingsField<DesktopUpdatePreferences[K]> }
+  & { startupPage: DesktopSettingsField<DesktopStartupPagePolicy> }
 
 /** File state and independent field results; a missing file is never implicitly created. */
 export type DesktopSettingsRead =
@@ -58,7 +63,7 @@ export type DesktopSettingsRead =
     fields: DesktopSettingsFields
   }
 
-function field<T>(schema: z.ZodType<T>, value: unknown, name: keyof DesktopUpdatePreferences, path: string): DesktopSettingsField<T> {
+function field<T>(schema: z.ZodType<T>, value: unknown, name: keyof DesktopUpdatePreferences | 'startupPage', path: string): DesktopSettingsField<T> {
   if (value === undefined) return { kind: 'absent' }
   const result = schema.safeParse(value)
   return result.success ? { kind: 'valid', value: result.data }
@@ -85,6 +90,15 @@ function migrateLegacyDocument(document: DesktopSettingsDocument): DesktopSettin
  */
 export function isDesktopUpdateChannel(value: unknown): value is DesktopUpdatePreferences['channel'] {
   return preferencesSchema.shape.channel.safeParse(value).success
+}
+
+/**
+ * Validate a startup-page policy at the IPC boundary using the file schema.
+ * @param value - Untrusted input.
+ * @returns Whether the input is a supported policy.
+ */
+export function isStartupPagePolicy(value: unknown): value is DesktopStartupPagePolicy {
+  return startupPageSchema.safeParse(value).success
 }
 
 /**
@@ -128,6 +142,7 @@ export class DesktopSettingsFile {
       channel: field(preferencesSchema.shape.channel, document.updates?.channel, 'channel', this.path),
       channelUnlocked: field(preferencesSchema.shape.channelUnlocked,
         document.updates?.channelUnlocked, 'channelUnlocked', this.path),
+      startupPage: field(startupPageSchema, document.startupPage, 'startupPage', this.path),
     } }
   }
 
@@ -163,7 +178,21 @@ export class DesktopSettingsFile {
     if (result.kind === 'error') throw result.error
   }
 
-  private async mutate(request: { kind: 'initialize' } | { kind: 'save'; updates: Partial<DesktopUpdatePreferences> }): Promise<DesktopSettingsRead> {
+  /**
+   * Replace the startup-page policy under the shared writer lock.
+   * @param policy - Validated policy for the next process launch.
+   * @returns After atomic replacement and lock release; otherwise throws DesktopSettingsFileError.
+   */
+  async saveStartupPage(policy: DesktopStartupPagePolicy): Promise<void> {
+    const result = await this.mutate({ kind: 'save', startupPage: policy })
+    if (result.kind === 'error') throw result.error
+  }
+
+  private async mutate(request: { kind: 'initialize' } | {
+    kind: 'save'
+    updates?: Partial<DesktopUpdatePreferences>
+    startupPage?: DesktopStartupPagePolicy
+  }): Promise<DesktopSettingsRead> {
     let effect: 'unchanged' | 'unknown' | 'written' = 'unchanged'
     try {
       await mkdir(dirname(this.path), { recursive: true, mode: 0o700 })
@@ -193,7 +222,12 @@ export class DesktopSettingsFile {
         }
         const previous = current.kind === 'ready' ? current.document : {}
         const document = previous.version === DESKTOP_SETTINGS_VERSION ? previous : migrateLegacyDocument(previous)
-        const next = { ...document, version: DESKTOP_SETTINGS_VERSION, updates: { ...document.updates, ...request.updates } }
+        const next = {
+          ...document,
+          version: DESKTOP_SETTINGS_VERSION,
+          updates: { ...document.updates, ...request.updates },
+          ...(request.startupPage === undefined ? {} : { startupPage: request.startupPage }),
+        }
         const raw = `${JSON.stringify(next, null, 2)}\n`
         effect = 'unknown'
         await writeFileAtomic(this.path, raw, { mode: 0o600 })
