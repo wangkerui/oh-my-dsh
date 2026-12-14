@@ -53,3 +53,8 @@ None; the entry adds no prompt, tool, skill, or context to a model request.
 
 - **External destination** — the collection form is hosted by the deployment; LePal does not read its responses.
 - **No in-app form** — the entry opens a separate tab instead of embedding a cross-origin page.
+
+<a id="dev-note"></a>
+### Dev Note
+
+None.

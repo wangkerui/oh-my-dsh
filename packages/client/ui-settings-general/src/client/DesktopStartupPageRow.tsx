@@ -1,7 +1,7 @@
 /** Desktop startup-page policy row; persistence stays in Electron and applies next launch. */
-import { useEffect, useState } from 'react'
-import { Menu, IconChevronDownOutlineRegular, IconLoadingOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
-import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import { useCallback, useEffect, useState } from 'react'
+import { Menu, IconChevronDownOutlineRegular, IconLoadingOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { DesktopStartupPageBridge, DesktopStartupPagePolicy } from '../types.ts'
 import css from './DesktopSettingRow.module.css'
 
@@ -46,7 +46,7 @@ export function DesktopStartupPageRow({ bridge, t }:
     return () => { live = false }
   }, [bridge])
 
-  const select = (next: DesktopStartupPagePolicy): void => {
+  const select = useCallback((next: DesktopStartupPagePolicy): void => {
     setOpen(false)
     if (busy) return
     setBusy(true)
@@ -56,7 +56,11 @@ export function DesktopStartupPageRow({ bridge, t }:
     }, () => {
       setError('save')
     }).finally(() => { setBusy(false) })
-  }
+  }, [bridge, busy])
+  const closeMenu = useCallback((): void => { setOpen(false) }, [])
+  const handleSelect = useCallback((id: string): void => {
+    select(id as DesktopStartupPagePolicy)
+  }, [select])
 
   return <div className={css.row} role="group" aria-label={t('desktop.startup.title')}>
     <div className={css.rowText}>
@@ -64,10 +68,10 @@ export function DesktopStartupPageRow({ bridge, t }:
       <div className={css.description}>{t(policy === undefined ? 'desktop.startup.description' : DESCRIPTION[policy])}</div>
       {error !== undefined && <div role="alert">{t(error === 'read' ? 'desktop.startup.readError' : 'desktop.startup.saveError')}</div>}
     </div>
-    <Menu open={open} onClose={() => { setOpen(false) }} portal align="end"
+    <Menu open={open} onClose={closeMenu} portal align="end"
       selectedId={policy ?? ''}
       items={POLICIES.map(id => ({ id, label: t(LABEL[id]) }))}
-      onSelect={(id) => { select(id as DesktopStartupPagePolicy) }}
+      onSelect={handleSelect}
       anchor={<button type="button" className={css.selector} disabled={busy || policy === undefined}
         aria-busy={busy} aria-label={t('desktop.startup.title')} aria-haspopup="menu" aria-expanded={open}
         onClick={() => { setOpen(!open) }}>

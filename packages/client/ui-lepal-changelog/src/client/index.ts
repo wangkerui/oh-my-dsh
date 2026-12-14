@@ -12,7 +12,7 @@ import { en, zh, type ChangelogKey } from './locales.ts'
 
 const NS = 'changelog'
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
     'changelog': ChangelogKey
   }

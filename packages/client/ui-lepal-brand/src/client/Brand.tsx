@@ -5,17 +5,16 @@ import type { SidebarBrandMarkOwnerProps } from '@deepseek-ai/dsh-client-ui-side
 export const BRAND_NAME = 'LePal'
 
 /** Geometry supplied by the sidebar and Conversation hero brand slots. */
-type MarkProps = SidebarBrandMarkOwnerProps & Pick<HeroBrandMarkOwnerProps, 'className'>
+type MarkProps = SidebarBrandMarkOwnerProps & HeroBrandMarkOwnerProps
 
 /**
  * Render the LePal mark for either brand slot.
- * @param props - Host-supplied size and layout class.
+ * @param props - Host-supplied square edge in pixels.
  * @returns The decorative LePal SVG mark.
  */
-export function LePalBrandMark({ size, className }: MarkProps) {
+export function LePalBrandMark({ size }: MarkProps) {
   return (
     <svg
-      className={className}
       width={size}
       height={size}
       viewBox="0 0 32 32"
@@ -39,9 +38,9 @@ export function LePalBrandName() {
 
 /**
  * Render the home-hero mark.
- * @param props - Host-supplied size and layout class.
+ * @param props - Host-supplied square edge in pixels.
  * @returns The LePal mark at the hero's geometry.
  */
-export function LePalHeroMark({ size, className }: HeroBrandMarkOwnerProps) {
-  return <LePalBrandMark size={size} className={className} />
+export function LePalHeroMark({ size }: HeroBrandMarkOwnerProps) {
+  return <LePalBrandMark size={size} />
 }

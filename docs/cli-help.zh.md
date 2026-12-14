@@ -17,6 +17,7 @@
 - [`lepal headless`](#lepal-headless)
 - [`lepal sdk`](#lepal-sdk)
 - [`lepal sdk-minimal`](#lepal-sdk-minimal)
+- [`lepal sdk-preset`](#lepal-sdk-preset)
 - [`lepal web`](#lepal-web)
 
 <a id="lepal"></a>
@@ -169,6 +170,24 @@ Options:
 
 Example:
   lepal --profile sdk-minimal     serve one SDK runtime until its client disconnects
+
+```
+
+<a id="lepal-sdk-preset"></a>
+## `lepal sdk-preset`
+
+调用方式: `lepal sdk-preset --help`, `lepal --profile sdk-preset --help`
+
+```text
+Usage: lepal --profile sdk-preset [options]
+
+Serve LePal SDK clients over stdio JSON-RPC.
+
+Options:
+  -h, --help  show this help
+
+Example:
+  lepal --profile sdk-preset     serve one SDK runtime until its client disconnects
 
 ```
 

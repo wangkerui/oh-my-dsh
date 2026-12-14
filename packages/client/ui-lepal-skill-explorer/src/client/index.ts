@@ -4,7 +4,7 @@ import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar/client'
-import type {} from '@deepseek-ai/dsh-client-ui-slots'
+import type {} from '@deepseek-ai/dsh-client-ui-slots/client'
 import { en, zh, type SkillExplorerKey } from './locales.ts'
 import { SkillExplorerIcon, SkillExplorerPanel } from './panel.tsx'
 
@@ -12,7 +12,7 @@ const NS = 'lepal-skill-explorer'
 const PANEL_ID = 'lepal-skill-explorer'
 const PANEL_ORDER = 30
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
     'lepal-skill-explorer': SkillExplorerKey
   }

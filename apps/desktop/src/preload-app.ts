@@ -12,6 +12,7 @@ import { syncWindowsAppearance } from './preload-windows.ts'
 import { installMandatoryUpdateOverlay } from './preload-mandatory-overlay.ts'
 import { createDesktopBrowserBridge } from './preload-browser.ts'
 import type { FileDragHandle } from '@deepseek-ai/dsh-util-file-drag'
+import { createSharedTextureClientExport } from './shared-texture/preload.ts'
 
 function createProductApi(updatesDisabled = false): DshDesktopProductApi {
   const api: DshDesktopProductApi = {
@@ -69,10 +70,12 @@ function createProductApi(updatesDisabled = false): DshDesktopProductApi {
         return () => { ipcRenderer.off(DESKTOP_IPC.shortcutsChanged, handle) }
       },
     },
+    textures: createSharedTextureClientExport(ipcRenderer),
     ...updatesDisabled ? {} : { updates: {
       channels: {
         get: () => ipcRenderer.invoke(DESKTOP_IPC.updatesChannelGet) as Promise<DesktopChannelState>,
         set: channel => ipcRenderer.invoke(DESKTOP_IPC.updatesChannelSet, channel) as Promise<DesktopChannelChangeResult>,
+        unlockNightly: () => ipcRenderer.invoke(DESKTOP_IPC.updatesChannelUnlock) as Promise<DesktopChannelChangeResult>,
         subscribe(listener) {
           const handle = (_event: Electron.IpcRendererEvent, state: DesktopChannelState): void => { listener(state) }
           ipcRenderer.on(DESKTOP_IPC.updatesChannelChanged, handle)
@@ -92,6 +95,10 @@ function createProductApi(updatesDisabled = false): DshDesktopProductApi {
 }
 
 if (location.protocol === `${SCHEME}:` && location.hostname === 'app') {
+  // Chromium commits about:blank without Electron's cancellable navigation events.
+  navigation.addEventListener('navigate', (event) => {
+    if (new URL(event.destination.url).protocol === 'about:') event.preventDefault()
+  })
   ipcRenderer.on(DESKTOP_IPC.enterWorkspace, () => {
     const body = document.body
     const previous = body.getAttribute('tabindex')

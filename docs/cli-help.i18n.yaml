@@ -9,8 +9,8 @@
   en: b7174eab3476579d
   zh: 5ddab967320e3cff
 /dsh-cli-help/contents:
-  en: 73e9866ec6c01fc8
-  zh: 0068b98d0614cb94
+  en: 04286cbe42874b6c
+  zh: 4ea01b6a5d69f07b
 /dsh-cli-help/lepal:
   en: 07010b5761f97445
   zh: 9a6a4d0821bdfbbb
@@ -27,8 +27,11 @@
   en: 40e29846a95691b4
   zh: b079245d4b4296dd
 /dsh-cli-help/lepal-sdk-minimal:
-  en: eae192dff0fe8f3a
-  zh: efea7e985b0b780f
+  en: 90366c416dcc3e75
+  zh: 7d2339459eaa9fe6
+/dsh-cli-help/lepal-sdk-preset:
+  en: ff5a9dfa25873504
+  zh: e50271e128ab0541
 /dsh-cli-help/lepal-web:
   en: 15ec318ab504be89
   zh: 8de08d6be968ebd0

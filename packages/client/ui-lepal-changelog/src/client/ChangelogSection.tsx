@@ -1,5 +1,5 @@
 /** Changelog settings page: released versions with their user-visible points. */
-import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { ENTRIES } from './entries.ts'
 import css from './ChangelogSection.module.css'
 

@@ -7,7 +7,7 @@ kind: "package-reference"
 
 [English](README.md) | 中文
 
-## 摘要
+## 概述
 
 本包在侧栏底部、Settings 旁加入 LePal 自己的“意见反馈”入口。点击会在新标签页打开配置的 HTTPS 收集表。它不提供 Host 行为。
 
@@ -53,3 +53,8 @@ LePal 的发布组合会挂载本包。默认目标为 LePal 反馈收集表。
 
 - **外部目标** — 收集表由部署方托管；LePal 不读取它的响应。
 - **没有内嵌表单** — 入口打开独立标签页，不内嵌跨域页面。
+
+<a id="dev-note"></a>
+### 开发备注
+
+None.

@@ -71,8 +71,8 @@ describe('LePal browser-brand plugin', () => {
     mark.rerender(<LePalBrandMark size={24} />)
     expect(mark.container.querySelector('svg')?.getAttribute('width')).toBe('24')
 
-    const hero = render(<LePalHeroMark size={34} className="hero-mark" />)
+    const hero = render(<LePalHeroMark size={34} />)
     expect(hero.container.querySelector('svg')?.getAttribute('width')).toBe('34')
-    expect(hero.container.querySelector('svg')?.getAttribute('class')).toBe('hero-mark')
+    expect(hero.container.querySelector('svg')?.hasAttribute('class')).toBe(false)
   })
 })

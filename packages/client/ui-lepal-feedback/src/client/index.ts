@@ -3,7 +3,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar/client'
-import type {} from '@deepseek-ai/dsh-client-ui-slots'
+import type {} from '@deepseek-ai/dsh-client-ui-slots/client'
 import z from '@deepseek-ai/schemastery'
 import { FeedbackAction } from './FeedbackAction.tsx'
 import { en, zh, type LePalFeedbackKey } from './locales.ts'
@@ -11,7 +11,7 @@ import { en, zh, type LePalFeedbackKey } from './locales.ts'
 const NS = 'lepal-feedback'
 const DEFAULT_URL = 'https://infocol.paas.cmbchina.com/web/collectionDown.html?colId=0ffd5926-5bb7-44f5-aa20-40f50cf6adb3'
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
     'lepal-feedback': LePalFeedbackKey
   }

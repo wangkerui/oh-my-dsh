@@ -96,7 +96,7 @@ function reparent(source: string): string {
   const root = SOURCE_ROOT.exec(trimmed)
   if (root === null) throw new Error('app icons: the tile source has no root element')
   const close = trimmed.lastIndexOf('</svg>')
-  if (close < root[0].length) throw new Error('app icons: the tile source has no closing root element')
+  if (close <= root[0].length) throw new Error('app icons: the tile source has no artwork between its root elements')
   return `${croppedRoot()}<rect width="${String(TILE_EDGE)}" height="${String(TILE_EDGE)}" fill="#1D4ED8"/>${trimmed.slice(root[0].length, close)}</svg>`
 }
 

@@ -7,7 +7,10 @@ import { ClientRoster, createClientTest, type TestClient, webApp } from '@deepse
 import type { AccountNotificationBatch, AccountNotificationId, AccountDetails, AccountView, SignInAttemptId } from '@deepseek-ai/dsh-deepseek-account/types'
 import type { AccountSectionInjected } from '@deepseek-ai/dsh-client-ui-settings-account/client'
 import type { AccountNotificationsInjected } from '../src/client/AccountNotifications.tsx'
-import { NOTIFICATIONS_CONFIG_GLOBAL } from '../src/config.ts'
+import type { Context } from '@deepseek-ai/cordis'
+import { syncedConfig } from '@deepseek-ai/dsh-client-test-runtime'
+import { apply as notificationsApply, inject as notificationsInject } from '../src/client/index.ts'
+import type { AccountNotificationsConfig } from '../src/types.ts'
 import { notification } from './notification-fixture.ts'
 
 const SELF = '@deepseek-ai/dsh-client-ui-settings-account'
@@ -30,6 +33,12 @@ const accountRoster = ClientRoster.of([...webApp.rows, {
   immediately: false,
 }])
 const it = createClientTest({ roster: accountRoster })
+/** The same composition with a one-second initial polling delay synced from the Host. */
+const itWithInterval = createClientTest({ roster: accountRoster, provide: {
+  '@deepseek-ai/dsh-client-ui-account-notifications': { inject: notificationsInject, apply: (ctx: Context) => {
+    notificationsApply(ctx, syncedConfig<AccountNotificationsConfig>({ notificationPollIntervalMs: 1_000 }))
+  } },
+} })
 const view: AccountView = { status: 'signed-out', attempt: null,
   links: { usageUrl: 'https://platform.deepseek.com/usage', topUpUrl: 'https://platform.deepseek.com/top_up' } }
 const stored: AccountView = { ...view, status: 'credential-stored' }
@@ -77,7 +86,7 @@ it('reads the unnotified bonus in the active locale and acknowledges only after 
 
 it('starts one notification poll across the credential commit and login-success frames', async ({ start }) => {
   const c = await start()
-  c.mock.remote.session.initializeDefaultModel.mockResolvedValue(ok(undefined))
+  c.mock.remote.models.initializeDefaultModel.mockResolvedValue(ok(undefined))
   const reads = c.mock.remote.account.getNotifications
   const id = 'one-login' as SignInAttemptId
   c.mock.streams.push('account/watch', { type: 'snapshot', state: { ...stored, attempt: { id, phase: 'committing' } } })
@@ -219,8 +228,7 @@ it('refreshes balances and notifications immediately on Settings entry', async (
   expect(c.mock.remote.account.getNotifications).toHaveBeenLastCalledWith(expect.objectContaining({ locale: 'en' }))
 }, 60_000)
 
-it('replaces polling on startup, sign-in and Settings entry and stops on sign-out or unload', async ({ start }) => {
-  vi.stubGlobal(NOTIFICATIONS_CONFIG_GLOBAL, { notificationPollIntervalMs: 1_000 })
+itWithInterval('replaces polling on startup, sign-in and Settings entry and stops on sign-out or unload', async ({ start }) => {
   const c = await start()
   c.mock.remote.account.getNotifications.mockResolvedValue(ok(null))
   c.mock.streams.push('account/watch', { type: 'snapshot', state: stored })
@@ -315,7 +323,9 @@ it('clears notifications and stops polling when the account carrier fails', asyn
   const open = c.ctx.remote.$stream.bind(c.ctx.remote)
   let fail: (() => void) | undefined
   vi.spyOn(c.ctx.remote, '$stream').mockImplementation((options) => {
-    if (options.name === 'account') fail = () => { options.carrierFailed?.(new Error('connection lost')) }
+    if (options.name === 'account') fail = () => {
+      options.carrierFailed?.(Object.assign(new Error('connection lost'), { code: 'gateway/carrier-lost' as const }))
+    }
     return open(options)
   })
   await c.reload(SELF)

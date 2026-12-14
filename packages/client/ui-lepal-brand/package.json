@@ -1,7 +1,7 @@
 {
   "name": "@deepseek-ai/dsh-client-ui-lepal-brand",
   "description": "LePal sidebar and home-hero brand occupants",
-  "version": "0.2.2-rc.5",
+  "version": "0.3.0-rc.1",
   "author": {
     "name": "LePal"
   },
