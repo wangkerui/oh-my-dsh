@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-本包负责 LePal Skill Explorer 的 Host 半边、随包提供的 skills 和浏览器面板。它通过 `ctx.skills` 注册 `skill-creator` 和 `skill-reviewer`，通过受认证路由提供分组元数据和受保护的文件操作，并在 LePal Web 与 Desktop 中挂载技能浏览、创建、编辑、归档导入和 ClawPartner 导入页面签。
+本包负责 LePal Skill Explorer 的 Host 半边、随包提供的 skills 和浏览器面板。它通过 `ctx.skills` 注册 `skill-creator` 和 `skill-reviewer`，通过受认证路由提供分组元数据、受保护的文件操作和评审任务，并在 LePal Web 与 Desktop 中挂载卡片式技能库，以及由 skill-creator 引导的创建、编辑、带评审的本地导入和带评审的 ClawPartner 批量导入。
 
 ## 目录
 
@@ -25,7 +25,7 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用本包
 
-LePal 的正式组合会挂载本包，无需配置。
+LePal 的正式组合会挂载本包，无需配置；本地和 ClawPartner 导入评审使用当前默认模型。
 
 ### 选择本包的场景
 
@@ -33,7 +33,7 @@ LePal 的正式组合会挂载本包，无需配置。
 
 ### 最小配置
 
-本包没有配置字段。
+本包没有必填配置字段。可在 `cordis.yml` 调整评审限制、创建生成限制和可选的显式模型路由：`reviewTimeoutMs`、`reviewTtlMs`、`maxCandidates`、`maxReviewFiles`、`maxReviewBytes`、`maxFileBytes`、`maxOutputTokens`、`createTimeoutMs`、`createTtlMs`、`createMaxInputBytes`、`createMaxOutputTokens`、`createMaxContentBytes`、`provider` 和 `model`。`provider` 与 `model` 必须同时提供；省略时使用 `agentDefaultModel`。
 
 -----
 
@@ -43,7 +43,15 @@ LePal 的正式组合会挂载本包，无需配置。
 <details>
 <summary>实现内部细节 — 点击展开</summary>
 
-Host 半边在 `BUNDLED_SKILL_RANK` 注册 `SkillProvider`。它读取内置的 `skill-creator` 和 `skill-reviewer` 指令，移除 YAML frontmatter，并暴露两个 skill 定义。文件及其 Apache-2.0 许可证和 NOTICE 随 `skills/` 发布。精确 Web 路由负责列出、读取、创建、更新、启用、导出、移入 `.trash` 和导入 skill；所有路由都经过 Connection 准入，写操作重新解析扫描路径。默认导入 zip；目录选择在浏览器中打包成同一归档。ClawPartner 页面签列出 `~/.pal/workspaces/default/skills` 中的目录型技能包和单文件 Markdown 技能，支持单项导入和勾选批量导入。此页只显示已安装到 ClawPartnerDesktop 的技能；ClawPartner 技能市场中的下载技能可通过归档导入，或先安装到 ClawPartnerDesktop。每个候选都在 Host 重新核对并使用同一套有大小限制的归档流程，导入结果逐项保留。浏览器半边注册侧栏行、带 key 的中心页和各页面签。
+Host 半边在 `BUNDLED_SKILL_RANK` 注册 `SkillProvider`。它读取内置的 `skill-creator` 和 `skill-reviewer` 指令，移除 YAML frontmatter，并暴露两个 skill 定义。文件及其 Apache-2.0 许可证和 NOTICE 随 `skills/` 发布。精确 Web 路由负责列出、读取、预览、创建、更新、启用、分类、导出、移入 `.trash`、导入和评审本地及 ClawPartner 导入；所有路由都经过 Connection 准入，写操作重新解析扫描路径。默认导入 zip；目录选择在浏览器中打包成同一归档。ClawPartner 页面列出 `~/.pal/workspaces/default/skills` 中的目录型技能包和单文件 Markdown 技能，预览单个候选的指令正文和有大小限制的文件清单，并导入勾选的批次。此页只显示已安装到 ClawPartnerDesktop 的技能；ClawPartner 技能市场中的下载技能可通过本地导入，或先安装到 ClawPartnerDesktop。每个候选在预览、评审和导入前都在 Host 重新核对，并使用同一套有大小限制的归档流程，导入结果逐项保留。选中的 ClawPartner 批次会合并成一个 Host 拥有的来源；最后一步评审该来源，已评审导入路由消费保留的快照。
+
+本地或 ClawPartner 导入先选择保存位置，最后再执行可选的 AI 评审。Host 解析来源，根据内置 `skill-reviewer` 指令检查有界文件内容，并向默认模型请求结论、发现、剩余风险和固定目录内的用途分类。浏览器轮询任务状态，可取消或手动跳过，并且只在用户显式确认后导入已评审的原始来源。评审通过（`allow` 或 `allow-with-warnings`）的技能自动启用；`block`、`needs-human-review`、模型失败或跳过的评审仍可导入，但 Host 会强制禁用。待评审来源和模型输出只在内存中保留到配置的 TTL 过期；每个技能的评审状态和内容摘要会持久化。
+
+AI 分类只能返回固定目录中的 id：`meta`、`office`、`content`、`data`、`research`、`development`、`collaboration`、`automation` 和 `other`。目录之外一律归为 `other`，模型不能新增分类。浏览器在确认导入、创建或编辑时只展示同一固定列表。可写技能的评审状态保存在 `$DSH_HOME/skill-explorer/reviews.json`，并记录被评审内容的摘要；摘要只忽略由界面管理的分类和启用状态 frontmatter 字段。启用操作经过 Host 门禁，未通过、跳过、出错或内容已变化的技能会被拒绝。技能卡片可以再次发起 AI 评审；复审会写回分类、更新摘要，并在通过时自动启用技能。
+
+创建向导保留手动填写，但默认由 skill-creator 生成：用户描述工作流，Host 向默认模型请求结构化草稿，之后可以用补充要求继续优化。手动与生成草稿都进入与导入一致的最后 AI 评审和分类步骤。Host 在内存中保留同一份候选来源，只在确认后写入；评审失败、跳过或未通过时结果保持禁用。编辑也复用该步骤：Host 把现有资源和修改后的 SKILL.md 打包评审，提交时只使用保留的评审版本。通过的编辑自动启用技能；未通过或跳过的编辑仍会保存，但强制禁用。
+
+用途分类由 Host 裁决。可写技能的 `category` frontmatter 显式分类优先于固定名称规则：`skill-` 开头的名称归为元技能，`office` 开头的名称归为通用办公；其他名称保持未分类，直到出现显式选择或评审分类。展示顺序为 `data`、`research`、`office`、`automation`、`content`、`development`、`collaboration`、`other`、`meta`，随后是自定义分类和 `unclassified`。只读技能的分类选择写入 `$DSH_HOME/skill-explorer/categories.json`，不修改 provider 文件；写入串行化，避免覆盖同一文件里的其他分类。浏览器半边注册侧栏行、带 key 的中心页、按用途分组的卡片式技能库、分类筛选与编辑器，以及引导式子页面。保存位置先通过全局/工作区引导卡片选择，再显式选择工作区。卡片显示简要技能描述；其他详情默认隐藏在信息 HoverCard 中，触屏和键盘用户可以点击固定；删除与二次确认位于卡片更多菜单。
 
 </details>
 
@@ -61,22 +69,26 @@ Host 半边在 `BUNDLED_SKILL_RANK` 注册 `SkillProvider`。它读取内置的 
 <a id="model-experience"></a>
 ## 模型体验
 
-间接通过 `dsh-tool-skill`，把本包内置 `skill-creator` 和 `skill-reviewer` 的目录条目及选中的指令正文交给模型。
+间接通过 `dsh-tool-skill`，把本包内置 `skill-creator` 和 `skill-reviewer` 的目录条目及选中的指令正文交给模型。本地和 ClawPartner 导入、创建和编辑还会向默认模型发送独立辅助请求：内置评审指令、有界候选文件文本、固定分类目录，以及一个 JSON 评审结果请求。创建向导还会发送内置 skill-creator 指令、用户描述或当前草稿，并请求一个结构化技能草稿。
 
 #### KV Cache effect
 
-挂载本包时，两个内置 skill 的名称和描述进入 skill 目录。加载任一下正文会在 tool-skill 插入点改变请求前缀。只修改正文不会改变目录条目；修改描述才会。
+挂载本包时，两个内置 skill 的名称和描述进入 skill 目录。加载任一下正文会在 tool-skill 插入点改变请求前缀。只修改正文不会改变目录条目；修改描述才会。每个导入评审请求携带自己的候选内容；稳定的评审 system prompt 和固定分类目录可能共享 provider 缓存前缀，但候选文件文本独立变化。创建生成请求共享稳定的 skill-creator 指令，但每次携带新的描述或草稿。
 
 ## 已知限制与延后工作
 
 <a id="known-limitations-and-deferred-work"></a>
 
 
-本包有意只允许写入扫描到的用户和项目 skill；这些是当前约束，不是隐藏行为。
+本包有意只允许写入它扫描的四个根：项目和用户的 `.dsh/skills`，以及项目和用户的 `.agents/skills`。Harness 根由 `$DSH_HOME` 解析（默认 `~/.lepal`），共享 agent 根由 `$DSH_AGENTS_HOME` 解析（默认 `~/.agents`）。分类、编辑、评审、启用和删除都接受同一组根，因此被标记为可写的条目不会在写入时失败。
 
 - **Provider 提供的 skill 只读** — bundled 和 provider-file 条目不提供编辑、删除或启用控件。
-- **Registry 加本地根** — 列表合并 Host registry 与项目、用户 skill 根；自定义 provider 根只使用 registry 路径。
+- **Registry 加本地根** — 列表合并 Host registry 与这四个扫描根；自定义 provider 根只使用 registry 路径，并保持只读。
 - **导入只创建** — 归档和 ClawPartner 导入都会跳过已存在的名称；UI 报告原因，永不覆盖。
+- **进行中的评审任务只在内存中** — 尚未完成的来源、进度和部分模型输出随配置的 TTL 过期，不写入 Session 日志。取消或过期的导入、创建或编辑必须重新评审；完成的写入只保留有界评审状态、摘要、发现和内容摘要。
+- **历史未跟踪技能不设门禁** — 没有评审记录的技能（包括既有技能和手工创建技能）维持当前启用行为，直到一次被跟踪的导入、编辑或评审为其创建记录。
+- **外部修改在启用时检测** — 在 Explorer 之外修改技能后，卡片会继续显示原评审状态；Host 在启用时执行摘要检查，并转为需要评审。
+- **生成草稿只包含指令** — 创建向导不执行 creator 脚本或生成资源二进制；额外文件仍需手动编辑或导入。
 - **两个内置 skill** — `skill-creator` 用于编写 skill；`skill-reviewer` 用于导入前的静态安全审查。
 - **Python 辅助脚本是可选项** — `package_skill.py` 和 `aggregate_benchmark.py` 只使用 Python 标准库；没有 Python 时 skill 仍可使用。
 - **Apache-2.0 资产** — `skills/skill-creator` 保留其上游许可证；包本身为 MIT。

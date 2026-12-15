@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /** ClawPartner candidates load on demand and retain destination-specific import feedback. */
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { ClawPartnerImportTab } from '../src/client/ClawPartnerImportTab.tsx'
 import { en, type SkillExplorerKey } from '../src/client/locales.ts'
@@ -10,13 +10,25 @@ const workspace = { id: 'ws', title: 'Workspace', path: '/workspace', projectRoo
 const candidate = {
   name: 'alpha-skill', description: 'Alpha', whenToUse: 'For alpha tasks', source: 'clawpartner',
   path: '/home/user/.pal/workspaces/default/skills/alpha/SKILL.md', rank: 0,
+  category: 'unclassified', categorySource: 'unclassified',
   modelInvocable: true, userInvocable: true, writable: false,
 }
 const source = { root: '/home/user/.pal/workspaces/default/skills', skills: [candidate] }
+const reviewed = {
+  name: candidate.name,
+  description: candidate.description,
+  files: ['SKILL.md'],
+  verdict: 'allow',
+  summary: 'No material findings.',
+  findings: [],
+  residualRisk: '',
+  category: 'data',
+  categorySource: 'llm',
+}
 
 function renderTab(active = true, onWorkspace = vi.fn()) {
   return render(<ClawPartnerImportTab t={t} active={active} cwd={workspace.path} workspaces={[workspace]}
-    userRoot="/home/user/.lepal/skills" onWorkspace={onWorkspace} />)
+    userRoot="/home/user/.lepal/skills" onWorkspace={onWorkspace} onCancel={() => {}} />)
 }
 
 function requestBody(init: RequestInit | undefined): unknown {
@@ -27,44 +39,40 @@ function requestBody(init: RequestInit | undefined): unknown {
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 
-it('loads only while active and disables duplicate submissions through all import outcomes', async () => {
+it('loads only while active, reviews the selected batch, and imports the reviewed source', async () => {
   let release!: (response: Response) => void
   const first = new Promise<Response>((resolve) => { release = resolve })
-  const reports = [
-    first,
-    Promise.resolve(Response.json({ imported: 0, skipped: 1, outcomes: [{ name: candidate.name, status: 'skipped', reason: 'exists' }] })),
-    Promise.resolve(Response.json({ imported: 0, skipped: 1, outcomes: [{ name: candidate.name, status: 'skipped', reason: 'invalid-frontmatter' }] })),
-  ]
-  let imports = 0
-  const fetch = vi.fn((input: string, _init?: RequestInit) => input.includes('/clawpartner/list')
-    ? Promise.resolve(Response.json(source))
-    : reports[imports++]!)
+  const fetch = vi.fn((input: string, _init?: RequestInit) => {
+    if (input.includes('/clawpartner/list')) return Promise.resolve(Response.json(source))
+    if (input.includes('/clawpartner/review/start')) return Promise.resolve(Response.json({
+      id: 'claw-review', status: 'completed', completed: 1, total: 1, candidates: [reviewed],
+    }))
+    if (input.includes('/import/review/commit')) return first
+    return Promise.resolve(Response.json({ ok: true }))
+  })
   vi.stubGlobal('fetch', fetch)
 
   const view = renderTab(false)
   expect(fetch).not.toHaveBeenCalled()
   view.rerender(<ClawPartnerImportTab t={t} active cwd={workspace.path} workspaces={[workspace]}
-    userRoot="/home/user/.lepal/skills" onWorkspace={() => {}} />)
+    userRoot="/home/user/.lepal/skills" onWorkspace={() => {}} onCancel={() => {}} />)
   await screen.findByText('alpha-skill')
   expect(screen.getByText(/Only skills installed in ClawPartnerDesktop appear here/)).toBeTruthy()
-  expect(screen.getByText(/For alpha tasks/)).toBeTruthy()
 
-  const importButton = () => screen.getByRole('button', { name: 'Import alpha-skill' })
-  fireEvent.click(importButton())
-  expect(importButton()).toHaveProperty('disabled', true)
-  expect(screen.getByLabelText('Location')).toHaveProperty('disabled', true)
+  fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
+  await screen.findByText('AI review passed. The skill will be enabled after import.')
+  expect(screen.getByLabelText('Purpose category alpha-skill')).toHaveProperty('value', 'data')
+  fireEvent.click(screen.getByRole('button', { name: 'Import' }))
+  expect(screen.getByRole('button', { name: 'Importing…' })).toHaveProperty('disabled', true)
   await act(async () => { release(Response.json({ imported: 1, skipped: 0, outcomes: [{ name: candidate.name, status: 'imported' }] })); await first })
   await screen.findByText('Imported')
-  expect(fetch).toHaveBeenCalledWith('api/lepal-skill-explorer/clawpartner/import', expect.objectContaining({ method: 'POST' }))
   expect(requestBody(fetch.mock.calls[1]?.[1])).toMatchObject({
-    root: 'user', name: candidate.name, path: candidate.path, cwd: workspace.path,
+    selections: [{ name: candidate.name, path: candidate.path }],
   })
-
-  fireEvent.click(importButton())
-  await screen.findByText('Already exists; skipped')
-  fireEvent.click(importButton())
-  await screen.findByText('Skipped')
-  expect(imports).toBe(3)
+  expect(requestBody(fetch.mock.calls[2]?.[1])).toMatchObject({
+    id: 'claw-review', root: 'user', cwd: workspace.path, categories: { [candidate.name]: 'data' },
+  })
 })
 
 it('keeps a load failure visible and retries into the empty state', async () => {
@@ -82,39 +90,90 @@ it('keeps a load failure visible and retries into the empty state', async () => 
   await screen.findByText(`No importable skills found in ${source.root}.`)
 })
 
-it('reports import failures and selects a project destination', async () => {
-  const onWorkspace = vi.fn()
-  vi.stubGlobal('fetch', vi.fn((input: string) => Promise.resolve(input.includes('/clawpartner/list')
-    ? Response.json(source)
-    : Response.json({ error: 'target unavailable' }, { status: 400 }))))
-  renderTab(true, onWorkspace)
+it('previews a candidate without changing its selection', async () => {
+  const fetch = vi.fn(async (input: string) => input.includes('/clawpartner/read')
+    ? Response.json({
+      name: candidate.name, description: candidate.description, whenToUse: candidate.whenToUse,
+      path: candidate.path, content: '# Alpha\n\nPreview body', files: [
+        { path: 'SKILL.md', size: 128 },
+        { path: 'references/guide.md', size: 2048 },
+      ], truncated: false,
+    })
+    : Response.json(source))
+  vi.stubGlobal('fetch', fetch)
+  renderTab()
   await screen.findByText('alpha-skill')
-  fireEvent.change(screen.getByLabelText('Location'), { target: { value: 'project' } })
-  fireEvent.change(screen.getByLabelText('Workspace'), { target: { value: workspace.path } })
-  expect(onWorkspace).toHaveBeenCalledWith(workspace.path)
-  fireEvent.click(screen.getByRole('button', { name: 'Import alpha-skill' }))
-  await waitFor(() => { expect(screen.getByRole('alert').textContent).toBe('target unavailable') })
-  expect(requestBody(vi.mocked(fetch).mock.calls[1]?.[1])).toMatchObject({ root: 'project' })
+  expect(screen.getByLabelText('Select alpha-skill')).toHaveProperty('checked', true)
+  fireEvent.click(screen.getByRole('button', { name: 'Preview alpha-skill' }))
+  await screen.findByText(/Preview body/)
+  expect(screen.getByText('references/guide.md')).toBeTruthy()
+  expect(screen.getByLabelText('Select alpha-skill')).toHaveProperty('checked', true)
+  expect(fetch).toHaveBeenCalledWith(expect.stringContaining('/clawpartner/read?name=alpha-skill'), expect.anything())
 })
 
-it('imports a selected subset and preserves each result when a later batch item fails', async () => {
+it('keeps a preview failure in place and retries it', async () => {
+  let reads = 0
+  vi.stubGlobal('fetch', vi.fn(async (input: string) => {
+    if (!input.includes('/clawpartner/read')) return Response.json(source)
+    reads += 1
+    return reads === 1
+      ? Response.json({ error: 'preview unavailable' }, { status: 400 })
+      : Response.json({
+        name: candidate.name, description: candidate.description, path: candidate.path,
+        content: '# Alpha', files: [{ path: 'SKILL.md', size: 64 }], truncated: true,
+      })
+  }))
+  renderTab()
+  await screen.findByRole('button', { name: 'Preview alpha-skill' })
+  fireEvent.click(screen.getByRole('button', { name: 'Preview alpha-skill' }))
+  await screen.findByText('preview unavailable')
+  fireEvent.click(screen.getByRole('button', { name: 'Retry preview' }))
+  await screen.findByText('Only the first 200 files are shown.')
+  expect(reads).toBe(2)
+})
+
+it('reports import failures and selects a project destination before review', async () => {
+  const onWorkspace = vi.fn()
+  vi.stubGlobal('fetch', vi.fn((input: string) => {
+    if (input.includes('/clawpartner/list')) return Promise.resolve(Response.json(source))
+    if (input.includes('/clawpartner/review/start')) return Promise.resolve(Response.json({
+      id: 'claw-review', status: 'completed', completed: 1, total: 1, candidates: [reviewed],
+    }))
+    return Promise.resolve(Response.json({ error: 'target unavailable' }, { status: 400 }))
+  }))
+  renderTab(true, onWorkspace)
+  await screen.findByText('alpha-skill')
+  fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
+  fireEvent.click(screen.getByRole('radio', { name: 'Workspace skill library' }))
+  fireEvent.change(screen.getByLabelText('Workspace'), { target: { value: workspace.path } })
+  expect(onWorkspace).toHaveBeenCalledWith(workspace.path)
+  fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
+  await screen.findByText('AI review passed. The skill will be enabled after import.')
+  fireEvent.click(screen.getByRole('button', { name: 'Import' }))
+  await screen.findByText('target unavailable')
+  expect(requestBody(vi.mocked(fetch).mock.calls[2]?.[1])).toMatchObject({ root: 'project' })
+})
+
+it('reviews and imports only the selected subset', async () => {
   const beta = {
     name: 'beta-skill', description: 'Beta', source: 'clawpartner',
+    category: 'unclassified', categorySource: 'unclassified',
     path: '/home/user/.pal/workspaces/default/skills/beta/SKILL.md', rank: 0,
     modelInvocable: true, userInvocable: true, writable: false,
   }
-  let release!: (response: Response) => void
-  const first = new Promise<Response>((resolve) => { release = resolve })
-  const names: string[] = []
+  const starts: unknown[] = []
   const fetch = vi.fn(async (input: string, init?: RequestInit) => {
     if (input.includes('/clawpartner/list')) return Response.json({ ...source, skills: [candidate, beta] })
-    const body = requestBody(init) as { name: string }
-    names.push(body.name)
-    if (names.length === 1) return first
-    if (body.name === candidate.name) {
-      return Response.json({ imported: 0, skipped: 1, outcomes: [{ name: candidate.name, status: 'skipped', reason: 'exists' }] })
+    if (input.includes('/clawpartner/review/start')) {
+      starts.push(requestBody(init))
+      return Response.json({
+        id: 'claw-review', status: 'completed', completed: 1, total: 1, candidates: [reviewed],
+      })
     }
-    return Response.json({ error: 'beta failed' }, { status: 400 })
+    if (input.includes('/import/review/commit')) {
+      return Response.json({ imported: 1, skipped: 0, outcomes: [{ name: candidate.name, status: 'imported' }] })
+    }
+    return Response.json({ ok: true })
   })
   vi.stubGlobal('fetch', fetch)
   renderTab()
@@ -124,24 +183,38 @@ it('imports a selected subset and preserves each result when a later batch item 
   expect(screen.getByLabelText('Select beta-skill')).toHaveProperty('checked', true)
 
   fireEvent.click(screen.getByRole('button', { name: 'Clear selection' }))
-  expect(screen.getByRole('button', { name: 'Import selected (0)' })).toHaveProperty('disabled', true)
+  expect(screen.getByRole('button', { name: 'Continue' })).toHaveProperty('disabled', true)
   fireEvent.click(screen.getByRole('button', { name: 'Select all' }))
   fireEvent.click(screen.getByLabelText('Select beta-skill'))
   expect(screen.getByText('1 selected')).toBeTruthy()
-  fireEvent.click(screen.getByRole('button', { name: 'Import selected (1)' }))
-  expect(screen.getByRole('button', { name: 'Importing…' })).toHaveProperty('disabled', true)
-  expect(screen.getByLabelText('Select alpha-skill')).toHaveProperty('disabled', true)
-  await act(async () => {
-    release(Response.json({ imported: 1, skipped: 0, outcomes: [{ name: candidate.name, status: 'imported' }] }))
-    await first
-  })
+  fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
+  await screen.findByText('AI review passed. The skill will be enabled after import.')
+  fireEvent.click(screen.getByRole('button', { name: 'Import' }))
   await screen.findByText('Imported')
-  expect(names).toEqual([candidate.name])
+  expect(starts).toEqual([{ selections: [{ name: candidate.name, path: candidate.path }] }])
+})
 
-  fireEvent.click(screen.getByRole('button', { name: 'Select all' }))
-  fireEvent.click(screen.getByRole('button', { name: 'Import selected (2)' }))
-  await screen.findByText('Failed imports: 1. Review the row errors and retry.')
-  await screen.findByText('Already exists; skipped')
-  await screen.findByText('beta failed')
-  expect(names).toEqual([candidate.name, candidate.name, beta.name])
+it('imports a manually skipped ClawPartner batch as unapproved', async () => {
+  const fetch = vi.fn(async (input: string, _init?: RequestInit) => {
+    if (input.includes('/clawpartner/list')) return Response.json(source)
+    if (input.includes('/clawpartner/review/start') || input.includes('/import/review/status')) {
+      return Response.json({ id: 'claw-skip', status: 'running', completed: 0, total: 1, candidates: [] })
+    }
+    if (input.includes('/import/review/cancel')) return Response.json({ ok: true })
+    if (input.includes('/clawpartner/skip')) return Response.json({
+      imported: 1, skipped: 0, outcomes: [{ name: candidate.name, status: 'imported' }],
+    })
+    return Response.json({ ok: true })
+  })
+  vi.stubGlobal('fetch', fetch)
+  renderTab()
+  await screen.findByText('alpha-skill')
+  fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Skip review and import' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Confirm import without review' }))
+  await screen.findByText('Imported')
+  expect(screen.getByText(en['form.reportUnapproved'])).toBeTruthy()
+  expect(fetch).toHaveBeenCalledWith('api/lepal-skill-explorer/clawpartner/skip', expect.objectContaining({ method: 'POST' }))
 })

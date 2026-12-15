@@ -1,0 +1,22 @@
+# Bilingual-pair consistency record for 2026-12-14-lepal-clawpartner-batch-review.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/implemented/architecture/2026-12-14-lepal-clawpartner-batch-review.md
+/agent-note-clawpartner-batch-imports-reuse-the-host-review-gate:
+  en: d5cb8116622d1ce3
+  zh: 6206128286362c67
+/agent-note-clawpartner-batch-imports-reuse-the-host-review-gate/problem:
+  en: 239532352adb6daf
+  zh: e2a47f1ad6eb52ed
+/agent-note-clawpartner-batch-imports-reuse-the-host-review-gate/decision:
+  en: 26fa5a95997989a4
+  zh: 2c1de08ddba8299e
+/agent-note-clawpartner-batch-imports-reuse-the-host-review-gate/alternatives-considered:
+  en: 8af83dc9bfa48d20
+  zh: d1deea1d2e0dd25e
+/agent-note-clawpartner-batch-imports-reuse-the-host-review-gate/consequences:
+  en: 4f698e6612c242b7
+  zh: 391d85118c33e8c4
+/agent-note-clawpartner-batch-imports-reuse-the-host-review-gate/verification:
+  en: b0137d9985482c80
+  zh: 3f8fa7eba857d629

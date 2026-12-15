@@ -10,7 +10,7 @@ let enabled = true
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); enabled = true })
 
 it('sends the opposite enable state when the switch is clicked', async () => {
-  const fetch = vi.fn(async (input: string) => {
+  const fetch = vi.fn(async (input: string, _init?: RequestInit) => {
     if (input.includes('/set-enabled')) {
       enabled = false
       return Response.json({ ok: true, enabled: false })
@@ -18,8 +18,9 @@ it('sends the opposite enable state when the switch is clicked', async () => {
     return Response.json({
       cwd: '/workspace', userRoot: '/home/user/.lepal/skills', complete: true,
       workspaces: [{ id: 'ws', title: 'Workspace', path: '/workspace', projectRoot: '/workspace' }],
-      groups: [{ key: 'project-dsh', title: 'project', skills: [{
+      groups: [{ key: 'unclassified', title: 'unclassified', skills: [{
         name: 'project-helper', description: 'Project helper', source: 'project-dsh',
+        category: 'unclassified', categorySource: 'unclassified',
         path: '/workspace/.dsh/skills/project-helper/SKILL.md',
         modelInvocable: enabled, userInvocable: true, writable: true,
       }] }],
@@ -31,9 +32,12 @@ it('sends the opposite enable state when the switch is clicked', async () => {
   expect(toggle.getAttribute('aria-checked')).toBe('true')
   fireEvent.click(toggle)
   await waitFor(() => {
-    expect(fetch).toHaveBeenCalledWith('api/lepal-skill-explorer/set-enabled', expect.objectContaining({
-      method: 'POST', body: expect.stringContaining('"enabled":false'),
-    }))
+    expect(fetch).toHaveBeenCalledWith('api/lepal-skill-explorer/set-enabled', expect.any(Object))
+    const init = fetch.mock.calls.find(([input]) => input === 'api/lepal-skill-explorer/set-enabled')?.[1]
+    expect(init?.method).toBe('POST')
+    const body = init?.body
+    if (typeof body !== 'string') throw new Error('expected a JSON request body')
+    expect(body).toContain('"enabled":false')
   })
   await waitFor(() => { expect(screen.getByRole('switch').getAttribute('aria-checked')).toBe('false') })
 })

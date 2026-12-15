@@ -68,7 +68,7 @@ pnpm run package:desktop:mac:arm64:unsigned
 pnpm run package:desktop:win:x64:unsigned
 ```
 
-Run the Windows command on Windows. If the packaging host cannot reach GitHub but already has the Electron zip (for example under `apps/desktop/.desktop-build/downloads/`), set `DSH_DESKTOP_ELECTRON_ARCHIVE` to that zip to skip the network download and checksum fetch. To reuse the main worktree's Electron download and Desktop pnpm caches from a linked worktree, follow [the Desktop worktree cache guide](LEPAL_DESKTOP_WORKTREE_CACHE.md). Run packaging from a real terminal: its runtime smoke creates a pseudo-terminal and can abort under a non-TTY runner. A harness shell that exports `ELECTRON_RUN_AS_NODE=1` must unset it for the command. Signed macOS and Windows packaging require the publisher and platform credentials defined in [the packaging guide](../apps/desktop/packaging/README.md). The exact production commands are recorded in [LEPAL_P0_PLAN.md](LEPAL_P0_PLAN.md).
+Run the Windows command on Windows. If the packaging host cannot reach GitHub but already has the Electron zip (for example under `apps/desktop/.desktop-build/downloads/`), set `DSH_DESKTOP_ELECTRON_ARCHIVE` to that zip to skip the network download and checksum fetch. To reuse the main worktree's Electron download and Desktop pnpm caches from a linked worktree, follow [the Desktop worktree cache guide](LEPAL_DESKTOP_WORKTREE_CACHE.md). Host toolchain and runtime-cache workarounds for local macOS packaging are recorded in [the macOS packaging environment guide](LEPAL_MACOS_PACKAGING_ENVIRONMENT.md). Run packaging from a real terminal: its runtime smoke creates a pseudo-terminal and can abort under a non-TTY runner. A harness shell that exports `ELECTRON_RUN_AS_NODE=1` must unset it for the command. Signed macOS and Windows packaging require the publisher and platform credentials defined in [the packaging guide](../apps/desktop/packaging/README.md). The exact production commands are recorded in [LEPAL_P0_PLAN.md](LEPAL_P0_PLAN.md).
 
 ## Documentation map
 
@@ -84,4 +84,5 @@ Run the Windows command on Windows. If the packaging host cannot reach GitHub bu
 - [LePal Desktop identity guide](../docs/upgrade-guide/v0.2.2-rc.5/lepal-desktop-identity/guide.md) — coexistence with official DeepSeek Harness.
 - [LEPAL_DESKTOP_STARTUP.md](LEPAL_DESKTOP_STARTUP.md) — the per-launch startup page, its copy, and workspace entry.
 - [LEPAL_DESKTOP_WORKTREE_CACHE.md](LEPAL_DESKTOP_WORKTREE_CACHE.md) — reusing the main worktree's Electron and Desktop pnpm caches.
+- [LEPAL_MACOS_PACKAGING_ENVIRONMENT.md](LEPAL_MACOS_PACKAGING_ENVIRONMENT.md) — macOS host workarounds for C++ headers, Electron archives, and primary-runtime caches.
 - [LePal P0 Agent Note](../.agents/notes/implemented/architecture/2026-11-29-lepal-p0-independent-brand.md) — rationale and alternatives.

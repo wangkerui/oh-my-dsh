@@ -1,0 +1,22 @@
+# Bilingual-pair consistency record for 2026-12-14-lepal-skill-category-ownership.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/implemented/architecture/2026-12-14-lepal-skill-category-ownership.md
+/agent-note-lepal-skill-categories-use-writable-metadata-and-read-only-overrides:
+  en: f98a4f7e40d698c3
+  zh: b11e22856b04cced
+/agent-note-lepal-skill-categories-use-writable-metadata-and-read-only-overrides/problem:
+  en: a92bbe41b15ab21e
+  zh: e0c0cec51094087a
+/agent-note-lepal-skill-categories-use-writable-metadata-and-read-only-overrides/decision:
+  en: effa018ba8c73b9c
+  zh: c84644ab198bc9b2
+/agent-note-lepal-skill-categories-use-writable-metadata-and-read-only-overrides/alternatives-considered:
+  en: 5d32764aa621e79a
+  zh: c1050efd9e67b36d
+/agent-note-lepal-skill-categories-use-writable-metadata-and-read-only-overrides/consequences:
+  en: bac3037b955d0904
+  zh: c125948180d7a0b8
+/agent-note-lepal-skill-categories-use-writable-metadata-and-read-only-overrides/verification:
+  en: e2d4c3458c8c0c85
+  zh: a9343c42a977b63b

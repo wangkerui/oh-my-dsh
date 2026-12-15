@@ -68,7 +68,7 @@ pnpm run package:desktop:mac:arm64:unsigned
 pnpm run package:desktop:win:x64:unsigned
 ```
 
-Windows 命令在 Windows 环境执行。如果打包主机无法访问 GitHub，但已有 Electron zip（例如位于 `apps/desktop/.desktop-build/downloads/`），把 `DSH_DESKTOP_ELECTRON_ARCHIVE` 指向该 zip，即可跳过网络下载和校验文件获取。在链接工作树中复用主工作根的 Electron 下载与 Desktop pnpm 缓存，见 [Desktop 工作树缓存指南](LEPAL_DESKTOP_WORKTREE_CACHE.zh.md)。请在真实终端中运行打包：runtime smoke 会创建伪终端，在非 TTY runner 中可能 abort。若 Harness shell 导出了 `ELECTRON_RUN_AS_NODE=1`，执行前必须 unset。签名 macOS 和 Windows 打包需要[打包指南](../apps/desktop/packaging/README.zh.md)定义的发布主体与平台凭据。正式命令记录在 [LEPAL_P0_PLAN.md](LEPAL_P0_PLAN.md)。
+Windows 命令在 Windows 环境执行。如果打包主机无法访问 GitHub，但已有 Electron zip（例如位于 `apps/desktop/.desktop-build/downloads/`），把 `DSH_DESKTOP_ELECTRON_ARCHIVE` 指向该 zip，即可跳过网络下载和校验文件获取。在链接工作树中复用主工作根的 Electron 下载与 Desktop pnpm 缓存，见 [Desktop 工作树缓存指南](LEPAL_DESKTOP_WORKTREE_CACHE.zh.md)。本地 macOS 打包的主机工具链与运行时缓存绕过方法记录在 [macOS 打包环境指南](LEPAL_MACOS_PACKAGING_ENVIRONMENT.zh.md)。请在真实终端中运行打包：runtime smoke 会创建伪终端，在非 TTY runner 中可能 abort。若 Harness shell 导出了 `ELECTRON_RUN_AS_NODE=1`，执行前必须 unset。签名 macOS 和 Windows 打包需要[打包指南](../apps/desktop/packaging/README.zh.md)定义的发布主体与平台凭据。正式命令记录在 [LEPAL_P0_PLAN.md](LEPAL_P0_PLAN.md)。
 
 ## 文档导航
 
@@ -84,4 +84,5 @@ Windows 命令在 Windows 环境执行。如果打包主机无法访问 GitHub�
 - [LePal Desktop 身份指南](../docs/upgrade-guide/v0.2.2-rc.5/lepal-desktop-identity/guide.zh.md) — 与官方 DeepSeek Harness 共存。
 - [LEPAL_DESKTOP_STARTUP.zh.md](LEPAL_DESKTOP_STARTUP.zh.md) — 每次启动的启动页、文案与进入工作区。
 - [LEPAL_DESKTOP_WORKTREE_CACHE.zh.md](LEPAL_DESKTOP_WORKTREE_CACHE.zh.md) — 复用主工作根的 Electron 与 Desktop pnpm 缓存。
+- [LEPAL_MACOS_PACKAGING_ENVIRONMENT.zh.md](LEPAL_MACOS_PACKAGING_ENVIRONMENT.zh.md) — C++ 头文件、Electron 归档与主运行时缓存的 macOS 主机绕过方法。
 - [LePal P0 Agent Note](../.agents/notes/implemented/architecture/2026-11-29-lepal-p0-independent-brand.zh.md) — 理由与备选方案。

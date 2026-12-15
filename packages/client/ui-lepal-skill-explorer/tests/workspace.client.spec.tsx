@@ -20,8 +20,9 @@ it('reloads skills when the Workspace selector changes', async () => {
       userRoot: '/home/user/.lepal/skills',
       workspaces,
       complete: true,
-      groups: [{ key: 'project-dsh', title: 'project', skills: [{
+      groups: [{ key: 'unclassified', title: 'unclassified', skills: [{
         name: beta ? 'beta-skill' : 'alpha-skill', description: 'Project skill', source: 'project-dsh',
+        category: 'unclassified', categorySource: 'unclassified',
         path: `${beta ? '/workspace-b' : '/workspace-a'}/.dsh/skills/${beta ? 'beta-skill' : 'alpha-skill'}/SKILL.md`,
         modelInvocable: true, userInvocable: true, writable: true,
       }] }],
@@ -45,8 +46,9 @@ it('summarizes project skills from every Workspace', async () => {
     return Response.json({
       cwd: beta ? '/workspace-b' : '/workspace-a',
       userRoot: '/home/user/.lepal/skills', workspaces, complete: true,
-      groups: [{ key: 'project-dsh', title: 'project', skills: [{
+      groups: [{ key: 'unclassified', title: 'unclassified', skills: [{
         name: beta ? 'beta-skill' : 'alpha-skill', description: 'Project skill', source: 'project-dsh',
+        category: 'unclassified', categorySource: 'unclassified',
         path: `${beta ? '/workspace-b' : '/workspace-a'}/.dsh/skills/${beta ? 'beta-skill' : 'alpha-skill'}/SKILL.md`,
         modelInvocable: true, userInvocable: true, writable: true,
       }] }],
@@ -60,6 +62,6 @@ it('summarizes project skills from every Workspace', async () => {
     expect(screen.getByText('alpha-skill')).toBeTruthy()
     expect(screen.getByText('beta-skill')).toBeTruthy()
   })
-  expect(screen.getAllByText('Alpha — /workspace-a')).not.toHaveLength(0)
-  expect(screen.getAllByText('Beta — /workspace-b')).not.toHaveLength(0)
+  expect(screen.getAllByText('Alpha')).not.toHaveLength(0)
+  expect(screen.getAllByText('Beta')).not.toHaveLength(0)
 })

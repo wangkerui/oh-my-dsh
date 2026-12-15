@@ -8,24 +8,37 @@ const t = (key: string): string => key
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 
-it('opens the create tab and submits a new skill', async () => {
-  const onSaved = vi.fn()
-  const fetch = vi.fn(async (input: string) => {
+it('opens the guided create form and submits a new skill', async () => {
+  const fetch = vi.fn(async (input: string, _init?: RequestInit) => {
     if (input.includes('/list')) return Response.json({ cwd: '/workspace', userRoot: '/home/user/.lepal/skills', workspaces: [{ id: 'ws', title: 'Workspace', path: '/workspace', projectRoot: '/workspace' }], complete: true, groups: [] })
-    return Response.json({ ok: true, path: '/workspace/.dsh/skills/new-skill/SKILL.md' })
+    if (input.includes('/create/review/start')) return Response.json({
+      id: 'create-review', status: 'completed', completed: 1, total: 1,
+      candidates: [{
+        name: 'new-skill', description: 'A new skill', files: ['SKILL.md'],
+        verdict: 'allow', summary: 'No findings.', findings: [], residualRisk: '',
+        category: 'data', categorySource: 'llm',
+      }],
+    })
+    return Response.json({ ok: true, imported: 1, skipped: 0, outcomes: [{ name: 'new-skill', status: 'imported' }] })
   })
   vi.stubGlobal('fetch', fetch)
   render(<SkillExplorerPanel t={t} />)
-  await waitFor(() => { expect(screen.getByRole('tab', { name: 'tab.create' })).toBeTruthy() })
-  fireEvent.click(screen.getByRole('tab', { name: 'tab.create' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'action.create' }))
+  fireEvent.click(screen.getByRole('button', { name: 'form.fillManually' }))
   fireEvent.change(screen.getByLabelText('form.name'), { target: { value: 'new-skill' } })
   fireEvent.change(screen.getByLabelText('form.description'), { target: { value: 'A new skill' } })
   fireEvent.change(screen.getByLabelText('form.content'), { target: { value: '# New skill\n' } })
-  fireEvent.click(screen.getByRole('button', { name: 'form.save' }))
+  fireEvent.click(screen.getByRole('button', { name: 'form.next' }))
+  fireEvent.click(screen.getByRole('button', { name: 'form.next' }))
+  fireEvent.change(await screen.findByLabelText('form.reviewCategory new-skill'), { target: { value: 'meta' } })
+  fireEvent.click(screen.getByRole('button', { name: 'action.create' }))
   await waitFor(() => {
-    expect(fetch).toHaveBeenCalledWith('api/lepal-skill-explorer/create', expect.objectContaining({ method: 'POST' }))
+    expect(fetch).toHaveBeenCalledWith('api/lepal-skill-explorer/import/review/commit', expect.objectContaining({ method: 'POST' }))
   })
-  expect(onSaved).not.toHaveBeenCalled()
+  const init = fetch.mock.calls.find(([input]) => input === 'api/lepal-skill-explorer/import/review/commit')?.[1]
+  const body = init?.body
+  if (typeof body !== 'string') throw new Error('expected JSON request body')
+  expect(JSON.parse(body)).toMatchObject({ id: 'create-review', categories: { 'new-skill': 'meta' } })
 })
 
 it('shows zip as the default import mode', async () => {
@@ -33,9 +46,121 @@ it('shows zip as the default import mode', async () => {
     ? Response.json({ cwd: '/workspace', userRoot: '/home/user/.lepal/skills', workspaces: [{ id: 'ws', title: 'Workspace', path: '/workspace', projectRoot: '/workspace' }], complete: true, groups: [] })
     : Response.json({ ok: true, imported: 1, skipped: 0, outcomes: [] })))
   render(<SkillExplorerPanel t={t} />)
-  fireEvent.click(await screen.findByRole('tab', { name: 'tab.import' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'action.importLocal' }))
   expect(screen.getByRole('tab', { name: 'form.mode.zip' }).getAttribute('aria-selected')).toBe('true')
   expect(screen.getByLabelText('form.chooseZip')).toBeTruthy()
+})
+
+it('reviews an edited skill and confirms its category before saving', async () => {
+  let commitBody: unknown
+  const fetch = vi.fn(async (input: string, init?: RequestInit) => {
+    if (input.includes('/list')) return Response.json({
+      cwd: '/workspace', userRoot: '/home/user/.lepal/skills', complete: true,
+      workspaces: [{ id: 'ws', title: 'Workspace', path: '/workspace', projectRoot: '/workspace' }],
+      groups: [{ key: 'data', title: 'data', skills: [{
+        name: 'editable-skill', description: 'Before', source: 'project-dsh',
+        path: '/workspace/.dsh/skills/editable-skill/SKILL.md', category: 'data', categorySource: 'llm',
+        modelInvocable: true, userInvocable: true, writable: true,
+      }] }],
+    })
+    if (input.includes('/read')) return Response.json({
+      name: 'editable-skill', description: 'Before', path: '/workspace/.dsh/skills/editable-skill/SKILL.md',
+      content: '# Before\n', modelInvocable: true, userInvocable: true, writable: true,
+    })
+    if (input.includes('/update/review/start')) return Response.json({
+      id: 'edit-review', status: 'completed', completed: 1, total: 1,
+      candidates: [{
+        name: 'editable-skill', description: 'After', files: ['SKILL.md', 'scripts/helper.py'],
+        verdict: 'allow', summary: 'No findings.', findings: [], residualRisk: '',
+        category: 'automation', categorySource: 'llm',
+      }],
+    })
+    if (input.includes('/update/review/commit')) {
+      commitBody = JSON.parse(typeof init?.body === 'string' ? init.body : '{}')
+      return Response.json({ ok: true, path: '/workspace/.dsh/skills/editable-skill/SKILL.md', approved: true })
+    }
+    return Response.json({ ok: true })
+  })
+  vi.stubGlobal('fetch', fetch)
+  render(<SkillExplorerPanel t={t} />)
+  fireEvent.click(await screen.findByRole('button', { name: 'action.edit' }))
+  fireEvent.change(await screen.findByLabelText('form.description'), { target: { value: 'After' } })
+  fireEvent.click(screen.getByRole('button', { name: 'form.next' }))
+  fireEvent.change(screen.getByLabelText('form.content'), { target: { value: '# After\n' } })
+  fireEvent.click(screen.getByRole('button', { name: 'form.next' }))
+  await screen.findByLabelText('form.reviewCategory editable-skill')
+  fireEvent.click(screen.getByRole('button', { name: 'form.save' }))
+  await waitFor(() => { expect(fetch).toHaveBeenCalledWith('api/lepal-skill-explorer/update/review/commit', expect.objectContaining({ method: 'POST' })) })
+  expect(commitBody).toMatchObject({
+    id: 'edit-review', name: 'editable-skill', path: '/workspace/.dsh/skills/editable-skill/SKILL.md',
+    categories: { 'editable-skill': 'automation' },
+  })
+})
+
+it('generates and refines a skill-creator draft before creating it', async () => {
+  const starts: unknown[] = []
+  let createStartBody: unknown
+  let createCommitBody: unknown
+  let generation = 0
+  const fetch = vi.fn(async (input: string, init?: RequestInit) => {
+    if (input.includes('/list')) return Response.json({
+      cwd: '/workspace', userRoot: '/home/user/.lepal/skills', workspaces: [{ id: 'ws', title: 'Workspace', path: '/workspace', projectRoot: '/workspace' }],
+      complete: true, groups: [],
+    })
+    if (input.includes('/create/generate/start')) {
+      generation += 1
+      starts.push(JSON.parse(typeof init?.body === 'string' ? init.body : '{}'))
+      return Response.json({
+        id: `gen-${generation}`, status: 'completed', stage: 'completed',
+        draft: generation === 1
+          ? {
+            name: 'generated-skill', description: 'Generated skill', whenToUse: 'For generated work',
+            content: '# Generated\n', category: 'data', categorySource: 'llm',
+          }
+          : {
+            name: 'refined-skill', description: 'Refined skill', content: '# Refined\n',
+            category: 'automation', categorySource: 'llm',
+          },
+      })
+    }
+    if (input.includes('/create/review/start')) {
+      createStartBody = JSON.parse(typeof init?.body === 'string' ? init.body : '{}')
+      return Response.json({
+        id: 'create-refined-review', status: 'completed', completed: 1, total: 1,
+        candidates: [{
+          name: 'refined-skill', description: 'Refined skill', files: ['SKILL.md'],
+          verdict: 'allow', summary: 'No findings.', findings: [], residualRisk: '',
+          category: 'automation', categorySource: 'llm',
+        }],
+      })
+    }
+    if (input.includes('/import/review/commit')) {
+      createCommitBody = JSON.parse(typeof init?.body === 'string' ? init.body : '{}')
+      return Response.json({ ok: true, imported: 1, skipped: 0, outcomes: [{ name: 'refined-skill', status: 'imported' }] })
+    }
+    return Response.json({ ok: true })
+  })
+  vi.stubGlobal('fetch', fetch)
+  render(<SkillExplorerPanel t={t} />)
+  fireEvent.click(await screen.findByRole('button', { name: 'action.create' }))
+  fireEvent.change(screen.getByLabelText('form.createPrompt'), { target: { value: 'Summarize interviews' } })
+  fireEvent.click(screen.getByRole('button', { name: 'form.useSkillCreator' }))
+  await waitFor(() => { expect(screen.getByLabelText('form.name')).toHaveProperty('value', 'generated-skill') })
+  fireEvent.change(screen.getByLabelText('form.refineInstruction'), { target: { value: 'Add a priority table' } })
+  fireEvent.click(screen.getByRole('button', { name: 'form.refine' }))
+  await waitFor(() => { expect(screen.getByLabelText('form.name')).toHaveProperty('value', 'refined-skill') })
+  fireEvent.click(screen.getByRole('button', { name: 'form.next' }))
+  fireEvent.click(screen.getByRole('button', { name: 'form.next' }))
+  await screen.findByLabelText('form.reviewCategory refined-skill')
+  fireEvent.click(screen.getByRole('button', { name: 'action.create' }))
+  await waitFor(() => { expect(fetch).toHaveBeenCalledWith('api/lepal-skill-explorer/import/review/commit', expect.objectContaining({ method: 'POST' })) })
+  expect(starts[0]).toEqual({ prompt: 'Summarize interviews' })
+  expect(starts[1]).toMatchObject({
+    draft: { name: 'generated-skill', description: 'Generated skill', category: 'data' },
+    instruction: 'Add a priority table',
+  })
+  expect(createStartBody).toMatchObject({ name: 'refined-skill', description: 'Refined skill', content: '# Refined\n' })
+  expect(createCommitBody).toMatchObject({ id: 'create-refined-review', categories: { 'refined-skill': 'automation' } })
 })
 
 it('restores zip file selection after switching from directory mode', async () => {
@@ -44,7 +169,7 @@ it('restores zip file selection after switching from directory mode', async () =
     workspaces: [{ id: 'ws', title: 'Workspace', path: '/workspace', projectRoot: '/workspace' }],
   })))
   render(<SkillExplorerPanel t={t} />)
-  fireEvent.click(await screen.findByRole('tab', { name: 'tab.import' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'action.importLocal' }))
   fireEvent.click(screen.getByRole('tab', { name: 'form.mode.directory' }))
   expect(screen.getByLabelText('form.chooseDirectory').hasAttribute('webkitdirectory')).toBe(true)
   fireEvent.click(screen.getByRole('tab', { name: 'form.mode.zip' }))
@@ -54,24 +179,35 @@ it('restores zip file selection after switching from directory mode', async () =
   expect(picker.getAttribute('accept')).toBe('.zip,application/zip')
 })
 
-it('keeps the import tab active and shows the report after importing', async () => {
+it('keeps the guided import page active and shows the report after importing', async () => {
   const fetch = vi.fn(async (input: string) => input.includes('/list')
     ? Response.json({
       cwd: '/workspace', userRoot: '/home/user/.lepal/skills', complete: true, groups: [],
       workspaces: [{ id: 'ws', title: 'Workspace', path: '/workspace', projectRoot: '/workspace' }],
     })
-    : Response.json({ ok: true, imported: 1, skipped: 0, outcomes: [{ name: 'imported-skill', status: 'imported' }] }))
+    : input.includes('/review/start')
+      ? Response.json({
+        id: 'review-1', status: 'completed', completed: 1, total: 1, candidates: [{
+          name: 'imported-skill', description: 'Imported skill', files: ['SKILL.md'],
+          verdict: 'allow', summary: 'No material findings.', findings: [], residualRisk: '',
+          category: 'data', categorySource: 'llm',
+        }],
+      })
+      : Response.json({ ok: true, imported: 1, skipped: 0, outcomes: [{ name: 'imported-skill', status: 'imported' }] }))
   vi.stubGlobal('fetch', fetch)
   render(<SkillExplorerPanel t={t} />)
-  fireEvent.click(await screen.findByRole('tab', { name: 'tab.import' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'action.importLocal' }))
   fireEvent.change(screen.getByLabelText('form.chooseZip'), {
     target: { files: [new File(['zip'], 'imported-skill.zip', { type: 'application/zip' })] },
   })
-  await waitFor(() => { expect(screen.getByRole('button', { name: 'form.import' })).toHaveProperty('disabled', false) })
+  await waitFor(() => { expect(screen.getByRole('button', { name: 'form.next' })).toHaveProperty('disabled', false) })
+  fireEvent.click(screen.getByRole('button', { name: 'form.next' }))
+  fireEvent.click(screen.getByRole('button', { name: 'form.next' }))
+  await screen.findByText('imported-skill')
   fireEvent.click(screen.getByRole('button', { name: 'form.import' }))
   await screen.findByText('imported-skill: imported')
-  expect(screen.getByRole('tab', { name: 'tab.import' }).getAttribute('aria-selected')).toBe('true')
-  expect(fetch).toHaveBeenCalledWith('api/lepal-skill-explorer/import', expect.objectContaining({ method: 'POST' }))
+  expect(screen.getByRole('heading', { name: 'form.importTitle' })).toBeTruthy()
+  expect(fetch).toHaveBeenCalledWith('api/lepal-skill-explorer/import/review/commit', expect.objectContaining({ method: 'POST' }))
 })
 
 it('shows registered Workspace paths and the project skill directory', async () => {
@@ -85,11 +221,117 @@ it('shows registered Workspace paths and the project skill directory', async () 
     })
     : Response.json({ ok: true })))
   render(<SkillExplorerPanel t={t} />)
-  fireEvent.click(await screen.findByRole('tab', { name: 'tab.create' }))
-  fireEvent.change(screen.getAllByLabelText('form.root')[0]!, { target: { value: 'project' } })
+  fireEvent.click(await screen.findByRole('button', { name: 'action.create' }))
+  fireEvent.click(screen.getByRole('button', { name: 'form.fillManually' }))
+  fireEvent.change(screen.getByLabelText('form.name'), { target: { value: 'new-skill' } })
+  fireEvent.change(screen.getByLabelText('form.description'), { target: { value: 'A new skill' } })
+  fireEvent.click(screen.getByRole('button', { name: 'form.next' }))
+  fireEvent.click(screen.getByRole('radio', { name: 'form.root.project' }))
   expect(screen.getByLabelText('form.workspace')).toBeTruthy()
   expect(screen.getByRole('option', { name: 'Alpha — /workspace-a' })).toBeTruthy()
   expect(screen.getByRole('option', { name: 'Beta — /workspace-b' })).toBeTruthy()
-  const root = screen.getAllByLabelText('form.root')[0] as HTMLSelectElement
-  expect(root.options[1]?.textContent).toContain('/repo/a/.dsh/skills')
+  expect(screen.getAllByText('/repo/a/.dsh/skills').length).toBeGreaterThan(0)
+})
+
+it('polls a running review and renders its findings', async () => {
+  const candidate = {
+    name: 'polled-skill', description: 'Polled skill', files: ['SKILL.md'],
+    verdict: 'allow-with-warnings', summary: 'One advisory finding.',
+    findings: [{
+      severity: 'info', evidence: 'SKILL.md:4', finding: 'Finding detail',
+      impact: 'Low impact', fix: 'Clarify the instruction',
+    }],
+    residualRisk: 'Static review only.', category: 'data', categorySource: 'llm',
+  }
+  const fetch = vi.fn(async (input: string) => {
+    if (input.includes('/list')) return Response.json({
+      cwd: '/workspace', userRoot: '/home/user/.lepal/skills', complete: true, groups: [],
+      workspaces: [{ id: 'ws', title: 'Workspace', path: '/workspace', projectRoot: '/workspace' }],
+    })
+    if (input.includes('/review/start')) return Response.json({
+      id: 'review-poll', status: 'running', completed: 0, total: 1, candidates: [],
+    })
+    return Response.json({
+      id: 'review-poll', status: 'completed', completed: 1, total: 1, candidates: [candidate],
+    })
+  })
+  vi.stubGlobal('fetch', fetch)
+  render(<SkillExplorerPanel t={t} />)
+  fireEvent.click(await screen.findByRole('button', { name: 'action.importLocal' }))
+  fireEvent.change(screen.getByLabelText('form.chooseZip'), {
+    target: { files: [new File(['zip'], 'polled.zip', { type: 'application/zip' })] },
+  })
+  await waitFor(() => { expect(screen.getByRole('button', { name: 'form.next' })).toHaveProperty('disabled', false) })
+  fireEvent.click(screen.getByRole('button', { name: 'form.next' }))
+  fireEvent.click(screen.getByRole('button', { name: 'form.next' }))
+  await screen.findByText('polled-skill', {}, { timeout: 3_000 })
+  expect(screen.getByText('Finding detail')).toBeTruthy()
+  expect(screen.getByText('Low impact')).toBeTruthy()
+  expect(screen.getByText('Static review only.')).toBeTruthy()
+})
+
+it('allows importing a blocked review but marks the result unapproved', async () => {
+  const fetch = vi.fn(async (input: string) => {
+    if (input.includes('/list')) return Response.json({
+      cwd: '/workspace', userRoot: '/home/user/.lepal/skills', complete: true, groups: [],
+      workspaces: [{ id: 'ws', title: 'Workspace', path: '/workspace', projectRoot: '/workspace' }],
+    })
+    if (input.includes('/review/commit')) return Response.json({
+      ok: true, imported: 1, skipped: 0, outcomes: [{ name: 'blocked-skill', status: 'imported' }],
+    })
+    return Response.json({
+      id: 'review-block', status: 'completed', completed: 1, total: 1, candidates: [{
+        name: 'blocked-skill', description: 'Blocked skill', files: ['SKILL.md'],
+        verdict: 'block', summary: 'Credential exfiltration found.', findings: [], residualRisk: '',
+        category: 'other', categorySource: 'other',
+      }],
+    })
+  })
+  vi.stubGlobal('fetch', fetch)
+  render(<SkillExplorerPanel t={t} />)
+  fireEvent.click(await screen.findByRole('button', { name: 'action.importLocal' }))
+  fireEvent.change(screen.getByLabelText('form.chooseZip'), {
+    target: { files: [new File(['zip'], 'blocked.zip', { type: 'application/zip' })] },
+  })
+  await waitFor(() => { expect(screen.getByRole('button', { name: 'form.next' })).toHaveProperty('disabled', false) })
+  fireEvent.click(screen.getByRole('button', { name: 'form.next' }))
+  fireEvent.click(screen.getByRole('button', { name: 'form.next' }))
+  await screen.findByText('blocked-skill')
+  expect(screen.getByRole('alert').textContent).toBe('form.reviewCannotEnable')
+  const importButton = screen.getByRole('button', { name: 'form.importUnapproved' })
+  expect(importButton).toHaveProperty('disabled', false)
+  fireEvent.click(importButton)
+  await screen.findByText('blocked-skill: imported')
+  expect(screen.getByText('form.reportUnapproved')).toBeTruthy()
+})
+
+it('imports through the explicit review skip and shows the unapproved notice', async () => {
+  const fetch = vi.fn(async (input: string) => {
+    if (input.includes('/list')) return Response.json({
+      cwd: '/workspace', userRoot: '/home/user/.lepal/skills', complete: true, groups: [],
+      workspaces: [{ id: 'ws', title: 'Workspace', path: '/workspace', projectRoot: '/workspace' }],
+    })
+    if (input.includes('/review/start') || input.includes('/review/status')) return Response.json({
+      id: 'review-skip', status: 'running', completed: 0, total: 1, candidates: [],
+    })
+    if (input.includes('/review/cancel')) return Response.json({ ok: true })
+    if (input.includes('/review/skip')) return Response.json({
+      ok: true, imported: 1, skipped: 0, outcomes: [{ name: 'skipped-skill', status: 'imported' }],
+    })
+    return Response.json({ ok: true })
+  })
+  vi.stubGlobal('fetch', fetch)
+  render(<SkillExplorerPanel t={t} />)
+  fireEvent.click(await screen.findByRole('button', { name: 'action.importLocal' }))
+  fireEvent.change(screen.getByLabelText('form.chooseZip'), {
+    target: { files: [new File(['zip'], 'skipped.zip', { type: 'application/zip' })] },
+  })
+  await waitFor(() => { expect(screen.getByRole('button', { name: 'form.next' })).toHaveProperty('disabled', false) })
+  fireEvent.click(screen.getByRole('button', { name: 'form.next' }))
+  fireEvent.click(screen.getByRole('button', { name: 'form.next' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'form.reviewSkip' }))
+  fireEvent.click(screen.getByRole('button', { name: 'form.reviewSkipConfirm' }))
+  await screen.findByText('skipped-skill: imported')
+  expect(screen.getByText('form.reportUnapproved')).toBeTruthy()
+  expect(fetch).toHaveBeenCalledWith('api/lepal-skill-explorer/import/review/skip', expect.objectContaining({ method: 'POST' }))
 })

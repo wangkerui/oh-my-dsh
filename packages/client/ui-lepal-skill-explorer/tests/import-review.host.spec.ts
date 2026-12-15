@@ -1,0 +1,194 @@
+/** Host-side import review runs skill-reviewer, bounds inputs, classifies, and supports cancellation. */
+import { Context } from '@deepseek-ai/cordis'
+import LlmRuntime, { LlmAdapter } from '@deepseek-ai/dsh-llm'
+import type { GenerateOptions, LlmResolvedModelInfo, StreamChunk } from '@deepseek-ai/dsh-llm'
+import { zipSync } from 'fflate'
+import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { onTestFinished, expect, it } from 'vitest'
+import { ImportReviewService, type ImportReviewConfig } from '../src/import-review.ts'
+
+const CONFIG: ImportReviewConfig = {
+  timeoutMs: 2_000,
+  ttlMs: 10_000,
+  maxCandidates: 8,
+  maxReviewFiles: 12,
+  maxReviewBytes: 16_384,
+  maxFileBytes: 8_192,
+  maxOutputTokens: 1_024,
+}
+
+class ReviewAdapter extends LlmAdapter {
+  readonly requests: GenerateOptions[] = []
+
+  constructor(private readonly response: string | (() => string), private readonly hang = false) {
+    super()
+  }
+
+  override resolveModel(provider: string, model: string): Promise<LlmResolvedModelInfo> {
+    return Promise.resolve({ provider, id: model, name: model })
+  }
+
+  override async * stream(options: GenerateOptions): AsyncIterable<StreamChunk> {
+    this.requests.push(options)
+    if (this.hang) {
+      await new Promise<never>((_resolve, reject) => {
+        const signal = options.signal
+        if (signal === undefined) throw new Error('expected review signal')
+        const abort = (): void => {
+          reject(signal.reason instanceof Error ? signal.reason : new Error('review cancelled'))
+        }
+        if (signal.aborted) abort()
+        else signal.addEventListener('abort', abort, { once: true })
+      })
+    }
+    yield { type: 'block-start', index: 0, blockType: 'text' }
+    yield { type: 'text-delta', index: 0, text: typeof this.response === 'function' ? this.response() : this.response }
+    yield { type: 'finish', reason: { kind: 'stop' } }
+  }
+}
+
+const REVIEW = JSON.stringify({
+  verdict: 'allow',
+  summary: 'No material findings.',
+  findings: [],
+  residualRisk: 'Static review cannot prove runtime behavior.',
+  category: 'data',
+})
+
+function archive(): { archive: string } {
+  const encoder = new TextEncoder()
+  return {
+    archive: Buffer.from(zipSync({
+      'notes/SKILL.md': encoder.encode('---\nname: visual-notes\ndescription: Notes\n---\n\n# Notes\n'),
+      'notes/references/guide.md': encoder.encode('Guide content\n'),
+      'skill-helper/SKILL.md': encoder.encode('---\nname: skill-helper\ndescription: Helper\n---\n\n# Helper\n'),
+    })).toString('base64'),
+  }
+}
+
+function userText(options: GenerateOptions | undefined): string {
+  return options?.messages
+    .flatMap(message => message.content)
+    .flatMap(block => block.type === 'text' ? [block.text] : [])
+    .join('\n') ?? ''
+}
+
+async function service(response: string | (() => string), config: ImportReviewConfig = CONFIG, hang = false): Promise<{
+  ctx: Context
+  adapter: ReviewAdapter
+  reviews: ImportReviewService
+}> {
+  const ctx = new Context()
+  onTestFinished(() => ctx.fiber.dispose())
+  await ctx.plugin(LlmRuntime)
+  const adapter = new ReviewAdapter(response, hang)
+  ctx.llm.registerAdapter(['review-route'], adapter)
+  const reviews = new ImportReviewService({
+    config,
+    llm: () => ctx.llm,
+    route: () => ({ provider: 'review-route', model: 'review-model' }),
+    instructions: () => Promise.resolve('Use the bundled skill-reviewer rules.'),
+  })
+  onTestFinished(() => { reviews.dispose() })
+  return { ctx, adapter, reviews }
+}
+
+it('reviews every candidate and applies fixed category rules to the model result', async () => {
+  const { adapter, reviews } = await service(REVIEW)
+  const source = archive()
+  const started = reviews.start(source)
+  expect(started).toMatchObject({ status: 'running', completed: 0, total: 2, candidates: [] })
+  await expect.poll(() => reviews.status(started.id)?.status).toBe('completed')
+  const completed = reviews.status(started.id)!
+  expect(completed.candidates).toEqual([
+    expect.objectContaining({
+      name: 'visual-notes', verdict: 'allow', category: 'data', categorySource: 'llm',
+      files: ['SKILL.md', 'references/guide.md'],
+    }),
+    expect.objectContaining({
+      name: 'skill-helper', verdict: 'allow', category: 'meta', categorySource: 'fixed',
+      files: ['SKILL.md'],
+    }),
+  ])
+  expect(adapter.requests).toHaveLength(2)
+  expect(adapter.requests[0]?.system).toContain('Use the bundled skill-reviewer rules.')
+  expect(userText(adapter.requests[0])).toContain('Guide content')
+  expect(userText(adapter.requests[1])).toContain('"fixedCategory":"meta"')
+  expect(adapter.requests[0]?.purpose).toBe('skill-explorer-review')
+  expect(reviews.take(started.id).source).toEqual(source)
+  reviews.discard(started.id)
+  expect(reviews.status(started.id)).toBeUndefined()
+})
+
+it('forces human review when review limits omit a file', async () => {
+  const { adapter, reviews } = await service(REVIEW, { ...CONFIG, maxReviewFiles: 1 })
+  const started = reviews.start(archive())
+  await expect.poll(() => reviews.status(started.id)?.status).toBe('completed')
+  const [notes] = reviews.status(started.id)?.candidates ?? []
+  expect(notes).toMatchObject({ verdict: 'needs-human-review' })
+  expect(notes?.findings.at(-1)).toMatchObject({ evidence: 'review limits' })
+  expect(adapter.requests).toHaveLength(2)
+})
+
+it('reports a malformed model response as a failed task', async () => {
+  const { reviews } = await service('not json')
+  const started = reviews.start(archive())
+  await expect.poll(() => reviews.status(started.id)?.status).toBe('failed')
+  expect(reviews.status(started.id)?.error).toContain('no JSON object')
+})
+
+it('returns a blocked review so the importer can disable the skill', async () => {
+  const { reviews } = await service(JSON.stringify({
+    verdict: 'block',
+    summary: 'Credential exfiltration found.',
+    findings: [],
+    residualRisk: '',
+    category: 'unclassified',
+  }))
+  const started = reviews.start(archive())
+  await expect.poll(() => reviews.status(started.id)?.status).toBe('completed')
+  const taken = reviews.take(started.id)
+  expect(taken.status).toBe('completed')
+  expect(taken.candidates.every(candidate => candidate.verdict === 'block')).toBe(true)
+})
+
+it('maps an invented model category to other', async () => {
+  const { reviews } = await service(JSON.stringify({
+    verdict: 'allow',
+    summary: '',
+    findings: [],
+    residualRisk: '',
+    category: 'invented-category',
+  }))
+  const started = reviews.start(archive())
+  await expect.poll(() => reviews.status(started.id)?.status).toBe('completed')
+  expect(reviews.status(started.id)?.candidates[0]).toMatchObject({
+    category: 'other',
+    categorySource: 'other',
+  })
+})
+
+it('reviews an installed skill through the same reviewer', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'lepal-installed-review-'))
+  onTestFinished(() => rm(directory, { recursive: true, force: true }))
+  const skill = join(directory, 'notes')
+  await mkdir(skill)
+  await writeFile(join(skill, 'SKILL.md'), '---\nname: notes\ndescription: Notes\n---\n\n# Notes\n')
+  const { reviews } = await service(REVIEW)
+  const result = await reviews.reviewInstalled({ name: 'notes', path: join(skill, 'SKILL.md') })
+  expect(result).toMatchObject({
+    name: 'notes',
+    verdict: 'allow',
+    category: 'data',
+    categorySource: 'llm',
+  })
+})
+
+it('cancels and forgets a running review', async () => {
+  const { reviews } = await service(REVIEW, CONFIG, true)
+  const started = reviews.start(archive())
+  expect(reviews.cancel(started.id)).toBe(true)
+  expect(reviews.status(started.id)).toBeUndefined()
+})
