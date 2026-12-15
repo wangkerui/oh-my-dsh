@@ -59,6 +59,8 @@ Python SDK 和 Python runtime 在 P0 中保持不变。它们仍是面向上游 
 
 生成型参考页遵循各自生成器。源码命令名或配置默认值变化时，重新生成受影响的目录，而不是手工编辑。
 
+合并上游发布时，按[上游合并处理指南](LEPAL_UPSTREAM_MERGE.zh.md)执行冲突处理和验证流程。
+
 ## 发布命令
 
 打包由发布负责人执行，不在日常开发中自动运行。未签名 macOS 本地验证：
@@ -85,4 +87,5 @@ Windows 命令在 Windows 环境执行。如果打包主机无法访问 GitHub�
 - [LEPAL_DESKTOP_STARTUP.zh.md](LEPAL_DESKTOP_STARTUP.zh.md) — 每次启动的启动页、文案与进入工作区。
 - [LEPAL_DESKTOP_WORKTREE_CACHE.zh.md](LEPAL_DESKTOP_WORKTREE_CACHE.zh.md) — 复用主工作根的 Electron 与 Desktop pnpm 缓存。
 - [LEPAL_MACOS_PACKAGING_ENVIRONMENT.zh.md](LEPAL_MACOS_PACKAGING_ENVIRONMENT.zh.md) — C++ 头文件、Electron 归档与主运行时缓存的 macOS 主机绕过方法。
+- [LEPAL_UPSTREAM_MERGE.zh.md](LEPAL_UPSTREAM_MERGE.zh.md) — 解决上游合并冲突、验证与 PR 交付。
 - [LePal P0 Agent Note](../.agents/notes/implemented/architecture/2026-11-29-lepal-p0-independent-brand.zh.md) — 理由与备选方案。

@@ -59,6 +59,8 @@ The Python SDK and Python runtime are unchanged in P0. They remain developer int
 
 Generated reference pages follow their generators. When source command names or configuration defaults change, regenerate the affected catalog rather than hand-editing it.
 
+When bringing in an upstream release, follow [the upstream merge playbook](LEPAL_UPSTREAM_MERGE.md) for the conflict and verification procedure.
+
 ## Release commands
 
 Packaging is intentionally run by the release owner, not during ordinary development. Unsigned local macOS verification:
@@ -85,4 +87,5 @@ Run the Windows command on Windows. If the packaging host cannot reach GitHub bu
 - [LEPAL_DESKTOP_STARTUP.md](LEPAL_DESKTOP_STARTUP.md) — the per-launch startup page, its copy, and workspace entry.
 - [LEPAL_DESKTOP_WORKTREE_CACHE.md](LEPAL_DESKTOP_WORKTREE_CACHE.md) — reusing the main worktree's Electron and Desktop pnpm caches.
 - [LEPAL_MACOS_PACKAGING_ENVIRONMENT.md](LEPAL_MACOS_PACKAGING_ENVIRONMENT.md) — macOS host workarounds for C++ headers, Electron archives, and primary-runtime caches.
+- [LEPAL_UPSTREAM_MERGE.md](LEPAL_UPSTREAM_MERGE.md) — resolving upstream merge conflicts, validation, and PR handoff.
 - [LePal P0 Agent Note](../.agents/notes/implemented/architecture/2026-11-29-lepal-p0-independent-brand.md) — rationale and alternatives.
