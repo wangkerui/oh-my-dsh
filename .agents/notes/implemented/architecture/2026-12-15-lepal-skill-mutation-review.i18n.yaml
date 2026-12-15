@@ -1,0 +1,22 @@
+# Bilingual-pair consistency record for 2026-12-15-lepal-skill-mutation-review.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/implemented/architecture/2026-12-15-lepal-skill-mutation-review.md
+/agent-note-create-and-edit-commit-the-same-source-that-was-reviewed:
+  en: 4a2f8d003bd0abe5
+  zh: 0b29a08b80de18f0
+/agent-note-create-and-edit-commit-the-same-source-that-was-reviewed/problem:
+  en: 134673cbe6558fe9
+  zh: 4300571b21f0c6db
+/agent-note-create-and-edit-commit-the-same-source-that-was-reviewed/decision:
+  en: 985f028517cae27a
+  zh: 675df9384897c6a9
+/agent-note-create-and-edit-commit-the-same-source-that-was-reviewed/alternatives-considered:
+  en: 60f1f04e0224d811
+  zh: 3bd728f3544e6000
+/agent-note-create-and-edit-commit-the-same-source-that-was-reviewed/consequences:
+  en: 4d02ad1a68d38bc0
+  zh: 0d57e4dbacd32e84
+/agent-note-create-and-edit-commit-the-same-source-that-was-reviewed/verification:
+  en: 08fa0860a9daf65b
+  zh: 260ebe0a7b73af64

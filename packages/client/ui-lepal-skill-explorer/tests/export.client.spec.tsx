@@ -19,8 +19,9 @@ it('requests a zip and starts a download from the row action', async () => {
     return Response.json({
       cwd: '/workspace', userRoot: '/home/user/.lepal/skills', complete: true,
       workspaces: [{ id: 'ws', title: 'Workspace', path: '/workspace', projectRoot: '/workspace' }],
-      groups: [{ key: 'project-dsh', title: 'project', skills: [{
+      groups: [{ key: 'unclassified', title: 'unclassified', skills: [{
         name: 'project-helper', description: 'Project helper', source: 'project-dsh',
+        category: 'unclassified', categorySource: 'unclassified',
         path: '/workspace/.dsh/skills/project-helper/SKILL.md',
         modelInvocable: true, userInvocable: true, writable: true,
       }] }],

@@ -1,0 +1,22 @@
+# Bilingual-pair consistency record for 2026-12-14-lepal-skill-import-review.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/implemented/architecture/2026-12-14-lepal-skill-import-review.md
+/agent-note-lepal-local-imports-are-reviewed-by-a-host-owned-llm-job:
+  en: a8537b14541e4f23
+  zh: db0e3e6535cc9e36
+/agent-note-lepal-local-imports-are-reviewed-by-a-host-owned-llm-job/problem:
+  en: bda16f0af6260c24
+  zh: d372956bef707ef0
+/agent-note-lepal-local-imports-are-reviewed-by-a-host-owned-llm-job/decision:
+  en: 14c01baa80d1dc76
+  zh: 25c8854bfdb6538d
+/agent-note-lepal-local-imports-are-reviewed-by-a-host-owned-llm-job/alternatives-considered:
+  en: 556c29c75d1416f8
+  zh: 7a4069dcaa467130
+/agent-note-lepal-local-imports-are-reviewed-by-a-host-owned-llm-job/consequences:
+  en: 1240c0d54795332f
+  zh: e5ef4c6b8f663494
+/agent-note-lepal-local-imports-are-reviewed-by-a-host-owned-llm-job/verification:
+  en: 0ebad43680a7c449
+  zh: 746859bc0b2f80ef

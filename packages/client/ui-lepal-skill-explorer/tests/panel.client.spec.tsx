@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /** The panel renders grouped skills and opens the editor for a writable row. */
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { SkillExplorerPanel } from '../src/client/panel.tsx'
 
@@ -14,21 +14,26 @@ const t = (key: string): string => ({
   'panel.detail': 'Skill details',
   'panel.back': 'Back to skills',
   'panel.file': 'Instruction file',
+  'list.details': 'Details',
+  'list.hideDetails': 'Hide details',
+  'list.when': 'When: {when}',
 }[key] ?? key)
 
-afterEach(() => { vi.unstubAllGlobals() })
+afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 
 it('lists grouped skills, filters by search, and reads a skill body', async () => {
   vi.stubGlobal('fetch', vi.fn(async (input: string) => {
     if (input.includes('/list')) {
       return Response.json({
         cwd: '/workspace', userRoot: '/home/user/.lepal/skills', workspaces: [{ id: 'ws', title: 'Workspace', path: '/workspace', projectRoot: '/workspace' }], complete: true, groups: [{
-          key: 'bundled', title: 'bundled', skills: [{
+          key: 'meta', title: 'meta', skills: [{
             name: 'skill-creator', description: 'Create and improve skills', source: 'bundled', path: '/skills/skill-creator/SKILL.md',
-            modelInvocable: true, userInvocable: true, writable: false,
-          }, {
+            category: 'meta', categorySource: 'fixed', modelInvocable: true, userInvocable: true, writable: false,
+          }],
+        }, {
+          key: 'unclassified', title: 'unclassified', skills: [{
             name: 'project-helper', description: 'Project helper', source: 'project-dsh', path: '/workspace/.dsh/skills/project-helper/SKILL.md',
-            modelInvocable: true, userInvocable: true, writable: true,
+            category: 'unclassified', categorySource: 'unclassified', modelInvocable: true, userInvocable: true, writable: true,
           }],
         }],
       })
@@ -45,5 +50,99 @@ it('lists grouped skills, filters by search, and reads a skill body', async () =
   fireEvent.change(screen.getByRole('searchbox'), { target: { value: '' } })
   await waitFor(() => { expect(screen.getByText('project-helper')).toBeTruthy() })
   fireEvent.click(screen.getByRole('button', { name: 'action.edit' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'form.next' }))
   await waitFor(() => { expect(screen.getByDisplayValue(/# Skill Creator/)).toBeTruthy() })
+})
+
+it('keeps details hidden until the info control is activated', async () => {
+  vi.stubGlobal('fetch', vi.fn(async () => Response.json({
+    cwd: '/workspace', userRoot: '/home/user/.lepal/skills', complete: true,
+    workspaces: [{ id: 'ws', title: 'Workspace', path: '/workspace', projectRoot: '/workspace' }],
+    groups: [{ key: 'unclassified', title: 'unclassified', skills: [{
+      name: 'project-helper', description: 'Project helper', whenToUse: 'For project support tasks',
+      source: 'project-dsh', path: '/workspace/.dsh/skills/project-helper/SKILL.md',
+      category: 'unclassified', categorySource: 'unclassified',
+      modelInvocable: true, userInvocable: true, writable: true,
+    }] }],
+  })))
+  render(<SkillExplorerPanel t={t} />)
+  const card = (await screen.findByText('project-helper')).closest('article')
+  if (card === null) throw new Error('skill card missing')
+  expect(within(card).queryByText('/workspace/.dsh/skills/project-helper/SKILL.md')).toBeNull()
+  fireEvent.click(within(card).getByRole('button', { name: 'Details' }))
+  expect(within(card).getByText('When: For project support tasks')).toBeTruthy()
+  expect(within(card).getByText('/workspace/.dsh/skills/project-helper/SKILL.md')).toBeTruthy()
+  fireEvent.click(within(card).getByRole('button', { name: 'Hide details' }))
+  expect(within(card).queryByText('/workspace/.dsh/skills/project-helper/SKILL.md')).toBeNull()
+})
+
+it('changes a card category through the Host and regroups it', async () => {
+  let category = 'unclassified'
+  let categorySource = 'unclassified'
+  const fetch = vi.fn(async (input: string, init?: RequestInit) => {
+    if (input.includes('/set-category')) {
+      const bytes = init?.body
+      if (typeof bytes !== 'string') throw new Error('expected JSON body')
+      const parsed: unknown = JSON.parse(bytes)
+      if (typeof parsed !== 'object' || parsed === null) throw new Error('expected JSON object')
+      const next = (parsed as Record<string, unknown>).category
+      category = typeof next === 'string' ? next : 'unclassified'
+      categorySource = typeof next === 'string' ? 'explicit' : 'unclassified'
+      return Response.json({ ok: true, category: next })
+    }
+    return Response.json({
+      cwd: '/workspace', userRoot: '/home/user/.lepal/skills', complete: true,
+      workspaces: [{ id: 'ws', title: 'Workspace', path: '/workspace', projectRoot: '/workspace' }],
+      groups: [{ key: category, title: category, skills: [{
+        name: 'project-helper', description: 'Project helper', source: 'project-dsh',
+        category, categorySource, path: '/workspace/.dsh/skills/project-helper/SKILL.md',
+        modelInvocable: true, userInvocable: true, writable: true,
+      }] }],
+    })
+  })
+  vi.stubGlobal('fetch', fetch)
+  render(<SkillExplorerPanel t={t} />)
+  const card = (await screen.findByText('project-helper')).closest('article')
+  if (card === null) throw new Error('skill card missing')
+  fireEvent.click(within(card).getByRole('button', { name: 'Details' }))
+  fireEvent.change(within(card).getByLabelText('list.category'), { target: { value: 'meta' } })
+  await waitFor(() => {
+    expect(fetch).toHaveBeenCalledWith('api/lepal-skill-explorer/set-category', expect.any(Object))
+  })
+  const call = fetch.mock.calls.find(([input]) => input === 'api/lepal-skill-explorer/set-category')
+  const body = call?.[1]?.body
+  if (typeof body !== 'string') throw new Error('expected JSON body')
+  expect(JSON.parse(body)).toMatchObject({ name: 'project-helper', category: 'meta' })
+  await waitFor(() => {
+    expect(document.querySelector('[data-category="meta"][data-count="1"]')).not.toBeNull()
+  })
+  const regrouped = (await screen.findByText('project-helper')).closest('article')
+  if (regrouped === null) throw new Error('regrouped skill card missing')
+  fireEvent.click(within(regrouped).getByRole('button', { name: 'Details' }))
+  expect(within(regrouped).getByLabelText('list.category')).toHaveProperty('value', 'meta')
+  expect(within(regrouped).getByText('category.source.explicit')).toBeTruthy()
+})
+
+it('moves delete and its confirmation into the more menu', async () => {
+  const fetch = vi.fn(async (input: string) => {
+    if (input.includes('/delete')) return Response.json({ ok: true, moved: '/workspace/.dsh/skills/.trash/project-helper' })
+    return Response.json({
+      cwd: '/workspace', userRoot: '/home/user/.lepal/skills', complete: true,
+      workspaces: [{ id: 'ws', title: 'Workspace', path: '/workspace', projectRoot: '/workspace' }],
+      groups: [{ key: 'unclassified', title: 'unclassified', skills: [{
+        name: 'project-helper', description: 'Project helper', source: 'project-dsh',
+        path: '/workspace/.dsh/skills/project-helper/SKILL.md', category: 'unclassified', categorySource: 'unclassified',
+        modelInvocable: true, userInvocable: true, writable: true,
+      }] }],
+    })
+  })
+  vi.stubGlobal('fetch', fetch)
+  render(<SkillExplorerPanel t={t} />)
+  const card = (await screen.findByText('project-helper')).closest('article')
+  if (card === null) throw new Error('skill card missing')
+  expect(within(card).queryByRole('button', { name: 'action.delete' })).toBeNull()
+  fireEvent.click(within(card).getByRole('button', { name: 'action.more' }))
+  fireEvent.click(screen.getByRole('menuitem', { name: 'action.delete' }))
+  fireEvent.click(screen.getByRole('menuitem', { name: 'action.confirmDelete' }))
+  await waitFor(() => { expect(fetch).toHaveBeenCalledWith('api/lepal-skill-explorer/delete', expect.objectContaining({ method: 'POST' })) })
 })

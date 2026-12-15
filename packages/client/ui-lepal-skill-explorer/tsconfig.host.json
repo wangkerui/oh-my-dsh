@@ -5,12 +5,26 @@
     "outDir": "lib/types",
     "tsBuildInfoFile": "lib/tsconfig.host.tsbuildinfo"
   },
-  "files": ["src/index.ts", "src/collect.ts", "src/files.ts", "src/claw-partner.ts"],
+  "files": [
+    "src/index.ts",
+    "src/skill-roots.ts",
+    "src/collect.ts",
+    "src/files.ts",
+    "src/claw-partner.ts",
+    "src/categories.ts",
+    "src/category-catalog.ts",
+    "src/create-generate.ts",
+    "src/import-review.ts",
+    "src/reviews.ts"
+  ],
   "references": [
     { "path": "../../../vendor/cordis" },
     { "path": "../../util/atomic-write" },
+    { "path": "../../core/agent-default-model" },
+    { "path": "../../llm/llm" },
     { "path": "../../host/webserver" },
     { "path": "../connection/tsconfig.host.json" },
-    { "path": "../../skill/skill" }
+    { "path": "../../skill/skill" },
+    { "path": "../../../vendor/schemastery" }
   ]
 }

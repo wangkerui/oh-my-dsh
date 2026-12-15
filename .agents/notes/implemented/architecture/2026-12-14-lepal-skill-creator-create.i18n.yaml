@@ -1,0 +1,22 @@
+# Bilingual-pair consistency record for 2026-12-14-lepal-skill-creator-create.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/implemented/architecture/2026-12-14-lepal-skill-creator-create.md
+/agent-note-create-wizard-drafts-with-skill-creator-and-gates-the-result:
+  en: dc7e19fd0bfbcf93
+  zh: f782278456b85659
+/agent-note-create-wizard-drafts-with-skill-creator-and-gates-the-result/problem:
+  en: 5ed1b9baceba65e0
+  zh: f20c4fa5468866f1
+/agent-note-create-wizard-drafts-with-skill-creator-and-gates-the-result/decision:
+  en: 076d7c950941de06
+  zh: 297a382c8dd285ec
+/agent-note-create-wizard-drafts-with-skill-creator-and-gates-the-result/alternatives-considered:
+  en: 50d9f390dcabe74f
+  zh: fb936e6baf4611b1
+/agent-note-create-wizard-drafts-with-skill-creator-and-gates-the-result/consequences:
+  en: 7ca2840bbeb431ac
+  zh: 8ee1a86be972a61b
+/agent-note-create-wizard-drafts-with-skill-creator-and-gates-the-result/verification:
+  en: 880a051b8445455b
+  zh: 89ddfc52a852b3de

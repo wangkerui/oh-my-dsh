@@ -1,11 +1,17 @@
 /** Read-only skill discovery for the LePal Skill Explorer. */
 
 import { readdir, readFile, stat } from 'node:fs/promises'
-import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { parse as parseYaml } from 'yaml'
 import type { SkillSummary } from '@deepseek-ai/dsh-skill'
-import { projectDirectory } from './files.ts'
+import {
+  categoryRank,
+  resolveCategory,
+  type CategoryOverrideReader,
+  type SkillCategorySource,
+} from './categories.ts'
+import type { SkillReviewRecord, SkillReviewReader, SkillReviewSummary } from './reviews.ts'
+import { scannedSkillRoots, type SkillRoot } from './skill-roots.ts'
 
 /** One row sent to the panel. */
 export interface ExplorerSkill {
@@ -19,6 +25,9 @@ export interface ExplorerSkill {
   readonly modelInvocable: boolean
   readonly userInvocable: boolean
   readonly writable: boolean
+  readonly category: string
+  readonly categorySource: SkillCategorySource
+  readonly review?: SkillReviewSummary
 }
 
 /** One source group. */
@@ -43,31 +52,8 @@ const RANKS: Record<string, number> = {
   bundled: 600,
 }
 
-interface Root {
-  readonly key: string
-  readonly path: string
-  readonly rank: number
-  readonly writable: boolean
-}
-
 function record(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
-function rootsFor(cwd?: string): Root[] {
-  const roots: Root[] = []
-  if (cwd !== undefined) {
-    const project = projectDirectory(cwd)
-    roots.push(
-      { key: 'project-dsh', path: join(project, '.dsh/skills'), rank: 100, writable: true },
-      { key: 'project-agents', path: join(project, '.agents/skills'), rank: 200, writable: true },
-    )
-  }
-  roots.push(
-    { key: 'user-dsh', path: join(homedir(), '.lepal/skills'), rank: 400, writable: true },
-    { key: 'user-agents', path: join(homedir(), '.agents/skills'), rank: 500, writable: true },
-  )
-  return roots
 }
 
 interface ParsedFrontmatter {
@@ -76,6 +62,7 @@ interface ParsedFrontmatter {
   readonly whenToUse?: string
   readonly modelInvocable: boolean
   readonly userInvocable: boolean
+  readonly category?: string
 }
 
 function frontmatter(source: string): ParsedFrontmatter | undefined {
@@ -90,6 +77,7 @@ function frontmatter(source: string): ParsedFrontmatter | undefined {
     ...(typeof parsed.whenToUse === 'string' ? { whenToUse: parsed.whenToUse } : {}),
     modelInvocable: parsed['disable-model-invocation'] !== true,
     userInvocable: parsed['user-invocable'] !== false,
+    ...(typeof parsed.category === 'string' && parsed.category.trim() !== '' ? { category: parsed.category } : {}),
   }
 }
 
@@ -98,7 +86,7 @@ function frontmatter(source: string): ParsedFrontmatter | undefined {
  * @param root - Source metadata and whether its entries are writable.
  * @returns valid entries with readable frontmatter; unreadable roots and entries are omitted.
  */
-export async function scanRoot(root: Root): Promise<ExplorerSkill[]> {
+export async function scanRoot(root: SkillRoot): Promise<ExplorerSkill[]> {
   let entries
   try { entries = await readdir(root.path, { withFileTypes: true }) } catch { return [] }
   const skills: ExplorerSkill[] = []
@@ -111,8 +99,10 @@ export async function scanRoot(root: Root): Promise<ExplorerSkill[]> {
       if (!(await stat(path)).isFile()) continue
       const parsed = frontmatter(await readFile(path, 'utf8'))
       if (parsed === undefined) continue
+      const resolved = resolveCategory(parsed.name, parsed.category)
       skills.push({
         ...parsed,
+        ...resolved,
         source: root.key,
         path,
         rank: root.rank,
@@ -127,12 +117,26 @@ export async function scanRoot(root: Root): Promise<ExplorerSkill[]> {
   return skills
 }
 
-/** Collect registry and filesystem skills, resolving duplicate names by source rank. */
-export async function collectSkills(skills: RegistryReader, cwd?: string): Promise<{ groups: ExplorerGroup[]; complete: boolean }> {
+/**
+ * Collect registry and filesystem skills, resolving duplicate names by source rank.
+ * @param skills - registry snapshot reader.
+ * @param cwd - Workspace whose project roots should be scanned.
+ * @param categories - read-only category overrides.
+ * @param reviews - durable per-skill review state.
+ * @returns grouped skills and registry completeness.
+ */
+export async function collectSkills(
+  skills: RegistryReader,
+  cwd?: string,
+  categories?: CategoryOverrideReader,
+  reviews?: SkillReviewReader,
+): Promise<{ groups: ExplorerGroup[]; complete: boolean }> {
   const snapshot = await skills.snapshot(cwd === undefined ? {} : { cwd })
+  const overrides = categories === undefined ? {} : await categories.read()
   const selected = new Map<string, ExplorerSkill>()
   for (const skill of snapshot.skills) {
     const rank = RANKS[skill.source] ?? 900
+    const resolved = resolveCategory(skill.name, undefined, overrides[skill.name])
     selected.set(skill.name, {
       name: skill.name,
       description: skill.description,
@@ -144,22 +148,39 @@ export async function collectSkills(skills: RegistryReader, cwd?: string): Promi
       modelInvocable: skill.invocation.modelInvocable,
       userInvocable: skill.invocation.userInvocable,
       writable: false,
+      ...resolved,
     })
   }
-  const roots = rootsFor(cwd)
+  const roots = scannedSkillRoots(cwd)
   const scanned = (await Promise.all(roots.map(scanRoot))).flat()
+  const reviewStates = reviews === undefined ? {} : await reviews.read()
+  const reviewOf = (path: string | undefined): SkillReviewSummary | undefined => {
+    if (path === undefined) return undefined
+    const record: SkillReviewRecord | undefined = reviewStates[path]
+    if (record === undefined) return undefined
+    return {
+      status: record.status,
+      reviewedAt: record.reviewedAt,
+      ...(record.verdict === undefined ? {} : { verdict: record.verdict }),
+      ...(record.summary === undefined ? {} : { summary: record.summary }),
+      ...(record.findings === undefined ? {} : { findings: record.findings }),
+      ...(record.message === undefined ? {} : { message: record.message }),
+    }
+  }
   for (const skill of scanned) {
     const current = selected.get(skill.name)
-    if (current === undefined || skill.rank <= current.rank) selected.set(skill.name, skill)
+    const reviewed = reviewOf(skill.path)
+    const withReview = reviewed === undefined ? skill : { ...skill, review: reviewed }
+    if (current === undefined || skill.rank <= current.rank) selected.set(skill.name, withReview)
   }
   const grouped = new Map<string, ExplorerSkill[]>()
   for (const skill of selected.values()) {
-    const list = grouped.get(skill.source) ?? []
+    const list = grouped.get(skill.category) ?? []
     list.push(skill)
-    grouped.set(skill.source, list)
+    grouped.set(skill.category, list)
   }
   const groups = [...grouped.entries()]
-    .sort(([left], [right]) => (RANKS[left] ?? 900) - (RANKS[right] ?? 900))
+    .sort(([left], [right]) => categoryRank(left) - categoryRank(right) || left.localeCompare(right))
     .map(([key, entries]) => ({
       key,
       title: key,
@@ -168,7 +189,13 @@ export async function collectSkills(skills: RegistryReader, cwd?: string): Promi
   return { groups, complete: snapshot.complete }
 }
 
-/** Find one collected skill by name. */
+/**
+ * Find one collected skill by name.
+ * @param skills - registry snapshot reader.
+ * @param cwd - Workspace whose project roots should be scanned.
+ * @param name - resolved skill name.
+ * @returns the matching skill, if any.
+ */
 export async function readExplorerSkill(skills: RegistryReader, cwd: string | undefined, name: string): Promise<ExplorerSkill | undefined> {
   const { groups } = await collectSkills(skills, cwd)
   return groups.flatMap(group => group.skills).find(skill => skill.name === name)
