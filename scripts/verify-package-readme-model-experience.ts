@@ -189,6 +189,7 @@ const SENTENCE_MODEL_EXPERIENCE: Readonly<Record<string, SentenceContract>> = {
   'packages/client/ui-lepal-brand': { kind: 'none', reason: 'Browser-side presentation occupants; registers nothing model-facing.' },
   'packages/client/ui-lepal-feedback': { kind: 'none', reason: 'Browser-only footer action; opens an external form and registers no model input.' },
   'packages/client/ui-lepal-changelog': { kind: 'none', reason: 'Browser-only release notes; bundled entries reach no model request.' },
+  'packages/client/ui-lepal-weknora-config': { kind: 'none', reason: 'Browser-side Settings page over the built-in weknora row; the WeKnora plugin owns model-facing tools.' },
   'packages/client/ui-approval': { kind: 'none', reason: 'Browser-side approval presentation; registers nothing model-facing.' },
   'packages/client/ui-chat': { kind: 'none', reason: 'Browser-side Chat presentation; registers nothing model-facing.' },
   'packages/client/ui-connector-account': { kind: 'none', reason: 'Plugins page account surfaces over Host-registered accounts; each registrant documents the tools and skills its account enables.' },

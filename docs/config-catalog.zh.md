@@ -6693,6 +6693,7 @@ export interface Config {
 | `@deepseek-ai/dsh-client-ui-lepal-brand` | — | [`packages/client/ui-lepal-brand/src/index.ts`](../packages/client/ui-lepal-brand/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-lepal-changelog` | — | [`packages/client/ui-lepal-changelog/src/index.ts`](../packages/client/ui-lepal-changelog/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-lepal-feedback` | — | [`packages/client/ui-lepal-feedback/src/index.ts`](../packages/client/ui-lepal-feedback/src/index.ts) |
+| `@deepseek-ai/dsh-client-ui-lepal-weknora-config` | `webServer` | [`packages/client/ui-lepal-weknora-config/src/index.ts`](../packages/client/ui-lepal-weknora-config/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-message-feedback` | — | [`packages/client/ui-message-feedback/src/index.ts`](../packages/client/ui-message-feedback/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-model-selection` | — | [`packages/client/ui-model-selection/src/index.ts`](../packages/client/ui-model-selection/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-open-in-app` | — | [`packages/client/ui-open-in-app/src/index.ts`](../packages/client/ui-open-in-app/src/index.ts) |

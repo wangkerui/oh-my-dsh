@@ -462,10 +462,22 @@
     - id: ui-lepal-changelog
       name: '@deepseek-ai/dsh-client-ui-lepal-changelog'
 
-    # WeKnora knowledge-base tools from the external package. Deployment
-    # settings belong to later profile patches and the upstream configuration.
+    # LePal WeKnora configuration page in Settings; edits the built-in weknora
+    # row through configEditor and probes connectivity with unsaved values.
+    - id: ui-lepal-weknora-config
+      name: '@deepseek-ai/dsh-client-ui-lepal-weknora-config'
+
+    # WeKnora knowledge-base tools from the external package. The shipped
+    # configuration layer reads the environment; a profile patch overrides the
+    # whole config block.
     - id: weknora
       name: '@wxg-prc-cpg/dsh-weknora'
+      config:
+        baseUrl: !!js process.env.WEKNORA_BASE_URL ?? 'http://localhost:8080/api/v1'
+        apiKey: !!js process.env.WEKNORA_API_KEY
+        tenantId: !!js process.env.WEKNORA_TENANT_ID
+        knowledgeBaseIds: !!js (process.env.WEKNORA_KNOWLEDGE_BASE_IDS ?? '').split(',').filter(Boolean)
+        agentId: !!js process.env.WEKNORA_AGENT_ID
 
     - id: ui-attachment
       name: '@deepseek-ai/dsh-client-ui-attachment'

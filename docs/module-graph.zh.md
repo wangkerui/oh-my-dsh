@@ -205,8 +205,10 @@ flowchart TD
     pkg_client_ui_jobs["client-ui-jobs"]
     pkg_client_ui_layout["client-ui-layout"]
     pkg_client_ui_lepal_brand["client-ui-lepal-brand"]
+    pkg_client_ui_lepal_changelog["client-ui-lepal-changelog"]
     pkg_client_ui_lepal_feedback["client-ui-lepal-feedback"]
     pkg_client_ui_lepal_skill_explorer["client-ui-lepal-skill-explorer"]
+    pkg_client_ui_lepal_weknora_config["client-ui-lepal-weknora-config"]
     pkg_client_ui_message_feedback["client-ui-message-feedback"]
     pkg_client_ui_model_selection["client-ui-model-selection"]
     pkg_client_ui_open_in_app["client-ui-open-in-app"]
@@ -577,6 +579,7 @@ flowchart TD
   pkg_app_boot --> pkg_home_paths
   pkg_app_boot --> pkg_launch_environment
   pkg_client_connection --> pkg_scope
+  pkg_client_ui_lepal_weknora_config --> pkg_error
   pkg_credentials --> pkg_launch_environment
   pkg_app_cast --> pkg_error
   pkg_client_ui_exec_host --> pkg_error
@@ -1894,6 +1897,7 @@ flowchart TD
 | [`client-ui-jobs`](../packages/client/ui-jobs) | `client` | — |
 | [`client-ui-layout`](../packages/client/ui-layout) | `client` | — |
 | [`client-ui-lepal-brand`](../packages/client/ui-lepal-brand) | `client` | — |
+| [`client-ui-lepal-changelog`](../packages/client/ui-lepal-changelog) | `client` | — |
 | [`client-ui-lepal-feedback`](../packages/client/ui-lepal-feedback) | `client` | — |
 | [`client-ui-lepal-skill-explorer`](../packages/client/ui-lepal-skill-explorer) | `client` | — |
 | [`client-ui-message-feedback`](../packages/client/ui-message-feedback) | `client` | — |
@@ -2000,6 +2004,7 @@ flowchart TD
 | [`attachment`](../packages/attachment/attachment) | `attachment` | [`error`](../packages/util/error) |
 | [`app-boot`](../packages/boot/app-boot) | `boot` | [`home-paths`](../packages/util/home-paths), [`launch-environment`](../packages/util/launch-environment) |
 | [`client-connection`](../packages/client/connection) | `client` | [`scope`](../packages/core/scope) |
+| [`client-ui-lepal-weknora-config`](../packages/client/ui-lepal-weknora-config) | `client` | [`error`](../packages/util/error) |
 | [`credentials`](../packages/credentials/credentials) | `credentials` | [`launch-environment`](../packages/util/launch-environment) |
 | [`app-cast`](../packages/experimental/app-cast) | `experimental` | [`error`](../packages/util/error) |
 | [`client-ui-exec-host`](../packages/experimental/client-ui-exec-host) | `experimental` | [`error`](../packages/util/error) |

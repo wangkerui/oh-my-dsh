@@ -29,7 +29,9 @@ The feedback entry links to a collection page operated by a third party. LePal d
 
 - Package: [`@wxg-prc-cpg/dsh-weknora`](https://github.com/Tencent/WeKnora/tree/main/packages/dsh-weknora), version 0.1.0.
 - License: MIT.
-- Distribution: declared as a direct runtime dependency of `@deepseek-ai/dsh-web-app` and loaded through the built-in `weknora` row.
+- Distribution: declared as a direct runtime dependency of `@deepseek-ai/dsh-web-app` and `@deepseek-ai/dsh-client-ui-lepal-weknora-config`, and loaded through the built-in `weknora` row.
+
+The configuration page in `packages/client/ui-lepal-weknora-config` adapts the standalone `dsh-weknora-config` plugin source. That source is MIT-licensed; the adapted implementation remains under LePal's MIT license.
 
 ## Electron and Chromium
 
