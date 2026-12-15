@@ -40,6 +40,6 @@ export function apply(ctx: Context): void {
     name: 'main',
     key: PANEL_ID,
     inject: () => ({ t }),
-  }, SkillExplorerPanel as never)))
+  }, SkillExplorerPanel)))
   ctx.effect(() => () => { for (const dispose of disposers.splice(0)) dispose() }, 'lepal-skill-explorer: ui mounts')
 }

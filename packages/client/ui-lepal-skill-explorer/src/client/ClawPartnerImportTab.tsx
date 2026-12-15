@@ -1,27 +1,35 @@
-/** Independent ClawPartner candidate list and create-only import actions. */
-import { useCallback, useEffect, useRef, useState } from 'react'
+/** ClawPartner candidate preview and reviewed, create-only batch import. */
+import { useCallback, useEffect, useRef, useState, type SyntheticEvent } from 'react'
 import {
-  importClawPartnerSkill,
+  Button,
+  IconRefreshOutlineRegular,
+  IconSkillOutlineMedium,
+  IconUploadOutlineRegular,
+  Tag,
+  fileSizeText,
+} from '@deepseek-ai/dsh-client-ui-primitives/client'
+import {
+  cancelImportReview,
+  getImportReview,
+  importClawPartnerSkipped,
+  importReviewedSkills,
   listClawPartnerSkills,
+  readClawPartnerSkill,
+  startClawPartnerReview,
   type ClawPartnerList,
+  type ClawPartnerPreview,
   type ClawPartnerSkill,
   type ImportResult,
+  type ImportReviewSnapshot,
   type WorkspaceItem,
 } from './api.ts'
-import { ImportTargetFields } from './forms.tsx'
+import { aiCategoryChoices } from './categories.ts'
+import { GuidedFormHeading, ImportTargetFields, ReviewCandidateItem, ReviewRow } from './forms.tsx'
 import type { SkillExplorerKey } from './locales.ts'
 import css from './panel.module.css'
 
 type Translate = (key: SkillExplorerKey) => string
 type ImportOutcome = ImportResult['outcomes'][number]
-
-function operationKey(root: 'user' | 'project', cwd: string | undefined, skill: ClawPartnerSkill): string {
-  return `${root}\0${cwd ?? ''}\0${skill.name}\0${skill.path}`
-}
-
-function batchKey(root: 'user' | 'project', cwd: string | undefined): string {
-  return `batch\0${root}\0${cwd ?? ''}`
-}
 
 function outcomeLabel(outcome: ImportOutcome, t: Translate): string {
   switch (outcome.status) {
@@ -30,58 +38,110 @@ function outcomeLabel(outcome: ImportOutcome, t: Translate): string {
   }
 }
 
-/** One candidate row with its selection and destination-specific import result. */
-function ClawPartnerRow({ skill, t, selected, outcome, error, busy, importing, onToggle, onImport }: {
+/** One selectable candidate; previewing never changes the selection. */
+function CandidateRow({ skill, t, selected, active, onToggle, onPreview }: {
   readonly skill: ClawPartnerSkill
   readonly t: Translate
   readonly selected: boolean
-  readonly outcome?: ImportOutcome | undefined
-  readonly error?: string | undefined
-  readonly busy: boolean
-  readonly importing: boolean
-  readonly onToggle: () => void
-  readonly onImport: () => void
+  readonly active: boolean
+  readonly onToggle: (skill: ClawPartnerSkill) => void
+  readonly onPreview: (skill: ClawPartnerSkill) => Promise<void>
 }) {
-  return <article className={css.skillRow} data-dsh-part="clawpartner-skill">
-    <header className={css.skillHeader}>
-      <input className={css.skillCheckbox} type="checkbox" checked={selected} disabled={busy}
-        aria-label={t('clawpartner.selectNamed').replace('{name}', skill.name)} onChange={onToggle} />
-      <span className={css.skillName}>{skill.name}</span>
-      {outcome === undefined ? null : <span className={css.badge}>{outcomeLabel(outcome, t)}</span>}
-      <span className={css.toolbarSpacer} />
-      <button type="button" className={css.secondary} disabled={busy}
-        aria-label={t('clawpartner.importNamed').replace('{name}', skill.name)} onClick={onImport}>
-        {importing ? t('form.importing') : t('action.import')}
-      </button>
-    </header>
-    <p className={css.skillDesc}>{skill.description}</p>
-    {skill.whenToUse === undefined || skill.whenToUse === '' ? null
-      : <p className={css.skillWhen}>{t('list.when').replace('{when}', skill.whenToUse)}</p>}
-    <div className={css.skillPath}>{skill.path}</div>
-    {error === undefined ? null : <p className={css.error} role="alert">{error}</p>}
+  const toggle = useCallback((): void => { onToggle(skill) }, [onToggle, skill])
+  const preview = useCallback((): void => { void onPreview(skill) }, [onPreview, skill])
+  return <article className={css.candidate} data-active={active || undefined}>
+    <input className={css.skillCheckbox} type="checkbox" checked={selected}
+      aria-label={t('clawpartner.selectNamed').replace('{name}', skill.name)} onChange={toggle} />
+    <button type="button" className={css.candidatePreview} aria-label={t('clawpartner.previewNamed').replace('{name}', skill.name)}
+      onClick={preview}>
+      <span className={css.skillIcon} aria-hidden="true"><IconSkillOutlineMedium size={18} /></span>
+      <span className={css.candidateText}>
+        <span className={css.candidateName}>{skill.name}</span>
+        <span className={css.candidateDesc}>{skill.description}</span>
+      </span>
+    </button>
   </article>
 }
 
-/** ClawPartner tab body; loading starts only when the tab is active. */
-export function ClawPartnerImportTab({ t, active, cwd, workspaces, userRoot, onWorkspace }: {
+/** Read-only instructions and bundle files for the previewed candidate. */
+function CandidatePreview({ t, skill, preview, loading, error, onRetry }: {
+  readonly t: Translate
+  readonly skill: ClawPartnerSkill | undefined
+  readonly preview: ClawPartnerPreview | undefined
+  readonly loading: boolean
+  readonly error: string
+  readonly onRetry: () => void
+}) {
+  if (skill === undefined) return <div className={css.previewEmpty}>
+    <span className={css.emptyIcon} aria-hidden="true"><IconSkillOutlineMedium size={24} /></span>
+    <p>{t('clawpartner.previewEmpty')}</p>
+  </div>
+  if (loading) return <div className={css.previewEmpty} role="status">{t('clawpartner.previewLoading')}</div>
+  if (error !== '') return <div className={css.previewEmpty}>
+    <p className={css.error} role="alert">{error}</p>
+    <Button size="sm" variant="outline" onClick={onRetry}>{t('clawpartner.retryPreview')}</Button>
+  </div>
+  if (preview === undefined) return <div className={css.previewEmpty}>{t('clawpartner.previewError')}</div>
+  return <div className={css.previewPanel}>
+    <header className={css.previewHeader}>
+      <span className={css.skillIcon} aria-hidden="true"><IconSkillOutlineMedium size={20} /></span>
+      <div className={css.skillHeading}>
+        <h3 className={css.skillName}>{preview.name}</h3>
+        <p className={css.skillDesc}>{preview.description}</p>
+      </div>
+    </header>
+    {preview.whenToUse === undefined || preview.whenToUse === ''
+      ? null
+      : <p className={css.skillWhen}>{t('list.when').replace('{when}', preview.whenToUse)}</p>}
+    <code className={css.skillPath}>{preview.path}</code>
+    <section className={css.previewSection}>
+      <h4>{t('clawpartner.instructions')}</h4>
+      <pre className={css.previewCode}>{preview.content}</pre>
+    </section>
+    <section className={css.previewSection}>
+      <h4>{t('clawpartner.files')} · {preview.files.length}</h4>
+      <ul className={css.previewFiles}>
+        {preview.files.map(file => <li key={file.path}><code>{file.path}</code><span>{fileSizeText(file.size)}</span></li>)}
+      </ul>
+      {preview.truncated ? <p className={css.fieldHint}>{t('clawpartner.filesTruncated')}</p> : null}
+    </section>
+  </div>
+}
+
+/** ClawPartner import body; candidate loading starts only when the page becomes active. */
+export function ClawPartnerImportTab({ t, active, cwd, workspaces, userRoot, onWorkspace, onCancel }: {
   readonly t: Translate
   readonly active: boolean
   readonly cwd?: string | undefined
   readonly workspaces: readonly WorkspaceItem[]
   readonly userRoot: string
   readonly onWorkspace: (path: string) => void
+  readonly onCancel: () => void
 }) {
+  const [step, setStep] = useState(0)
   const [list, setList] = useState<ClawPartnerList>()
   const [root, setRoot] = useState<'user' | 'project'>('user')
   const [excluded, setExcluded] = useState<ReadonlySet<string>>(new Set())
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
-  const [batchError, setBatchError] = useState('')
-  const [pending, setPending] = useState<string>()
-  const [outcomes, setOutcomes] = useState<Readonly<Record<string, ImportOutcome>>>({})
-  const [operationErrors, setOperationErrors] = useState<Readonly<Record<string, string>>>({})
+  const [busy, setBusy] = useState(false)
+  const [review, setReview] = useState<ImportReviewSnapshot>()
+  const [reviewError, setReviewError] = useState('')
+  const [categoryValues, setCategoryValues] = useState<Record<string, string>>({})
+  const [skipConfirm, setSkipConfirm] = useState(false)
+  const [committed, setCommitted] = useState(false)
+  const [lastUnapproved, setLastUnapproved] = useState(false)
+  const [report, setReport] = useState<ImportResult>()
+  const [previewing, setPreviewing] = useState<ClawPartnerSkill>()
+  const [preview, setPreview] = useState<ClawPartnerPreview>()
+  const [previewLoading, setPreviewLoading] = useState(false)
+  const [previewError, setPreviewError] = useState('')
   const sequence = useRef(0)
-  const guard = useRef(false)
+  const previewSequence = useRef(0)
+  const steps = [t('clawpartner.step.select'), t('clawpartner.step.destination'), t('clawpartner.step.review')]
+  const skills = list?.skills ?? []
+  const selectedSkills = skills.filter(skill => !excluded.has(skill.path))
+  const allSelected = skills.length > 0 && selectedSkills.length === skills.length
 
   const load = useCallback(async (): Promise<void> => {
     const current = ++sequence.current
@@ -100,89 +160,338 @@ export function ClawPartnerImportTab({ t, active, cwd, workspaces, userRoot, onW
 
   useEffect(() => { if (active) void load() }, [active, load])
 
-  const runImport = async (skills: readonly ClawPartnerSkill[], batch: boolean): Promise<void> => {
-    if (guard.current) return
-    const first = skills[0]
-    if (first === undefined) return
-    guard.current = true
-    const key = batch ? batchKey(root, cwd) : operationKey(root, cwd, first)
-    setPending(key)
-    setBatchError('')
-    let failures = 0
-    // Sequential requests preserve target-name ordering and publish each outcome independently.
-    for (const skill of skills) {
-      const resultKey = operationKey(root, cwd, skill)
-      try {
-        const report = await importClawPartnerSkill(root, skill, cwd)
-        const outcome = report.outcomes[0]
-        if (outcome === undefined) throw new Error(t('clawpartner.importError'))
-        setOutcomes(current => ({ ...current, [resultKey]: outcome }))
-        setOperationErrors(current => Object.fromEntries(Object.entries(current).filter(([key]) => key !== resultKey)))
-      } catch (reason) {
-        failures += 1
-        const message = reason instanceof Error ? reason.message : t('clawpartner.importError')
-        setOperationErrors(current => ({ ...current, [resultKey]: message }))
-      }
+  useEffect(() => {
+    if (review === undefined || review.status !== 'running') return
+    let cancelled = false
+    const timer = setTimeout(() => {
+      void getImportReview(review.id).then((next) => {
+        if (cancelled) return
+        if (next.status === 'completed') {
+          setCategoryValues(Object.fromEntries(next.candidates
+            .filter(candidate => candidate.categorySource === 'llm' && candidate.category !== 'other')
+            .map(candidate => [candidate.name, candidate.category])))
+        }
+        setReview(next)
+      }).catch((reason: unknown) => {
+        if (cancelled) return
+        setReview({
+          ...review,
+          status: 'failed',
+          error: reason instanceof Error ? reason.message : t('form.reviewFailed'),
+        })
+      })
+    }, 600)
+    return () => {
+      cancelled = true
+      clearTimeout(timer)
     }
-    if (batch && failures > 0) setBatchError(t('clawpartner.batchFailed').replace('{count}', String(failures)))
-    guard.current = false
-    setPending(current => current === key ? undefined : current)
+  }, [review, t])
+
+  const discardReview = (id: string): void => {
+    void cancelImportReview(id).catch((_error: unknown) => {
+      // The Host expires abandoned reviews; leaving this page must not block navigation.
+    })
   }
 
-  const busy = pending !== undefined
-  const skills = list?.skills ?? []
-  const selectedSkills = skills.filter(skill => !excluded.has(skill.path))
-  const allSelected = skills.length > 0 && selectedSkills.length === skills.length
-  const currentBatchKey = batchKey(root, cwd)
+  const startReview = async (): Promise<void> => {
+    if (busy || selectedSkills.length === 0) return
+    if (review !== undefined) discardReview(review.id)
+    setBusy(true)
+    setReviewError('')
+    setReview(undefined)
+    setCategoryValues({})
+    setSkipConfirm(false)
+    setCommitted(false)
+    setLastUnapproved(false)
+    setReport(undefined)
+    try {
+      const started = await startClawPartnerReview(selectedSkills.map(skill => ({ name: skill.name, path: skill.path })))
+      setReview(started)
+    } catch (reason) {
+      setReviewError(reason instanceof Error ? reason.message : t('form.reviewFailed'))
+    } finally { setBusy(false) }
+  }
 
-  const toggleAll = (): void => {
+  const resetReview = (): void => {
+    if (review !== undefined) discardReview(review.id)
+    setReview(undefined)
+    setReviewError('')
+    setCategoryValues({})
+    setSkipConfirm(false)
+    setCommitted(false)
+    setLastUnapproved(false)
+    setReport(undefined)
+  }
+
+  const backToSelection = (): void => {
+    resetReview()
+    setStep(0)
+  }
+
+  const backToDestination = (): void => {
+    resetReview()
+    setStep(1)
+  }
+
+  const close = useCallback((): void => {
+    resetReview()
+    setStep(0)
+    onCancel()
+  }, [onCancel, resetReview])
+
+  const openPreview = useCallback(async (skill: ClawPartnerSkill): Promise<void> => {
+    const current = ++previewSequence.current
+    setPreviewing(skill)
+    setPreview(undefined)
+    setPreviewError('')
+    setPreviewLoading(true)
+    try {
+      const next = await readClawPartnerSkill(skill)
+      if (current === previewSequence.current) setPreview(next)
+    } catch (reason) {
+      if (current === previewSequence.current) setPreviewError(reason instanceof Error ? reason.message : t('clawpartner.previewError'))
+    } finally {
+      if (current === previewSequence.current) setPreviewLoading(false)
+    }
+  }, [t])
+
+  const retryPreview = useCallback((): void => {
+    if (previewing !== undefined) void openPreview(previewing)
+  }, [openPreview, previewing])
+
+  const performSkipImport = async (): Promise<void> => {
+    if (busy || committed || selectedSkills.length === 0) return
+    if (review !== undefined) discardReview(review.id)
+    setReview(undefined)
+    setReviewError('')
+    setCategoryValues({})
+    setSkipConfirm(false)
+    setBusy(true)
+    setError('')
+    setLastUnapproved(true)
+    try {
+      setReport(await importClawPartnerSkipped(
+        root,
+        cwd,
+        selectedSkills.map(skill => ({ name: skill.name, path: skill.path })),
+      ))
+      setCommitted(true)
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : t('clawpartner.importError'))
+    } finally { setBusy(false) }
+  }
+
+  const requestSkipImport = useCallback((): void => {
+    if (skipConfirm) { void performSkipImport(); return }
+    setSkipConfirm(true)
+  }, [performSkipImport, skipConfirm])
+
+  const commitReviewed = async (): Promise<void> => {
+    if (review === undefined || busy || committed) return
+    if (review.status === 'running') return
+    if (review.status === 'cancelled') { await performSkipImport(); return }
+    const allApproved = review.status === 'completed'
+      && review.candidates.length === review.total
+      && review.candidates.every(candidate =>
+        candidate.verdict === 'allow' || candidate.verdict === 'allow-with-warnings')
+    const imported = Object.fromEntries(review.candidates.flatMap((candidate) => {
+      const selected = categoryValues[candidate.name] ?? candidate.category
+      if (candidate.categorySource === 'fixed' && selected === candidate.category) return []
+      return [[candidate.name, selected]]
+    }))
+    setBusy(true)
+    setError('')
+    setLastUnapproved(!allApproved)
+    try {
+      setReport(await importReviewedSkills(review.id, root, cwd, imported))
+      setCommitted(true)
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : t('clawpartner.importError'))
+    } finally { setBusy(false) }
+  }
+
+  const toggleAll = useCallback((): void => {
     setExcluded(allSelected ? new Set(skills.map(skill => skill.path)) : new Set())
-  }
-  const toggleSkill = (skill: ClawPartnerSkill): void => {
+  }, [allSelected, skills])
+  const toggleSkill = useCallback((skill: ClawPartnerSkill): void => {
     setExcluded((current) => {
       const next = new Set(current)
       if (next.has(skill.path)) next.delete(skill.path)
       else next.add(skill.path)
       return next
     })
-  }
+  }, [])
 
-  return <div className={css.fillBody} aria-busy={loading || busy}>
-    <div className={css.toolbar}>
-      <code className={css.sourcePath}>{list?.root ?? t('clawpartner.defaultRoot')}</code>
-      <span className={css.toolbarSpacer} />
-      <button type="button" className={css.ghostButton} disabled={loading || busy} onClick={() => { void load() }}>
-        {t('refresh')}
-      </button>
+  const submit = useCallback(async (event: SyntheticEvent): Promise<void> => {
+    event.preventDefault()
+    if (step === 0) {
+      if (selectedSkills.length > 0) setStep(1)
+      return
+    }
+    if (step === 1) {
+      if (selectedSkills.length === 0) return
+      setStep(2)
+      await startReview()
+      return
+    }
+    if (review === undefined) { await performSkipImport(); return }
+    await commitReviewed()
+  }, [commitReviewed, performSkipImport, review, selectedSkills.length, startReview, step])
+
+  const reviewChoices = aiCategoryChoices()
+  const reviewAllApproved = review?.status === 'completed'
+    && review.candidates.length === review.total
+    && review.candidates.every(candidate =>
+      candidate.verdict === 'allow' || candidate.verdict === 'allow-with-warnings')
+  const reviewFailed = reviewError !== ''
+    || review?.status === 'failed'
+    || review?.status === 'cancelled'
+  const showSkip = review === undefined || review.status === 'running' || reviewFailed
+  const clickStep = useCallback((next: number): void => {
+    if (next === 0) backToSelection()
+    else if (next === 1 && step === 2) backToDestination()
+    else setStep(next)
+  }, [backToDestination, backToSelection, step])
+  const onRefresh = useCallback((): void => { void load() }, [load])
+  const onReviewCategory = useCallback((name: string, category: string): void => {
+    setCategoryValues(current => ({ ...current, [name]: category }))
+  }, [])
+  const onRetryReview = useCallback((): void => { void startReview() }, [startReview])
+  const onPrevious = useCallback((): void => {
+    if (step === 2) backToDestination()
+    else setStep(0)
+  }, [backToDestination, step])
+  const onSubmit = useCallback((event: SyntheticEvent): void => { void submit(event) }, [submit])
+
+  return <form className={css.form} aria-busy={loading || busy || review?.status === 'running'} onSubmit={onSubmit}>
+    <div className={css.formScroll}>
+      <GuidedFormHeading t={t} title={t('clawpartner.title')} intro={t('clawpartner.pageIntro')}
+        guideLabel={t('clawpartner.steps')} steps={steps} current={step}
+        onSelect={clickStep} onCancel={close} />
+      <div className={css.sourceBanner}>
+        <code>{list?.root ?? t('clawpartner.defaultRoot')}</code>
+        <span className={css.toolbarSpacer} />
+        <Button size="sm" variant="ghost" icon={<IconRefreshOutlineRegular size={14} />}
+          disabled={loading || busy} onClick={onRefresh}>{t('refresh')}</Button>
+      </div>
+      <p className={css.groupHint}>{t('clawpartner.installedOnly')}</p>
+      {error === '' ? null : <p className={css.banner} data-kind="error" role="alert">{error}</p>}
+      {list === undefined && error === '' ? <p className={css.empty}>{t('panel.loading')}</p> : null}
+      {list !== undefined && list.skills.length === 0
+        ? <p className={css.empty}>{t('clawpartner.empty').replace('{path}', list.root)}</p>
+        : null}
+      {step === 0 ? <>
+        <div className={css.clawLayout}>
+          <section className={css.candidatePanel}>
+            <div className={css.candidateToolbar}>
+              <Button size="sm" variant="ghost" disabled={busy || skills.length === 0} onClick={toggleAll}>
+                {allSelected ? t('clawpartner.clearSelection') : t('clawpartner.selectAll')}
+              </Button>
+              <span className={css.count}>{t('clawpartner.selectedCount').replace('{count}', String(selectedSkills.length))}</span>
+            </div>
+            <div className={css.candidateList}>
+              {skills.map(skill => <CandidateRow key={skill.path} skill={skill} t={t} selected={!excluded.has(skill.path)}
+                active={previewing?.path === skill.path} onToggle={toggleSkill}
+                onPreview={openPreview} />)}
+            </div>
+          </section>
+          <section className={css.previewBody} aria-label={t('clawpartner.previewTitle')}>
+            <CandidatePreview t={t} skill={previewing} preview={preview} loading={previewLoading}
+              error={previewError} onRetry={retryPreview} />
+          </section>
+        </div>
+      </> : step === 2 ? <section className={css.formCard}>
+        <h4 className={css.formSectionTitle}>{t('clawpartner.step.review')}</h4>
+        <p className={css.formSectionHint}>{t('form.reviewIntro')}</p>
+        {busy && review === undefined && reviewError === '' ? <div className={css.reviewProgress} role="status" aria-live="polite">
+          <span className={css.reviewSpinner} aria-hidden="true" />
+          <div>
+            <p className={css.reviewProgressTitle}>{t('form.reviewStarting')}</p>
+            <p className={css.formSectionHint}>{t('form.reviewingHint')}</p>
+          </div>
+        </div> : null}
+        {reviewError === '' && review?.status === 'running' ? <div className={css.reviewProgress} role="status" aria-live="polite">
+          <span className={css.reviewSpinner} aria-hidden="true" />
+          <div>
+            <p className={css.reviewProgressTitle}>{t('form.reviewing')}</p>
+            <p className={css.formSectionHint}>{t('form.reviewingHint')}</p>
+            <progress aria-label={t('form.reviewing')} max={review.total} value={review.completed} />
+            <p className={css.reviewProgressCount}>{t('form.reviewProgress')
+              .replace('{completed}', String(review.completed))
+              .replace('{total}', String(review.total))}</p>
+          </div>
+        </div> : null}
+        {reviewError !== '' || review?.status === 'failed' || review?.status === 'cancelled'
+          ? <div className={css.reviewError} role="alert">
+            <p>{t('form.reviewFailed')}</p>
+            {reviewError === '' && review?.error === undefined ? null : <p className={css.reviewErrorDetail}>{reviewError || review?.error}</p>}
+            <Button type="button" size="sm" variant="outline" disabled={busy}
+              onClick={onRetryReview}>{t('form.reviewRetry')}</Button>
+          </div>
+          : null}
+        {review?.status === 'completed' ? <>
+          {reviewAllApproved
+            ? <p className={css.banner} data-kind="success" role="status">{t('form.reviewApproved')}</p>
+            : <p className={css.banner} data-kind="warning" role="alert">{t('form.reviewCannotEnable')}</p>}
+          <div className={css.reviewCandidates}>{review.candidates.map(candidate => <ReviewCandidateItem key={candidate.name}
+            t={t} candidate={candidate} categories={reviewChoices}
+            selected={categoryValues[candidate.name] ?? candidate.category}
+            disabled={busy || committed}
+            onCategory={onReviewCategory} />)}</div>
+        </> : null}
+        <dl className={css.review}>
+          <ReviewRow label={t('clawpartner.step.select')} value={selectedSkills.map(skill => skill.name).join(', ')} />
+          <ReviewRow label={t('form.destination')} value={root === 'user' ? userRoot : cwd ?? ''} />
+        </dl>
+        {showSkip && !committed ? <div className={css.reviewSkip}>
+          <p>{skipConfirm ? t('form.reviewSkipConfirmHint') : t('form.reviewSkipHint')}</p>
+          <Button type="button" variant="outline" size="sm" disabled={busy || committed}
+            onClick={requestSkipImport}>
+            {skipConfirm ? t('form.reviewSkipConfirm') : t('form.reviewSkip')}
+          </Button>
+        </div> : null}
+      </section> : <section className={css.formCard}>
+        <h4 className={css.formSectionTitle}>{t('clawpartner.destinationTitle')}</h4>
+        <p className={css.formSectionHint}>{t('clawpartner.destinationHint')}</p>
+        <ImportTargetFields t={t} root={root} cwd={cwd} workspaces={workspaces} userRoot={userRoot} disabled={busy}
+          onRoot={setRoot} onWorkspace={onWorkspace} />
+        <div className={css.importSelection}>
+          <div className={css.importSelectionHead}>
+            <span>{t('clawpartner.selectedCount').replace('{count}', String(selectedSkills.length))}</span>
+          </div>
+          <ul>{selectedSkills.map(skill => <li key={skill.path}>
+            <span className={css.candidateName}>{skill.name}</span>
+          </li>)}</ul>
+        </div>
+      </section>}
+      {report === undefined ? null : <section className={css.report}>
+        <h3>{t('form.report')}</h3>
+        <p>{t('form.imported').replace('{count}', String(report.imported))} · {t('form.skipped').replace('{count}', String(report.skipped))}</p>
+        {lastUnapproved ? <p className={css.banner} data-kind="warning" role="status">{t('form.reportUnapproved')}</p> : null}
+        <ul>{report.outcomes.map(outcome => <li key={`${outcome.name}-${outcome.status}`}>
+          {outcome.name}: <Tag tone={outcome.status === 'imported' ? 'success' : 'neutral'}>{outcomeLabel(outcome, t)}</Tag>
+        </li>)}</ul>
+      </section>}
     </div>
-    <p className={css.groupHint}>{t('clawpartner.installedOnly')}</p>
-    <div className={css.clawPartnerFields}>
-      <ImportTargetFields t={t} root={root} cwd={cwd} workspaces={workspaces} userRoot={userRoot} disabled={busy}
-        onRoot={setRoot} onWorkspace={onWorkspace} />
+    <div className={css.formActions}>
+      <Button variant="ghost" disabled={busy} onClick={close}>{t('form.cancel')}</Button>
+      <span className={css.actionSpacer} />
+      {step === 0 ? null : <Button variant="outline" disabled={busy || committed} onClick={onPrevious}>
+        {t('form.previous')}
+      </Button>}
+      {step === 2
+        ? <Button type="submit" variant="primary"
+          icon={<IconUploadOutlineRegular size={14} />}
+          disabled={busy || review?.status === 'running' || committed || selectedSkills.length === 0}>
+          {review?.status === 'running'
+            ? t('form.reviewing')
+            : busy
+              ? review === undefined ? t('form.reviewStarting') : t('form.importing')
+              : reviewAllApproved ? t('form.import') : t('form.importUnapproved')}
+        </Button>
+        : <Button type="submit" variant="primary" disabled={loading || busy || selectedSkills.length === 0}>
+          {t('form.next')}
+        </Button>}
     </div>
-    {skills.length === 0 ? null : <div className={css.toolbar}>
-      <button type="button" className={css.secondary} disabled={busy} onClick={toggleAll}>
-        {allSelected ? t('clawpartner.clearSelection') : t('clawpartner.selectAll')}
-      </button>
-      <span className={css.count}>{t('clawpartner.selectedCount').replace('{count}', String(selectedSkills.length))}</span>
-      <span className={css.toolbarSpacer} />
-      <button type="button" className={css.primary} disabled={busy || selectedSkills.length === 0}
-        onClick={() => { void runImport(selectedSkills, true) }}>
-        {pending === currentBatchKey ? t('form.importing') : t('clawpartner.importSelected').replace('{count}', String(selectedSkills.length))}
-      </button>
-    </div>}
-    {error === '' ? null : <p className={css.banner} data-kind="error" role="alert">{error}</p>}
-    {batchError === '' ? null : <p className={css.banner} data-kind="error" role="alert">{batchError}</p>}
-    {list === undefined && error === '' ? <p className={css.empty}>{t('panel.loading')}</p> : null}
-    {list !== undefined && list.skills.length === 0
-      ? <p className={css.empty}>{t('clawpartner.empty').replace('{path}', list.root)}</p> : null}
-    {skills.length > 0 ? <div className={css.list}>
-      {skills.map((skill) => {
-        const key = operationKey(root, cwd, skill)
-        return <ClawPartnerRow key={skill.path} skill={skill} t={t} selected={!excluded.has(skill.path)}
-          outcome={outcomes[key]} error={operationErrors[key]} busy={busy} importing={pending === key}
-          onToggle={() => { toggleSkill(skill) }} onImport={() => { void runImport([skill], false) }} />
-      })}
-    </div> : null}
-  </div>
+  </form>
 }

@@ -761,6 +761,49 @@ export interface ContextMenuConfig {
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-client-ui-context-menu -->
 
+<!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-client-ui-lepal-skill-explorer -->
+<a id="deepseek-aidsh-client-ui-lepal-skill-explorer"></a>
+
+## `@deepseek-ai/dsh-client-ui-lepal-skill-explorer`
+
+- `inject`: `skills`
+- `source`: [`packages/client/ui-lepal-skill-explorer/src/index.ts:1129`](../packages/client/ui-lepal-skill-explorer/src/index.ts)
+
+```ts config-catalog
+/** Runtime controls for asynchronous import review. */
+export interface Config {
+  /** End-to-end deadline for one review task. */
+  reviewTimeoutMs: number
+  /** Time a completed or failed review remains available for import. */
+  reviewTtlMs: number
+  /** Maximum reviewable skills in one import payload. */
+  maxCandidates: number
+  /** Maximum files whose headers or text enter one model request. */
+  maxReviewFiles: number
+  /** Maximum text bytes from all files in one model request. */
+  maxReviewBytes: number
+  /** Maximum bytes read from one text file. */
+  maxFileBytes: number
+  /** Output-token cap for one review response. */
+  maxOutputTokens: number
+  /** End-to-end deadline for one skill-creator generation task. */
+  createTimeoutMs: number
+  /** Time a generated create job remains available for polling. */
+  createTtlMs: number
+  /** Maximum bytes of creator instructions and request data sent to the model. */
+  createMaxInputBytes: number
+  /** Output-token cap for one generated draft. */
+  createMaxOutputTokens: number
+  /** Maximum bytes in one generated SKILL.md body. */
+  createMaxContentBytes: number
+  /** Optional provider override; requires model. */
+  provider?: string
+  /** Optional model override; requires provider. */
+  model?: string
+}
+```
+<!-- END GENERATED config-catalog:@deepseek-ai/dsh-client-ui-lepal-skill-explorer -->
+
 <!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-client-ui-office-frame-forwarding -->
 <a id="deepseek-aidsh-client-ui-office-frame-forwarding"></a>
 
@@ -5202,7 +5245,7 @@ export interface Config {
 ```ts config-catalog
 /** Plugin config: the deployment-authored fragment of the system prompt (see {@link Config.personaPrefix} for its contract). */
 export interface Config {
-  /** Include the fixed DeepSeek Harness identity before the deployment persona (default true). */
+  /** Include the fixed LePal identity before the deployment persona (default true). */
   includeHarnessIdentity?: boolean
   /** Include optional runtime-context snapshots in model history (default true); required context remains. */
   includeRuntimeContext?: boolean
@@ -6648,8 +6691,8 @@ export interface Config {
 | `@deepseek-ai/dsh-client-ui-jobs` | — | [`packages/client/ui-jobs/src/index.ts`](../packages/client/ui-jobs/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-layout` | — | [`packages/client/ui-layout/src/index.ts`](../packages/client/ui-layout/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-lepal-brand` | — | [`packages/client/ui-lepal-brand/src/index.ts`](../packages/client/ui-lepal-brand/src/index.ts) |
+| `@deepseek-ai/dsh-client-ui-lepal-changelog` | — | [`packages/client/ui-lepal-changelog/src/index.ts`](../packages/client/ui-lepal-changelog/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-lepal-feedback` | — | [`packages/client/ui-lepal-feedback/src/index.ts`](../packages/client/ui-lepal-feedback/src/index.ts) |
-| `@deepseek-ai/dsh-client-ui-lepal-skill-explorer` | `skills` | [`packages/client/ui-lepal-skill-explorer/src/index.ts`](../packages/client/ui-lepal-skill-explorer/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-message-feedback` | — | [`packages/client/ui-message-feedback/src/index.ts`](../packages/client/ui-message-feedback/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-model-selection` | — | [`packages/client/ui-model-selection/src/index.ts`](../packages/client/ui-model-selection/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-open-in-app` | — | [`packages/client/ui-open-in-app/src/index.ts`](../packages/client/ui-open-in-app/src/index.ts) |

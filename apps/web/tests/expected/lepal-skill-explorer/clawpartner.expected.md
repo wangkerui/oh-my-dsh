@@ -1,29 +1,40 @@
 - heading "Skill Explorer" [level=2]
-- tablist:
-  - tab "Skills"
-  - tab "Create"
-  - tab "Import"
-  - tab "Import ClawPartner skills" [selected]
+- paragraph: Browse, create, and manage reusable agent workflows
+- button "Back to skills"
+- heading "Import ClawPartner skills" [level=3]
+- paragraph: Preview skills installed in ClawPartnerDesktop, choose where to import them, then run the optional final AI review.
+- list "ClawPartner import steps":
+  - listitem:
+    - button "Select and preview"
+  - listitem:
+    - button "Destination and selection" [disabled]
+  - listitem:
+    - button "AI review and classification" [disabled]
 - code: /home/test/.pal/workspaces/default/skills
 - button "Refresh"
-- paragraph: Only skills installed in ClawPartnerDesktop appear here; importing copies the selected skills and their resources, and existing skills are never overwritten. For other skills from the ClawPartner skill marketplace, download them and import them from the Import tab, or install them in ClawPartnerDesktop and return here.
-- text: Location
-- combobox "Location":
-  - option "User — {{cwd}}/.dsh-home/skills" [selected]
-  - option "Project — {{cwd}}/workspace/.dsh/skills"
+- paragraph: Only skills installed in ClawPartnerDesktop appear here. Preview a skill before selecting it; importing copies the skill and its resources, and existing skills are never overwritten. For other skills from the ClawPartner skill marketplace, download them and use Import local skills, or install them in ClawPartnerDesktop and return here.
 - button "Clear selection"
 - text: 2 selected
-- button "Import selected (2)"
 - article:
   - checkbox "Select alpha-skill" [checked]
-  - text: alpha-skill
-  - button "Import alpha-skill": Import skills
-  - paragraph: Alpha workflow with a description long enough to wrap in a constrained panel
-  - paragraph: "When: For alpha tasks"
-  - text: /home/test/.pal/workspaces/default/skills/alpha/SKILL.md
+  - button "Preview alpha-skill": alpha-skill Alpha workflow with a description long enough to wrap in a constrained panel
 - article:
   - checkbox "Select beta-skill" [checked]
-  - text: beta-skill
-  - button "Import beta-skill": Import skills
-  - paragraph: Beta workflow
-  - text: /home/test/.pal/workspaces/default/skills/beta/SKILL.md
+  - button "Preview beta-skill": beta-skill Beta workflow
+- region "Skill preview":
+  - heading "alpha-skill" [level=3]
+  - paragraph: Alpha workflow with a description long enough to wrap in a constrained panel
+  - paragraph: "When: For alpha tasks"
+  - code: /home/test/.pal/workspaces/default/skills/alpha/SKILL.md
+  - heading "Instructions" [level=4]
+  - text: "# alpha-skill Preview instructions for alpha-skill."
+  - heading "Files · 2" [level=4]
+  - list:
+    - listitem:
+      - code: SKILL.md
+      - text: 120B
+    - listitem:
+      - code: references/guide.md
+      - text: 2.0KB
+- button "Cancel"
+- button "Continue"

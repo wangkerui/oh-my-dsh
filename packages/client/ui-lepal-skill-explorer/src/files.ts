@@ -1,43 +1,20 @@
 /** Guarded skill file operations used by the Skill Explorer write routes. */
 
-import { existsSync } from 'node:fs'
 import { mkdir, readFile, readdir, rename, rm, stat } from 'node:fs/promises'
-import { homedir } from 'node:os'
-import { basename, dirname, join, relative, resolve, sep } from 'node:path'
+import { basename, dirname, join, resolve } from 'node:path'
 import { writeFileAtomic } from '@deepseek-ai/dsh-atomic-write'
 import { unzipSync, zipSync } from 'fflate'
 import { parse as parseYaml, stringify as stringifyYaml } from 'yaml'
+import { normalizeCategory } from './categories.ts'
+import { isWritableSkillPath, skillRoots, type SkillRootName } from './skill-roots.ts'
 
 const NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u
 const MAX_ARCHIVE_BYTES = 8 * 1024 * 1024
 const MAX_UNPACKED_BYTES = 24 * 1024 * 1024
 const MAX_ENTRIES = 300
 
-/** Writable skill root names. */
-export type SkillRootName = 'user' | 'project'
-
 /** Error with a stable message safe for the panel. */
 export class SkillFileError extends Error {}
-
-/** Nearest Git project root, or the Workspace itself when no `.git` exists. */
-export function projectDirectory(cwd: string): string {
-  let current = resolve(cwd)
-  while (true) {
-    if (existsSync(join(current, '.git'))) return current
-    const parent = dirname(current)
-    if (parent === current) return resolve(cwd)
-    current = parent
-  }
-}
-
-/** Root paths used by create and import. */
-export function skillRoots(cwd: string): Record<SkillRootName, string> {
-  const home = process.env.DSH_HOME?.trim() || join(homedir(), '.lepal')
-  return {
-    user: join(home, 'skills'),
-    project: join(projectDirectory(cwd), '.dsh', 'skills'),
-  }
-}
 
 function assertName(name: string): void {
   if (!NAME.test(name) || name.length > 64) throw new SkillFileError('invalid skill name')
@@ -48,14 +25,8 @@ function assertRoot(root: unknown): SkillRootName {
   return root
 }
 
-function isInside(path: string, root: string): boolean {
-  const rel = relative(resolve(root), resolve(path))
-  return rel !== '' && !rel.startsWith(`..${sep}`) && rel !== '..' && !rel.startsWith('/')
-}
-
 function assertWritable(path: string, cwd: string): void {
-  const roots = skillRoots(cwd)
-  if (!isInside(path, roots.user) && !isInside(path, roots.project)) {
+  if (!isWritableSkillPath(path, cwd)) {
     throw new SkillFileError('skill path is outside the writable roots')
   }
 }
@@ -66,7 +37,12 @@ export interface SkillSource {
   readonly body: string
 }
 
-/** Parse one SKILL.md, rejecting malformed frontmatter. */
+/**
+ * Parse one SKILL.md, rejecting malformed frontmatter.
+ * @param source - complete Markdown source.
+ * @returns parsed frontmatter and body.
+ * @throws SkillFileError when frontmatter is missing or invalid.
+ */
 export function parseSkillSource(source: string): SkillSource {
   const match = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?/u.exec(source)
   if (match === null) throw new SkillFileError('missing frontmatter')
@@ -78,7 +54,11 @@ export function parseSkillSource(source: string): SkillSource {
   return { frontmatter: parsed as Record<string, unknown>, body: source.slice(match[0].length) }
 }
 
-/** Remove a leading YAML frontmatter block from a body the editor may have carried over. */
+/**
+ * Remove a leading YAML frontmatter block from a body the editor may have carried over.
+ * @param source - editor body that may include frontmatter.
+ * @returns body without leading frontmatter blocks.
+ */
 export function skillBody(source: string): string {
   let body = source
   while (true) {
@@ -88,13 +68,18 @@ export function skillBody(source: string): string {
   }
 }
 
-/** Build a complete SKILL.md while preserving the panel's simple fields. */
+/**
+ * Build a complete SKILL.md while preserving the panel's simple fields.
+ * @param input - instruction fields and optional disabled/category state.
+ * @returns complete Markdown document.
+ */
 export function buildSource(input: {
   readonly name: string
   readonly description: string
   readonly whenToUse?: string | undefined
   readonly body: string
-  readonly disabled?: boolean
+  readonly disabled?: boolean | undefined
+  readonly category?: string | undefined
 }): string {
   assertName(input.name)
   if (input.description.trim() === '') throw new SkillFileError('description is required')
@@ -104,6 +89,7 @@ export function buildSource(input: {
     `name: ${input.name}`,
     `description: ${JSON.stringify(input.description.trim())}`,
     ...(input.whenToUse?.trim() ? [`whenToUse: ${JSON.stringify(input.whenToUse.trim())}`] : []),
+    ...(input.category?.trim() ? [`category: ${JSON.stringify(normalizeCategory(input.category))}`] : []),
     ...(input.disabled === true ? ['disable-model-invocation: true'] : []),
     '---',
     '',
@@ -113,8 +99,18 @@ export function buildSource(input: {
   return lines.join('\n')
 }
 
-/** Build a SKILL.md while preserving all other existing frontmatter fields. */
-function buildUpdatedSource(existing: Record<string, unknown>, input: {
+/** Serialize parsed instruction fields without reading or writing the skill. */
+function sourceDocument(source: SkillSource): string {
+  return `---\n${stringifyYaml(source.frontmatter).trimEnd()}\n---\n\n${skillBody(source.body).trim()}\n`
+}
+
+/**
+ * Build a SKILL.md while preserving all other existing frontmatter fields.
+ * @param existing - frontmatter retained from the reviewed skill archive.
+ * @param input - replacement instruction fields.
+ * @returns complete Markdown document for an in-memory review or write.
+ */
+export function buildUpdatedSource(existing: Record<string, unknown>, input: {
   readonly name: string
   readonly description: string
   readonly whenToUse?: string | undefined
@@ -123,10 +119,14 @@ function buildUpdatedSource(existing: Record<string, unknown>, input: {
   const frontmatter: Record<string, unknown> = { ...existing, name: input.name, description: input.description }
   if (input.whenToUse?.trim()) frontmatter.whenToUse = input.whenToUse.trim()
   else delete frontmatter.whenToUse
-  return `---\n${stringifyYaml(frontmatter).trimEnd()}\n---\n\n${skillBody(input.body).trim()}\n`
+  return sourceDocument({ frontmatter, body: input.body })
 }
 
-/** Create a new directory-bundle skill without replacing an existing one. */
+/**
+ * Create a new directory-bundle skill without replacing an existing one.
+ * @param input - destination and instruction fields.
+ * @returns the new SKILL.md path.
+ */
 export async function createSkill(input: {
   readonly root: SkillRootName
   readonly cwd: string
@@ -134,6 +134,8 @@ export async function createSkill(input: {
   readonly description: string
   readonly whenToUse?: string | undefined
   readonly body: string
+  readonly category?: string | undefined
+  readonly disabled?: boolean | undefined
 }): Promise<string> {
   assertName(input.name)
   const root = skillRoots(input.cwd)[assertRoot(input.root)]
@@ -155,7 +157,34 @@ export async function createSkill(input: {
   return path
 }
 
-/** Update an existing writable SKILL.md, carrying its disabled state forward. */
+/**
+ * Set or clear one writable skill's category in its frontmatter.
+ * @param input - trusted writable skill path, containing Workspace, and category.
+ * @returns the updated instruction path.
+ */
+export async function setSkillCategory(input: {
+  readonly cwd: string
+  readonly path: string
+  readonly category: string | null
+}): Promise<string> {
+  const path = resolve(input.path)
+  assertWritable(path, input.cwd)
+  const existing = parseSkillSource(await readFile(path, 'utf8'))
+  const frontmatter: Record<string, unknown> = { ...existing.frontmatter }
+  if (input.category === null) delete frontmatter.category
+  else frontmatter.category = normalizeCategory(input.category)
+  await writeFileAtomic(path, `---\n${stringifyYaml(frontmatter).trimEnd()}\n---\n\n${skillBody(existing.body).trim()}\n`, {
+    mode: 0o644,
+    dirMode: 0o755,
+  })
+  return path
+}
+
+/**
+ * Update an existing writable SKILL.md, carrying its disabled state forward.
+ * @param input - resolved path and replacement instruction fields.
+ * @returns the updated SKILL.md path.
+ */
 export async function updateSkill(input: {
   readonly cwd: string
   readonly name: string
@@ -172,7 +201,33 @@ export async function updateSkill(input: {
   return path
 }
 
-/** Move a writable skill bundle or flat file into its root's .trash directory. */
+/**
+ * Write a retained review candidate, applying only UI-owned frontmatter overrides.
+ * @param input - writable instruction path, reviewed source, optional category, and enable state.
+ * @returns the updated SKILL.md path.
+ */
+export async function updateReviewedSkill(input: {
+  readonly cwd: string
+  readonly path: string
+  readonly source: SkillSource
+  readonly category?: string | undefined
+  readonly disabled?: boolean | undefined
+}): Promise<string> {
+  const path = resolve(input.path)
+  assertWritable(path, input.cwd)
+  const frontmatter: Record<string, unknown> = { ...input.source.frontmatter }
+  if (input.category !== undefined) frontmatter.category = normalizeCategory(input.category)
+  if (input.disabled === true) frontmatter['disable-model-invocation'] = true
+  if (input.disabled === false) delete frontmatter['disable-model-invocation']
+  await writeFileAtomic(path, sourceDocument({ frontmatter, body: input.source.body }), { mode: 0o644, dirMode: 0o755 })
+  return path
+}
+
+/**
+ * Move a writable skill bundle or flat file into its root's .trash directory.
+ * @param input - Workspace and writable instruction path.
+ * @returns the trash destination.
+ */
 export async function trashSkill(input: { readonly cwd: string; readonly path: string }): Promise<string> {
   const path = resolve(input.path)
   assertWritable(path, input.cwd)
@@ -185,7 +240,11 @@ export async function trashSkill(input: { readonly cwd: string; readonly path: s
   return moved
 }
 
-/** Toggle model visibility by rewriting one frontmatter key in place. */
+/**
+ * Toggle model visibility by rewriting one frontmatter key in place.
+ * @param input - Workspace, instruction path, and next visibility.
+ * @returns the updated SKILL.md path.
+ */
 export async function setSkillEnabled(input: { readonly cwd: string; readonly path: string; readonly enabled: boolean }): Promise<string> {
   const path = resolve(input.path)
   assertWritable(path, input.cwd)
@@ -257,14 +316,18 @@ export interface ImportResult {
   readonly outcomes: ImportOutcome[]
 }
 
-/** Decode one base64 zip and import every valid skill directory without overwrite. */
-export async function importSkills(input: {
-  readonly root: SkillRootName
-  readonly cwd: string
+/** One import payload supplied by the browser. */
+export interface ImportSourceInput {
   readonly archive?: string | undefined
   readonly files?: Readonly<Record<string, string>> | undefined
-}): Promise<ImportResult> {
-  const root = assertRoot(input.root)
+}
+
+/**
+ * Decode and validate one import payload without writing any target.
+ * @param input - one base64 zip or one browser-packed file map.
+ * @returns the decoded files, keyed by archive-relative path.
+ */
+export function readImportSource(input: ImportSourceInput): Record<string, Uint8Array> {
   if (input.archive === undefined && input.files === undefined) throw new SkillFileError('import source is required')
   if (input.archive !== undefined && input.files !== undefined) throw new SkillFileError('choose one import source')
   let files: Record<string, Uint8Array>
@@ -289,47 +352,130 @@ export async function importSkills(input: {
     unpacked += bytes.byteLength
     if (unpacked > MAX_UNPACKED_BYTES) throw new SkillFileError('archive expands beyond the limit')
   }
+  if (!Object.keys(files).some(name => name === 'SKILL.md' || name.endsWith('/SKILL.md'))) {
+    throw new SkillFileError('archive contains no SKILL.md')
+  }
+  return files
+}
+
+/** One valid skill candidate found inside an import payload. */
+export interface ImportedSkillCandidate {
+  readonly name: string
+  readonly skillFile: string
+  readonly prefix: string
+  readonly source: SkillSource
+}
+
+/** Valid and invalid entries from one validated import payload. */
+export interface InspectedImport {
+  readonly candidates: readonly ImportedSkillCandidate[]
+  readonly invalid: readonly ImportOutcome[]
+}
+
+/**
+ * Parse every SKILL.md in an already validated import payload.
+ * @param files - decoded archive-relative files.
+ * @returns valid candidates and skipped-entry outcomes in archive order.
+ */
+export function inspectImportedSkills(files: Readonly<Record<string, Uint8Array>>): InspectedImport {
   const skills = new Map<string, string>()
   for (const name of Object.keys(files)) {
     if (name === 'SKILL.md' || name.endsWith('/SKILL.md')) skills.set(name, name.slice(0, -'SKILL.md'.length).replace(/\/$/u, ''))
   }
-  if (skills.size === 0) throw new SkillFileError('archive contains no SKILL.md')
-  const outcomes: ImportOutcome[] = []
+  const candidates: ImportedSkillCandidate[] = []
+  const invalid: ImportOutcome[] = []
   for (const [skillFile, prefix] of skills) {
     let parsed: SkillSource
     try { parsed = parseSkillSource(new TextDecoder().decode(files[skillFile])) } catch {
-      outcomes.push({ name: prefix || skillFile, status: 'skipped', reason: 'invalid-frontmatter' })
+      invalid.push({ name: prefix || skillFile, status: 'skipped', reason: 'invalid-frontmatter' })
       continue
     }
     const name = parsed.frontmatter.name
     if (typeof name !== 'string' || !NAME.test(name)) {
-      outcomes.push({ name: prefix || skillFile, status: 'skipped', reason: 'invalid-name' })
+      invalid.push({ name: prefix || skillFile, status: 'skipped', reason: 'invalid-name' })
       continue
     }
+    candidates.push({ name, skillFile, prefix, source: parsed })
+  }
+  return { candidates, invalid }
+}
+
+/**
+ * Files that belong to one candidate, with their candidate-relative paths.
+ * @param files - decoded archive-relative files.
+ * @param candidate - parsed candidate prefix and instruction file.
+ * @returns file names and bytes in archive order.
+ */
+export function importedCandidateFiles(
+  files: Readonly<Record<string, Uint8Array>>,
+  candidate: ImportedSkillCandidate,
+): readonly { readonly path: string; readonly bytes: Uint8Array }[] {
+  const selected: { path: string; bytes: Uint8Array }[] = []
+  for (const [file, bytes] of Object.entries(files)) {
+    if (file.endsWith('/')) continue
+    if (candidate.prefix !== '' && !file.startsWith(`${candidate.prefix}/`)) continue
+    if (candidate.prefix === '' && file !== candidate.skillFile && file.includes('/')) continue
+    selected.push({
+      path: candidate.prefix === '' ? 'SKILL.md' : file.slice(candidate.prefix.length + 1),
+      bytes,
+    })
+  }
+  return selected
+}
+
+/**
+ * Decode one import payload and import every valid skill directory without overwrite.
+ * @param input - destination, source, optional categories, and post-import hook.
+ * @returns imported/skipped counts and per-candidate outcomes.
+ */
+export async function importSkills(input: {
+  readonly root: SkillRootName
+  readonly cwd: string
+  readonly archive?: string | undefined
+  readonly files?: Readonly<Record<string, string>> | undefined
+  readonly categories?: Readonly<Record<string, string>> | undefined
+  readonly onImported?: (skill: {
+    readonly name: string
+    readonly path: string
+    readonly cwd: string
+    readonly root: SkillRootName
+  }) => Promise<void>
+}): Promise<ImportResult> {
+  const root = assertRoot(input.root)
+  const files = readImportSource(input)
+  const inspected = inspectImportedSkills(files)
+  const outcomes: ImportOutcome[] = [...inspected.invalid]
+  for (const candidate of inspected.candidates) {
     const targetRoot = skillRoots(input.cwd)[root]
     await mkdir(targetRoot, { recursive: true })
-    const target = join(targetRoot, name)
+    const target = join(targetRoot, candidate.name)
     try {
       await mkdir(target, { recursive: false })
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === 'EEXIST') {
-        outcomes.push({ name, status: 'skipped', reason: 'exists' })
+        outcomes.push({ name: candidate.name, status: 'skipped', reason: 'exists' })
         continue
       }
       throw error
     }
     try {
-      for (const [file, bytes] of entries) {
-        if (file.endsWith('/')) continue
-        if (prefix !== '' && !file.startsWith(`${prefix}/`)) continue
-        if (prefix === '' && file !== skillFile && file.includes('/')) continue
-        const relativePath = prefix === '' ? 'SKILL.md' : file.slice(prefix.length + 1)
-        if (relativePath === '' || relativePath.split('/').includes('..')) continue
-        const destination = join(target, relativePath)
+      for (const file of importedCandidateFiles(files, candidate)) {
+        if (file.path === '' || file.path.split('/').includes('..')) continue
+        const destination = join(target, file.path)
         await mkdir(dirname(destination), { recursive: true })
-        await writeFileAtomic(destination, bytes, { mode: 0o644, dirMode: 0o755 })
+        await writeFileAtomic(destination, file.bytes, { mode: 0o644, dirMode: 0o755 })
       }
-      outcomes.push({ name, status: 'imported' })
+      const category = input.categories?.[candidate.name]
+      if (category !== undefined) {
+        await setSkillCategory({ cwd: input.cwd, path: join(target, 'SKILL.md'), category })
+      }
+      await input.onImported?.({
+        name: candidate.name,
+        path: join(target, 'SKILL.md'),
+        cwd: input.cwd,
+        root,
+      })
+      outcomes.push({ name: candidate.name, status: 'imported' })
     } catch (error) {
       await rm(target, { recursive: true, force: true })
       throw error
@@ -340,4 +486,16 @@ export async function importSkills(input: {
     skipped: outcomes.filter(outcome => outcome.status === 'skipped').length,
     outcomes,
   }
+}
+
+/**
+ * Resolve and require one instruction path inside a scanned writable root.
+ * @param input - Workspace and candidate instruction path.
+ * @returns the resolved writable instruction path.
+ * @throws SkillFileError when the path is outside the scanned writable roots.
+ */
+export function assertWritableSkillPath(input: { readonly cwd: string; readonly path: string }): string {
+  const path = resolve(input.path)
+  assertWritable(path, input.cwd)
+  return path
 }

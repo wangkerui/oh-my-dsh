@@ -1,9 +1,23 @@
-/** Create, edit, and import forms for the read/write LePal Skill Explorer. */
-import { useEffect, useRef, useState } from 'react'
+/** Guided create, edit, and import forms for the LePal Skill Explorer. */
+import { useCallback, useEffect, useRef, useState, type ChangeEvent, type SyntheticEvent } from 'react'
 import {
-  bytesToBase64, createSkill, importSkills, updateSkill,
-  type ImportResult, type SkillDetail, type WorkspaceItem,
+  Button,
+  IconCheckOutlineRegular,
+  IconChevronLeftOutlineRegular,
+  IconUploadOutlineRegular,
+  SegmentedControl,
+  Tag,
+} from '@deepseek-ai/dsh-client-ui-primitives/client'
+import {
+  bytesToBase64, cancelCreateGeneration, cancelImportReview, createSkippedSkill,
+  getCreateGeneration, getImportReview, importReviewedSkills, importSkippedSkills,
+  startCreateGeneration, startCreateReview, startImportReview, startUpdateReview,
+  updateReviewedSkill, updateSkippedSkill,
+  type CreateGenerationInput, type CreateGenerationSnapshot, type ImportResult, type ImportReviewSnapshot,
+  type ReviewedImportCandidate, type SkillDetail, type SkillDraft,
+  type SkillDraftInput, type WorkspaceItem,
 } from './api.ts'
+import { aiCategoryChoices, AUTOMATIC_CATEGORY, categorySourceLabel, categoryTitle } from './categories.ts'
 import type { SkillExplorerKey } from './locales.ts'
 import css from './panel.module.css'
 
@@ -14,6 +28,7 @@ interface FormProps {
   readonly cwd?: string | undefined
   readonly workspaces: readonly WorkspaceItem[]
   readonly userRoot: string
+  readonly categories: readonly string[]
   readonly onWorkspace: (path: string) => void
   readonly onSaved: () => void
   readonly onCancel: () => void
@@ -25,6 +40,7 @@ interface ImportProps {
   readonly workspaces: readonly WorkspaceItem[]
   readonly userRoot: string
   readonly onWorkspace: (path: string) => void
+  readonly onCancel: () => void
 }
 
 /** The project skill directory for the selected Workspace. */
@@ -39,7 +55,77 @@ function WorkspaceOptions({ workspaces }: { workspaces: readonly WorkspaceItem[]
   </option>)}</>
 }
 
-/** The project Workspace selector shown only for project-level operations. */
+/** The selected Workspace descriptor, if any. */
+function selectedWorkspace(workspaces: readonly WorkspaceItem[], cwd: string | undefined): WorkspaceItem | undefined {
+  return workspaces.find(workspace => workspace.path === cwd)
+}
+
+/** One labeled form control with optional guidance below it. */
+function Field({ label, hint, children }: {
+  readonly label: string
+  readonly hint?: string | undefined
+  readonly children: React.ReactNode
+}) {
+  return <div className={css.field}>
+    <label className={css.fieldControl}>
+      <span className={css.fieldLabel}>{label}</span>
+      {children}
+    </label>
+    {hint === undefined ? null : <span className={css.fieldHint}>{hint}</span>}
+  </div>
+}
+
+/** Localized stepper shared by every guided form. */
+export function WizardSteps({ label, steps, current, onSelect }: {
+  readonly label: string
+  readonly steps: readonly string[]
+  readonly current: number
+  readonly onSelect: (step: number) => void
+}) {
+  return <ol className={css.stepList} aria-label={label}
+    style={{ gridTemplateColumns: `repeat(${steps.length}, minmax(0, 1fr))` }}>
+    {steps.map((step, index) => {
+      const state = index < current ? 'done' : index === current ? 'current' : 'future'
+      return <li className={css.stepItem} data-state={state} key={step}>
+        {index === 0 ? null : <span className={css.stepConnector} aria-hidden="true" />}
+        <button type="button" className={css.stepButton} aria-current={state === 'current' ? 'step' : undefined}
+          disabled={index > current} onClick={() => { onSelect(index) }}>
+          <span className={css.stepMarker} aria-hidden="true">
+            {index < current ? <IconCheckOutlineRegular size={12} /> : index + 1}
+          </span>
+          <span className={css.stepLabel}>{step}</span>
+        </button>
+      </li>
+    })}
+  </ol>
+}
+
+/** The common form heading, back action, and stepper. */
+export function GuidedFormHeading({ t, title, intro, guideLabel, steps, current, onSelect, onCancel }: {
+  readonly t: Translate
+  readonly title: string
+  readonly intro: string
+  readonly guideLabel: string
+  readonly steps: readonly string[]
+  readonly current: number
+  readonly onSelect: (step: number) => void
+  readonly onCancel: () => void
+}) {
+  return <div className={css.formHeading}>
+    <Button size="sm" variant="ghost" className={css.backButton}
+      icon={<IconChevronLeftOutlineRegular size={14} />} onClick={onCancel}>{t('panel.back')}</Button>
+    <h3 className={css.formTitle}>{title}</h3>
+    <p className={css.formIntro}>{intro}</p>
+    <WizardSteps label={guideLabel} steps={steps} current={current} onSelect={onSelect} />
+  </div>
+}
+
+/** One definition row in a review section. */
+export function ReviewRow({ label, value }: { readonly label: string; readonly value: string }) {
+  return <div className={css.reviewRow}><dt>{label}</dt><dd>{value}</dd></div>
+}
+
+/** The project Workspace selector shown only for workspace-level operations. */
 function WorkspaceField({ t, cwd, workspaces, onChange, disabled }: {
   readonly t: Translate
   readonly cwd?: string | undefined
@@ -47,59 +133,578 @@ function WorkspaceField({ t, cwd, workspaces, onChange, disabled }: {
   readonly onChange: (path: string) => void
   readonly disabled?: boolean | undefined
 }) {
-  return <Field label={t('form.workspace')}><select value={cwd ?? ''} disabled={disabled} onChange={(event) => { onChange(event.target.value) }}>
+  const changeWorkspace = useCallback((event: ChangeEvent<HTMLSelectElement>): void => {
+    onChange(event.target.value)
+  }, [onChange])
+  return <Field label={t('form.workspace')} hint={t('form.workspaceHint')}><select value={cwd ?? ''} disabled={disabled} onChange={changeWorkspace}>
     {workspaces.length === 0 ? <option value="">{t('form.workspace.none')}</option> : <WorkspaceOptions workspaces={workspaces} />}
   </select></Field>
 }
 
-/** Shared text field wrapper. */
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
-  return <label className={css.field}><span className={css.fieldLabel}>{label}</span>{children}</label>
+/** Shared destination controls for archive and ClawPartner imports. */
+export function ImportTargetFields({ t, root, cwd, workspaces, userRoot, disabled, onRoot, onWorkspace }: {
+  readonly t: Translate
+  readonly root: 'user' | 'project'
+  readonly cwd?: string | undefined
+  readonly workspaces: readonly WorkspaceItem[]
+  readonly userRoot: string
+  readonly disabled: boolean
+  readonly onRoot: (root: 'user' | 'project') => void
+  readonly onWorkspace: (path: string) => void
+}) {
+  const selectUser = useCallback((): void => { onRoot('user') }, [onRoot])
+  const selectProject = useCallback((): void => { onRoot('project') }, [onRoot])
+  return <>
+    <fieldset className={css.destinationField} disabled={disabled}>
+      <legend className={css.fieldLabel}>{t('form.root')}</legend>
+      <p className={css.fieldHint}>{t('form.rootHint')}</p>
+      <div className={css.destinationChoices}>
+        <label className={css.destinationChoice} data-selected={root === 'user' ? '' : undefined}>
+          <input type="radio" name="skill-root" value="user" aria-label={t('form.root.user')}
+            checked={root === 'user'} onChange={selectUser} />
+          <span className={css.destinationChoiceText}>
+            <strong>{t('form.root.user')}</strong>
+            <code>{userRoot}</code>
+            <small>{t('form.root.userHint')}</small>
+          </span>
+        </label>
+        <label className={css.destinationChoice} data-selected={root === 'project' ? '' : undefined}
+          data-disabled={cwd === undefined ? '' : undefined}>
+          <input type="radio" name="skill-root" value="project" aria-label={t('form.root.project')}
+            checked={root === 'project'} disabled={cwd === undefined} onChange={selectProject} />
+          <span className={css.destinationChoiceText}>
+            <strong>{t('form.root.project')}</strong>
+            <code>{projectSkillRoot(selectedWorkspace(workspaces, cwd))}</code>
+            <small>{t('form.root.projectHint')}</small>
+          </span>
+        </label>
+      </div>
+    </fieldset>
+    {root === 'project' ? <div className={css.workspaceGuide}>
+      <WorkspaceField t={t} cwd={cwd} workspaces={workspaces} disabled={disabled} onChange={onWorkspace} />
+      <code className={css.workspaceDestination}>{projectSkillRoot(selectedWorkspace(workspaces, cwd))}</code>
+    </div> : null}
+  </>
 }
 
-/** The selected Workspace descriptor, if any. */
-function selectedWorkspace(workspaces: readonly WorkspaceItem[], cwd: string | undefined): WorkspaceItem | undefined {
-  return workspaces.find(workspace => workspace.path === cwd)
+const SKILL_NAME_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u
+const DEFAULT_CREATE_CONTENT = '# New skill\n\n## Workflow\n\n1. '
+const GENERATION_STAGES = ['analyzing', 'generating', 'validating'] as const
+
+/** Shared review job state, polling, classification choices, and cleanup. */
+function useReviewTask(t: Translate) {
+  const [review, setReview] = useState<ImportReviewSnapshot>()
+  const [reviewError, setReviewError] = useState('')
+  const [categoryValues, setCategoryValues] = useState<Record<string, string>>({})
+
+  useEffect(() => {
+    if (review === undefined || review.status !== 'running') return
+    let cancelled = false
+    const timer = setTimeout(() => {
+      void getImportReview(review.id).then((next) => {
+        if (cancelled) return
+        if (next.status === 'completed') {
+          setCategoryValues(Object.fromEntries(next.candidates
+            .filter(candidate => candidate.categorySource === 'llm' && candidate.category !== 'unclassified')
+            .map(candidate => [candidate.name, candidate.category])))
+        }
+        setReview(next)
+      }).catch((reason: unknown) => {
+        if (cancelled) return
+        setReview({
+          ...review,
+          status: 'failed',
+          error: reason instanceof Error ? reason.message : t('form.reviewFailed'),
+        })
+      })
+    }, 600)
+    return () => {
+      cancelled = true
+      clearTimeout(timer)
+    }
+  }, [review, t])
+
+  const discardReview = (id: string): void => {
+    void cancelImportReview(id).catch((_error: unknown) => {
+      // The Host expires abandoned reviews; leaving this page must not be blocked by cleanup.
+    })
+  }
+
+  const clearReview = (): void => {
+    if (review !== undefined) discardReview(review.id)
+    setReview(undefined)
+    setReviewError('')
+    setCategoryValues({})
+  }
+
+  const startReview = async (operation: () => Promise<ImportReviewSnapshot>): Promise<ImportReviewSnapshot | undefined> => {
+    clearReview()
+    try {
+      const started = await operation()
+      setReview(started)
+      return started
+    } catch (reason) {
+      setReviewError(reason instanceof Error ? reason.message : t('form.reviewFailed'))
+      return undefined
+    }
+  }
+
+  return {
+    review,
+    reviewError,
+    categoryValues,
+    setCategoryValues,
+    clearReview,
+    startReview,
+  }
 }
 
-/** Create a new skill under the user or project root. */
+/** Whether every reviewed candidate can be enabled after saving. */
+function reviewAllApproved(review: ImportReviewSnapshot | undefined): boolean {
+  return review?.status === 'completed'
+    && review.candidates.length === review.total
+    && review.candidates.every(candidate =>
+      candidate.verdict === 'allow' || candidate.verdict === 'allow-with-warnings')
+}
+
+/** Create a new skill under the global or workspace root. */
 export function CreateTab({ t, cwd: initialCwd, workspaces, userRoot, onWorkspace, onSaved, onCancel }: FormProps) {
+  const [step, setStep] = useState(0)
   const [cwd, setCwd] = useState(initialCwd)
   const [root, setRoot] = useState<'user' | 'project'>('user')
-  useEffect(() => { setCwd(initialCwd) }, [initialCwd])
+  const [lastInitialCwd, setLastInitialCwd] = useState(initialCwd)
+  if (lastInitialCwd !== initialCwd) {
+    setLastInitialCwd(initialCwd)
+    setCwd(initialCwd)
+  }
+  const [prompt, setPrompt] = useState('')
   const [name, setName] = useState('')
   const [description, setDescription] = useState('')
   const [whenToUse, setWhenToUse] = useState('')
-  const [content, setContent] = useState('# New skill\n\n## Workflow\n\n1. ')
+  const [category, setCategory] = useState(AUTOMATIC_CATEGORY)
+  const [content, setContent] = useState(DEFAULT_CREATE_CONTENT)
+  const [mode, setMode] = useState<'manual' | 'generate'>('manual')
+  const [draftOrigin, setDraftOrigin] = useState<'manual' | 'skill-creator'>('manual')
+  const [generation, setGeneration] = useState<CreateGenerationSnapshot>()
+  const [generationKind, setGenerationKind] = useState<'generate' | 'refine'>('generate')
+  const [lastInstruction, setLastInstruction] = useState('')
+  const [generationError, setGenerationError] = useState('')
+  const [refineInstruction, setRefineInstruction] = useState('')
+  const [starting, setStarting] = useState(false)
+  const [skipConfirm, setSkipConfirm] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const { review, reviewError, categoryValues, setCategoryValues, clearReview, startReview } = useReviewTask(t)
+  const startSequence = useRef(0)
+  const jobRef = useRef<string | undefined>(undefined)
+  const steps = [t('form.step.describe'), t('form.step.generate'), t('form.step.confirm'), t('form.step.review')]
+  const destination = root === 'user'
+    ? userRoot
+    : projectSkillRoot(selectedWorkspace(workspaces, cwd))
+  const generationRunning = generation?.status === 'running'
+  const working = busy || starting || generationRunning
+  const draftReady = !working
+    && name.trim() !== ''
+    && name.length <= 64
+    && SKILL_NAME_PATTERN.test(name)
+    && description.trim() !== ''
+    && content.trim() !== ''
 
-  const submit = async (event: React.FormEvent): Promise<void> => {
-    event.preventDefault()
+  const applyDraft = (draft: SkillDraft): void => {
+    setName(draft.name)
+    setDescription(draft.description)
+    setWhenToUse(draft.whenToUse ?? '')
+    setCategory(draft.category)
+    setContent(draft.content)
+    setDraftOrigin('skill-creator')
+  }
+
+  useEffect(() => {
+    if (generation?.status !== 'running') return
+    let cancelled = false
+    const timer = setTimeout(() => {
+      void getCreateGeneration(generation.id).then((next) => {
+        if (cancelled) return
+        if (next.status === 'completed' && next.draft !== undefined) {
+          applyDraft(next.draft)
+        }
+        if (next.status !== 'running') jobRef.current = undefined
+        setGeneration(next)
+      }).catch((reason: unknown) => {
+        if (cancelled) return
+        jobRef.current = undefined
+        setGeneration({
+          ...generation,
+          status: 'failed',
+          error: reason instanceof Error ? reason.message : t('form.generateFailed'),
+        })
+      })
+    }, 600)
+    return () => {
+      cancelled = true
+      clearTimeout(timer)
+    }
+  }, [generation, t])
+
+  useEffect(() => () => {
+    startSequence.current += 1
+    const id = jobRef.current
+    jobRef.current = undefined
+    if (id !== undefined) {
+      void cancelCreateGeneration(id).catch((_error: unknown) => {
+        // The Host expires abandoned generations; unmounting must not block.
+      })
+    }
+  }, [])
+
+  const cancelRunningGeneration = (): void => {
+    if (!starting && generation?.status !== 'running') return
+    startSequence.current += 1
+    const id = jobRef.current ?? (generation?.status === 'running' ? generation.id : undefined)
+    if (id !== undefined) {
+      void cancelCreateGeneration(id).catch((_error: unknown) => {
+        // The Host expires abandoned generations; leaving the wizard must not block.
+      })
+    }
+    jobRef.current = undefined
+    setStarting(false)
+    setGeneration(undefined)
+    setGenerationError('')
+  }
+
+  const startJob = async (input: CreateGenerationInput, kind: 'generate' | 'refine', instruction: string): Promise<void> => {
+    if (busy) return
+    const previous = jobRef.current ?? (generation?.status === 'running' ? generation.id : undefined)
+    if (previous !== undefined) {
+      void cancelCreateGeneration(previous).catch((_error: unknown) => {
+        // A superseded generation expires on its own.
+      })
+    }
+    const token = ++startSequence.current
+    jobRef.current = undefined
+    setGeneration(undefined)
+    setGenerationError('')
+    setError('')
+    setMode('generate')
+    setStarting(true)
+    setGenerationKind(kind)
+    setLastInstruction(instruction)
+    setStep(1)
+    try {
+      const next = await startCreateGeneration(input)
+      if (token !== startSequence.current) {
+        if (next.status === 'running') {
+          void cancelCreateGeneration(next.id).catch((_error: unknown) => {
+            // The superseded job is no longer observed by this wizard.
+          })
+        }
+        return
+      }
+      if (next.draft !== undefined) applyDraft(next.draft)
+      if (next.status === 'running') jobRef.current = next.id
+      if (next.status === 'failed') setGenerationError(next.error ?? t('form.generateFailed'))
+      setGeneration(next)
+    } catch (reason) {
+      if (token === startSequence.current) {
+        setGenerationError(reason instanceof Error ? reason.message : t('form.generateFailed'))
+      }
+    } finally {
+      if (token === startSequence.current) setStarting(false)
+    }
+  }
+
+  const beginGenerate = async (): Promise<void> => {
+    if (prompt.trim() === '' || working) return
+    await startJob({ prompt: prompt.trim() }, 'generate', '')
+  }
+
+  const beginManual = useCallback((): void => {
+    cancelRunningGeneration()
+    setMode('manual')
+    setDraftOrigin('manual')
+    setGeneration(undefined)
+    setGenerationError('')
+    setStep(1)
+  }, [cancelRunningGeneration])
+
+  const startRefine = async (instruction: string): Promise<void> => {
+    if (!draftReady || instruction.trim() === '') return
+    const draft: SkillDraftInput = {
+      name: name.trim(),
+      description: description.trim(),
+      ...(whenToUse.trim() === '' ? {} : { whenToUse: whenToUse.trim() }),
+      content,
+      category: category === AUTOMATIC_CATEGORY ? 'other' : category,
+    }
+    await startJob({ draft, instruction: instruction.trim() }, 'refine', instruction.trim())
+  }
+
+  const retryGeneration = useCallback((): void => {
+    if (generationKind === 'refine' && lastInstruction !== '') void startRefine(lastInstruction)
+    else void beginGenerate()
+  }, [beginGenerate, generationKind, lastInstruction, startRefine])
+
+  const selectStep = useCallback((next: number): void => {
+    if (next < step) {
+      cancelRunningGeneration()
+      clearReview()
+      setSkipConfirm(false)
+    }
+    setStep(next)
+  }, [cancelRunningGeneration, clearReview, step])
+
+  const close = useCallback((): void => {
+    cancelRunningGeneration()
+    clearReview()
+    onCancel()
+  }, [cancelRunningGeneration, clearReview, onCancel])
+
+  const resetForm = (): void => {
+    startSequence.current += 1
+    jobRef.current = undefined
+    setStep(0)
+    setPrompt('')
+    setName('')
+    setDescription('')
+    setWhenToUse('')
+    setCategory(AUTOMATIC_CATEGORY)
+    setContent(DEFAULT_CREATE_CONTENT)
+    setMode('manual')
+    setDraftOrigin('manual')
+    setGeneration(undefined)
+    setGenerationKind('generate')
+    setLastInstruction('')
+    setGenerationError('')
+    setRefineInstruction('')
+    setStarting(false)
+    setSkipConfirm(false)
+    clearReview()
+    setError('')
+  }
+
+  const createInput = () => ({
+    root,
+    ...(cwd === undefined ? {} : { cwd }),
+    name: name.trim(),
+    description: description.trim(),
+    ...(whenToUse.trim() === '' ? {} : { whenToUse: whenToUse.trim() }),
+    ...(category === AUTOMATIC_CATEGORY ? {} : { category }),
+    content,
+  })
+
+  const beginReview = async (): Promise<void> => {
+    if (!draftReady) return
+    setBusy(true)
+    setError('')
+    setSkipConfirm(false)
+    try {
+      setStep(3)
+      const { root: _root, cwd: _cwd, ...draft } = createInput()
+      await startReview(() => startCreateReview(draft))
+    } finally { setBusy(false) }
+  }
+
+  const finish = (): void => {
+    resetForm()
+    onSaved()
+  }
+
+  const performSkip = async (): Promise<void> => {
+    if (busy) return
+    clearReview()
+    setSkipConfirm(false)
     setBusy(true)
     setError('')
     try {
-      await createSkill({ root, ...(cwd === undefined ? {} : { cwd }), name, description, ...(whenToUse === '' ? {} : { whenToUse }), content })
-      onSaved()
+      await createSkippedSkill(createInput())
+      finish()
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : t('form.error'))
     } finally { setBusy(false) }
   }
 
-  return <form className={css.form} onSubmit={(event) => { void submit(event) }}>
-    <Field label={t('form.root')}><select value={root} onChange={(event) => { setRoot(event.target.value as 'user' | 'project') }}>
-      <option value="user">{t('form.root.user')} — {userRoot}</option>
-      <option value="project" disabled={cwd === undefined}>{t('form.root.project')} — {projectSkillRoot(selectedWorkspace(workspaces, cwd))}</option>
-    </select></Field>
-    {root === 'project' ? <WorkspaceField t={t} cwd={cwd} workspaces={workspaces} onChange={(path) => { setCwd(path); onWorkspace(path) }} /> : null}
-    <Field label={t('form.name')}><input value={name} onChange={(event) => { setName(event.target.value) }} required pattern="[a-z0-9]+(?:-[a-z0-9]+)*" /></Field>
-    <Field label={t('form.description')}><textarea value={description} onChange={(event) => { setDescription(event.target.value) }} required rows={2} /></Field>
-    <Field label={t('form.when')}><textarea value={whenToUse} onChange={(event) => { setWhenToUse(event.target.value) }} rows={2} /></Field>
-    <Field label={t('form.content')}><textarea value={content} onChange={(event) => { setContent(event.target.value) }} required rows={12} /></Field>
-    {error === '' ? null : <p className={css.error} role="alert">{error}</p>}
+  const requestSkip = useCallback((): void => {
+    if (skipConfirm) { void performSkip(); return }
+    setSkipConfirm(true)
+  }, [performSkip, skipConfirm])
+
+  const save = async (): Promise<void> => {
+    if (review === undefined || review.status === 'cancelled') { await performSkip(); return }
+    if (review.status === 'running' || busy) return
+    const categories = Object.fromEntries(review.candidates.flatMap((candidate) => {
+      const selected = categoryValues[candidate.name] ?? candidate.category
+      if (candidate.categorySource === 'fixed' && selected === candidate.category) return []
+      return [[candidate.name, selected]]
+    }))
+    setBusy(true)
+    setError('')
+    try {
+      await importReviewedSkills(review.id, root, cwd, categories)
+      finish()
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : t('form.error'))
+    } finally { setBusy(false) }
+  }
+
+  const submit = useCallback(async (event: SyntheticEvent): Promise<void> => {
+    event.preventDefault()
+    if (step === 0) { await beginGenerate(); return }
+    if (step === 1) {
+      if (draftReady) setStep(2)
+      return
+    }
+    if (step === 2) { await beginReview(); return }
+    await save()
+  }, [beginGenerate, beginReview, draftReady, save, step])
+
+  const generationStage = starting ? 'analyzing' : generation?.stage
+  const stageIndex = generationStage === 'completed' ? GENERATION_STAGES.length
+    : generationStage === 'validating' ? 2
+      : generationStage === 'generating' ? 1
+        : 0
+  const generationErrorText = generationError !== '' ? generationError : generation?.error ?? ''
+  const progressVisible = starting || generationRunning
+  const approved = reviewAllApproved(review)
+  const onPromptChange = useCallback((event: ChangeEvent<HTMLTextAreaElement>): void => {
+    setPrompt(event.target.value)
+  }, [])
+  const onNameChange = useCallback((event: ChangeEvent<HTMLInputElement>): void => {
+    setName(event.target.value)
+  }, [])
+  const onDescriptionChange = useCallback((event: ChangeEvent<HTMLTextAreaElement>): void => {
+    setDescription(event.target.value)
+  }, [])
+  const onWhenChange = useCallback((event: ChangeEvent<HTMLTextAreaElement>): void => {
+    setWhenToUse(event.target.value)
+  }, [])
+  const onContentChange = useCallback((event: ChangeEvent<HTMLTextAreaElement>): void => {
+    setContent(event.target.value)
+  }, [])
+  const onRefineChange = useCallback((event: ChangeEvent<HTMLTextAreaElement>): void => {
+    setRefineInstruction(event.target.value)
+  }, [])
+  const onRefine = useCallback((): void => { void startRefine(refineInstruction) }, [refineInstruction, startRefine])
+  const onWorkspaceChange = useCallback((path: string): void => {
+    setCwd(path)
+    onWorkspace(path)
+  }, [onWorkspace])
+  const onReviewCategory = useCallback((name: string, category: string): void => {
+    setCategoryValues(current => ({ ...current, [name]: category }))
+  }, [setCategoryValues])
+  const onRetryReview = useCallback((): void => { void beginReview() }, [beginReview])
+  const onPrevious = useCallback((): void => { selectStep(step - 1) }, [selectStep, step])
+  const onSubmit = useCallback((event: SyntheticEvent): void => { void submit(event) }, [submit])
+
+  return <form className={css.form} onSubmit={onSubmit}>
+    <div className={css.formScroll}>
+      <GuidedFormHeading t={t} title={t('form.createTitle')} intro={t('form.createIntro')}
+        guideLabel={t('form.steps.create')} steps={steps} current={step} onSelect={selectStep} onCancel={close} />
+      <section className={css.formCard}>
+        <h4 className={css.formSectionTitle}>{steps[step]}</h4>
+        <p className={css.formSectionHint}>
+          {step === 0
+            ? t('form.step.describeHint')
+            : step === 1
+              ? mode === 'manual' ? t('form.step.manualHint') : t('form.step.generateHint')
+              : step === 2 ? t('form.step.locationHint') : t('form.reviewIntro')}
+        </p>
+        {step === 0 ? <>
+          <Field label={t('form.createPrompt')} hint={t('form.createPromptHint')}>
+            <textarea value={prompt} rows={6} placeholder={t('form.createPromptPlaceholder')}
+              onChange={onPromptChange} />
+          </Field>
+        </> : step === 1 ? <>
+          {progressVisible ? <div className={css.reviewProgress} role="status" aria-live="polite">
+            <span className={css.reviewSpinner} aria-hidden="true" />
+            <div>
+              <p className={css.reviewProgressTitle}>{t('form.generating')}</p>
+              <p className={css.formSectionHint}>{t('form.generatingHint')}</p>
+              <ol className={css.createStages}>
+                {GENERATION_STAGES.map((stage, index) => <li key={stage}
+                  data-state={index < stageIndex ? 'done' : index === stageIndex ? 'current' : 'future'}>
+                  {t(`form.stage.${stage}`)}
+                </li>)}
+              </ol>
+            </div>
+          </div> : <>
+            {generationErrorText === '' ? null : <div className={css.reviewError} role="alert">
+              <p>{t('form.generateFailed')}</p>
+              <p className={css.reviewErrorDetail}>{generationErrorText}</p>
+              <Button type="button" size="sm" variant="outline" disabled={working}
+                onClick={retryGeneration}>{t('form.retryGenerate')}</Button>
+            </div>}
+            {generation?.status === 'completed' ? <p className={css.banner} data-kind="success" role="status">
+              {t('form.generationReady')}
+            </p> : null}
+            <div className={css.cardTags}>
+              <Tag tone="info">{draftOrigin === 'skill-creator' ? t('form.generatedDraft') : t('form.manualDraft')}</Tag>
+            </div>
+            <Field label={t('form.name')} hint={t('form.nameHint')}>
+              <input value={name} placeholder={t('form.namePlaceholder')} required pattern="[a-z0-9]+(?:-[a-z0-9]+)*"
+                onChange={onNameChange} />
+            </Field>
+            <Field label={t('form.description')} hint={t('form.descriptionHint')}>
+              <textarea value={description} placeholder={t('form.descriptionPlaceholder')} required rows={3}
+                onChange={onDescriptionChange} />
+            </Field>
+            <Field label={t('form.when')} hint={t('form.whenHint')}>
+              <textarea value={whenToUse} rows={3} onChange={onWhenChange} />
+            </Field>
+            <Field label={t('form.content')} hint={t('form.contentHint')}>
+              <textarea className={css.codeEditor} value={content} required rows={12}
+                onChange={onContentChange} />
+            </Field>
+            {mode === 'generate' ? <section className={css.refineSection}>
+              <Field label={t('form.refineInstruction')} hint={t('form.refineHint')}>
+                <textarea value={refineInstruction} rows={2} placeholder={t('form.refinePlaceholder')}
+                  disabled={working} onChange={onRefineChange} />
+              </Field>
+              <Button type="button" variant="outline" size="sm"
+                disabled={working || !draftReady || refineInstruction.trim() === ''}
+                onClick={onRefine}>{t('form.refine')}</Button>
+            </section> : null}
+          </>}
+        </> : step === 2 ? <>
+          <ImportTargetFields t={t} root={root} cwd={cwd} workspaces={workspaces} userRoot={userRoot} disabled={busy}
+            onRoot={setRoot} onWorkspace={onWorkspaceChange} />
+          <dl className={css.review}>
+            <ReviewRow label={t('form.name')} value={name} />
+            <ReviewRow label={t('form.description')} value={description} />
+            <ReviewRow label={t('form.when')} value={whenToUse === '' ? t('form.notProvided') : whenToUse} />
+            <ReviewRow label={t('form.draftSource')} value={draftOrigin === 'skill-creator' ? t('form.generatedDraft') : t('form.manualDraft')} />
+            <ReviewRow label={t('form.destination')} value={destination} />
+          </dl>
+        </> : <ReviewStep t={t} review={review} reviewError={reviewError} starting={busy} busy={busy}
+          committed={false} skipConfirm={skipConfirm} action="save" categoryValues={categoryValues}
+          onCategory={onReviewCategory}
+          onRetry={onRetryReview} onSkip={requestSkip}
+          details={<>
+            <ReviewRow label={t('form.name')} value={name} />
+            <ReviewRow label={t('form.destination')} value={destination} />
+          </>} />}
+      </section>
+      {error === '' ? null : <p className={css.error} role="alert">{error}</p>}
+    </div>
     <div className={css.formActions}>
-      <button type="button" className={css.secondary} onClick={onCancel}>{t('form.cancel')}</button>
-      <button type="submit" className={css.primary} disabled={busy}>{busy ? t('form.saving') : t('form.save')}</button>
+      <Button variant="ghost" disabled={busy} onClick={close}>{t('form.cancel')}</Button>
+      <span className={css.actionSpacer} />
+      {step === 0
+        ? <Button type="button" variant="outline" disabled={working} onClick={beginManual}>{t('form.fillManually')}</Button>
+        : <Button type="button" variant="outline" disabled={busy} onClick={onPrevious}>{t('form.previous')}</Button>}
+      <Button type="submit" variant="primary" disabled={working
+        || (step === 0 && prompt.trim() === '')
+        || (step === 1 && !draftReady)
+        || (step === 3 && review?.status === 'running')}>
+        {step === 0
+          ? t('form.useSkillCreator')
+          : step < 3
+            ? t('form.next')
+            : review?.status === 'running'
+              ? t('form.reviewing')
+              : busy
+                ? t('form.creating')
+                : approved ? t('action.create') : t('form.createUnapproved')}
+      </Button>
     </div>
   </form>
 }
@@ -115,69 +720,378 @@ interface EditProps {
 
 /** Edit one existing skill, preserving its disabled state on the host. */
 export function EditTab({ t, cwd, skill, onSaved, onCancel }: EditProps) {
+  const [step, setStep] = useState(0)
   const [description, setDescription] = useState(skill.description)
   const [whenToUse, setWhenToUse] = useState(skill.whenToUse ?? '')
   const [content, setContent] = useState(skill.content)
+  const [skipConfirm, setSkipConfirm] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const { review, reviewError, categoryValues, setCategoryValues, clearReview, startReview } = useReviewTask(t)
+  const steps = [t('form.step.basic'), t('form.step.instructions'), t('form.step.review')]
 
-  const submit = async (event: React.FormEvent): Promise<void> => {
-    event.preventDefault()
+  const input = () => ({
+    name: skill.name,
+    path: skill.path,
+    ...(cwd === undefined ? {} : { cwd }),
+    description: description.trim(),
+    ...(whenToUse.trim() === '' ? {} : { whenToUse: whenToUse.trim() }),
+    content,
+  })
+
+  const beginReview = async (): Promise<void> => {
+    if (busy || description.trim() === '' || content.trim() === '') return
+    setBusy(true)
+    setError('')
+    setSkipConfirm(false)
+    try {
+      setStep(2)
+      await startReview(() => startUpdateReview(input()))
+    } finally { setBusy(false) }
+  }
+
+  const performSkip = async (): Promise<void> => {
+    if (busy) return
+    clearReview()
+    setSkipConfirm(false)
     setBusy(true)
     setError('')
     try {
-      await updateSkill({ name: skill.name, path: skill.path, ...(cwd === undefined ? {} : { cwd }), description, ...(whenToUse === '' ? {} : { whenToUse }), content })
+      await updateSkippedSkill(input())
       onSaved()
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : t('form.error'))
     } finally { setBusy(false) }
   }
 
-  return <form className={css.form} onSubmit={(event) => { void submit(event) }}>
-    <Field label={t('form.name')}><input value={skill.name} readOnly /></Field>
-    <Field label={t('form.description')}><textarea value={description} onChange={(event) => { setDescription(event.target.value) }} required rows={2} /></Field>
-    <Field label={t('form.when')}><textarea value={whenToUse} onChange={(event) => { setWhenToUse(event.target.value) }} rows={2} /></Field>
-    <Field label={t('form.content')}><textarea value={content} onChange={(event) => { setContent(event.target.value) }} required rows={12} /></Field>
-    {error === '' ? null : <p className={css.error} role="alert">{error}</p>}
+  const requestSkip = useCallback((): void => {
+    if (skipConfirm) { void performSkip(); return }
+    setSkipConfirm(true)
+  }, [performSkip, skipConfirm])
+
+  const save = async (): Promise<void> => {
+    if (review === undefined || review.status === 'cancelled') { await performSkip(); return }
+    if (review.status === 'running' || busy) return
+    const categories = Object.fromEntries(review.candidates.flatMap((candidate) => {
+      const selected = categoryValues[candidate.name] ?? candidate.category
+      if (candidate.categorySource === 'fixed' && selected === candidate.category) return []
+      return [[candidate.name, selected]]
+    }))
+    setBusy(true)
+    setError('')
+    try {
+      await updateReviewedSkill(review.id, {
+        name: skill.name,
+        path: skill.path,
+        ...(cwd === undefined ? {} : { cwd }),
+      }, categories)
+      onSaved()
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : t('form.error'))
+    } finally { setBusy(false) }
+  }
+
+  const selectStep = useCallback((next: number): void => {
+    if (next < step) {
+      clearReview()
+      setSkipConfirm(false)
+    }
+    setStep(next)
+  }, [clearReview, step])
+
+  const close = useCallback((): void => {
+    clearReview()
+    onCancel()
+  }, [clearReview, onCancel])
+
+  const submit = useCallback(async (event: SyntheticEvent): Promise<void> => {
+    event.preventDefault()
+    if (step === 0) { setStep(1); return }
+    if (step === 1) { await beginReview(); return }
+    await save()
+  }, [beginReview, save, step])
+
+  const approved = reviewAllApproved(review)
+  const onDescriptionChange = useCallback((event: ChangeEvent<HTMLTextAreaElement>): void => {
+    setDescription(event.target.value)
+  }, [])
+  const onWhenChange = useCallback((event: ChangeEvent<HTMLTextAreaElement>): void => {
+    setWhenToUse(event.target.value)
+  }, [])
+  const onContentChange = useCallback((event: ChangeEvent<HTMLTextAreaElement>): void => {
+    setContent(event.target.value)
+  }, [])
+  const onReviewCategory = useCallback((name: string, category: string): void => {
+    setCategoryValues(current => ({ ...current, [name]: category }))
+  }, [setCategoryValues])
+  const onRetryReview = useCallback((): void => { void beginReview() }, [beginReview])
+  const onPrevious = useCallback((): void => { selectStep(step - 1) }, [selectStep, step])
+  const onSubmit = useCallback((event: SyntheticEvent): void => { void submit(event) }, [submit])
+
+  return <form className={css.form} onSubmit={onSubmit}>
+    <div className={css.formScroll}>
+      <GuidedFormHeading t={t} title={t('form.editTitle')} intro={t('form.editIntro')}
+        guideLabel={t('form.steps.edit')} steps={steps} current={step} onSelect={selectStep} onCancel={close} />
+      <section className={css.formCard}>
+        <h4 className={css.formSectionTitle}>{steps[step]}</h4>
+        <p className={css.formSectionHint}>{step === 0
+          ? t('form.step.basicHint')
+          : step === 1 ? t('form.step.instructionsHint') : t('form.reviewIntro')}</p>
+        {step === 0 ? <>
+          <Field label={t('form.name')}><input value={skill.name} readOnly /></Field>
+          <Field label={t('form.description')} hint={t('form.descriptionHint')}>
+            <textarea value={description} required rows={3} onChange={onDescriptionChange} />
+          </Field>
+          <Field label={t('form.when')} hint={t('form.whenHint')}>
+            <textarea value={whenToUse} rows={3} onChange={onWhenChange} />
+          </Field>
+        </> : step === 1 ? <>
+          <Field label={t('form.content')} hint={t('form.contentHint')}>
+            <textarea className={css.codeEditor} value={content} required rows={14}
+              onChange={onContentChange} />
+          </Field>
+          <dl className={css.review}>
+            <ReviewRow label={t('panel.file')} value={skill.path} />
+          </dl>
+        </> : <ReviewStep t={t} review={review} reviewError={reviewError} starting={busy} busy={busy}
+          committed={false} skipConfirm={skipConfirm} action="save" categoryValues={categoryValues}
+          onCategory={onReviewCategory}
+          onRetry={onRetryReview} onSkip={requestSkip}
+          details={<>
+            <ReviewRow label={t('form.name')} value={skill.name} />
+            <ReviewRow label={t('panel.file')} value={skill.path} />
+          </>} />}
+      </section>
+      {error === '' ? null : <p className={css.error} role="alert">{error}</p>}
+    </div>
     <div className={css.formActions}>
-      <button type="button" className={css.secondary} onClick={onCancel}>{t('form.cancel')}</button>
-      <button type="submit" className={css.primary} disabled={busy}>{busy ? t('form.saving') : t('form.save')}</button>
+      <Button variant="ghost" disabled={busy} onClick={close}>{t('form.cancel')}</Button>
+      <span className={css.actionSpacer} />
+      {step === 0 ? null : <Button variant="outline" disabled={busy} onClick={onPrevious}>{t('form.previous')}</Button>}
+      <Button type="submit" variant="primary" disabled={busy || (step === 2 && review?.status === 'running')}>
+        {step < 2
+          ? t('form.next')
+          : review?.status === 'running'
+            ? t('form.reviewing')
+            : busy ? t('form.saving') : approved ? t('form.save') : t('form.saveUnapproved')}
+      </Button>
     </div>
   </form>
 }
 
-/** Shared destination controls for archive and ClawPartner imports. */
-export function ImportTargetFields({ t, root, cwd, workspaces, userRoot, disabled, onRoot, onWorkspace }: {
+/** Verdict tone used by the review candidate badge. */
+function verdictTone(verdict: ReviewedImportCandidate['verdict']): 'success' | 'warning' | 'danger' | 'info' {
+  switch (verdict) {
+    case 'allow': return 'success'
+    case 'allow-with-warnings': return 'warning'
+    case 'block': return 'danger'
+    case 'needs-human-review': return 'info'
+  }
+}
+
+/** Severity tone used by one reviewer finding. */
+function severityTone(severity: ReviewedImportCandidate['findings'][number]['severity']): 'danger' | 'warning' | 'info' | 'quiet' {
+  switch (severity) {
+    case 'high': return 'danger'
+    case 'medium': return 'warning'
+    case 'low': return 'info'
+    case 'info': return 'quiet'
+  }
+}
+
+/** One reviewed candidate with its editable category and findings. */
+export function ReviewCandidate({ t, candidate, categories, selected, disabled, onCategory }: {
   readonly t: Translate
-  readonly root: 'user' | 'project'
-  readonly cwd?: string | undefined
-  readonly workspaces: readonly WorkspaceItem[]
-  readonly userRoot: string
+  readonly candidate: ReviewedImportCandidate
+  readonly categories: readonly string[]
+  readonly selected: string
   readonly disabled: boolean
-  readonly onRoot: (root: 'user' | 'project') => void
-  readonly onWorkspace: (path: string) => void
+  readonly onCategory: (category: string) => void
 }) {
+  return <article className={css.reviewCandidate}>
+    <header className={css.reviewCandidateHeader}>
+      <div className={css.skillHeading}>
+        <h5 className={css.reviewCandidateName}>{candidate.name}</h5>
+        {candidate.description === '' ? null : <p className={css.skillDesc}>{candidate.description}</p>}
+      </div>
+      <Tag tone={verdictTone(candidate.verdict)}>{t(`review.verdict.${candidate.verdict}`)}</Tag>
+    </header>
+    {candidate.summary === '' ? null : <p className={css.reviewSummary}>{candidate.summary}</p>}
+    {candidate.verdict === 'allow-with-warnings'
+      ? <p className={css.reviewNotice} data-kind="warning">{t('form.reviewWarnings')}</p>
+      : null}
+    <label className={css.reviewCategory}>
+      <span className={css.fieldLabel}>{t('form.reviewCategory')}</span>
+      <select aria-label={`${t('form.reviewCategory')} ${candidate.name}`} value={selected}
+        disabled={disabled} onChange={(event) => { onCategory(event.target.value) }}>
+        {categories.map(category => <option key={category} value={category}>
+          {categoryTitle(category, t)}
+        </option>)}
+      </select>
+      <span className={css.categorySource}>{categorySourceLabel(candidate.categorySource, t)}</span>
+    </label>
+    <details className={css.reviewDisclosure}>
+      <summary>{t('form.reviewFiles')} · {candidate.files.length}</summary>
+      <ul className={css.reviewFileList}>{candidate.files.map(file => <li key={file}>{file}</li>)}</ul>
+    </details>
+    <details className={css.reviewDisclosure} open={candidate.findings.length > 0}>
+      <summary>{t('form.reviewFindings')} · {candidate.findings.length}</summary>
+      {candidate.findings.length === 0
+        ? <p className={css.reviewEmpty}>{t('form.reviewNoFindings')}</p>
+        : <ul className={css.reviewFindings}>{candidate.findings.map((finding, index) => <li key={`${finding.evidence}-${index}`}>
+          <div className={css.reviewFindingHead}>
+            <Tag tone={severityTone(finding.severity)}>{t(`review.severity.${finding.severity}`)}</Tag>
+            <code>{finding.evidence}</code>
+          </div>
+          <p>{finding.finding}</p>
+          {finding.impact === '' ? null : <p className={css.reviewFindingMeta}>{finding.impact}</p>}
+          {finding.fix === '' ? null : <p className={css.reviewFindingFix}>{finding.fix}</p>}
+        </li>)}</ul>}
+    </details>
+    {candidate.residualRisk === '' ? null
+      : <p className={css.reviewResidual}><strong>{t('form.reviewResidualRisk')}:</strong> {candidate.residualRisk}</p>}
+  </article>
+}
+
+/** Bind one candidate's name to its category editor without recreating the callback in the list parent. */
+export function ReviewCandidateItem({ t, candidate, categories, selected, disabled, onCategory }: {
+  readonly t: Translate
+  readonly candidate: ReviewedImportCandidate
+  readonly categories: readonly string[]
+  readonly selected: string
+  readonly disabled: boolean
+  readonly onCategory: (name: string, category: string) => void
+}) {
+  const changeCategory = useCallback((category: string): void => {
+    onCategory(candidate.name, category)
+  }, [candidate.name, onCategory])
+  return <ReviewCandidate t={t} candidate={candidate} categories={categories} selected={selected}
+    disabled={disabled} onCategory={changeCategory} />
+}
+
+/** Shared final review step for create, edit, and import. */
+function ReviewStep({ t, review, reviewError, starting, busy, committed, skipConfirm, action, details,
+  categoryValues, onCategory, onRetry, onSkip }: {
+  readonly t: Translate
+  readonly review: ImportReviewSnapshot | undefined
+  readonly reviewError: string
+  readonly starting: boolean
+  readonly busy: boolean
+  readonly committed: boolean
+  readonly skipConfirm: boolean
+  readonly action: 'import' | 'save'
+  readonly details: React.ReactNode
+  readonly categoryValues: Readonly<Record<string, string>>
+  readonly onCategory: (name: string, category: string) => void
+  readonly onRetry: () => void
+  readonly onSkip: () => void
+}) {
+  const approved = reviewAllApproved(review)
+  const failed = reviewError !== '' || review?.status === 'failed' || review?.status === 'cancelled'
+  const showSkip = review === undefined || review.status === 'running' || failed
   return <>
-    <Field label={t('form.root')}><select value={root} disabled={disabled}
-      onChange={(event) => { onRoot(event.target.value as 'user' | 'project') }}>
-      <option value="user">{t('form.root.user')} — {userRoot}</option>
-      <option value="project" disabled={cwd === undefined}>{t('form.root.project')} — {projectSkillRoot(selectedWorkspace(workspaces, cwd))}</option>
-    </select></Field>
-    {root === 'project' ? <WorkspaceField t={t} cwd={cwd} workspaces={workspaces} disabled={disabled} onChange={onWorkspace} /> : null}
+    {starting && review === undefined && reviewError === '' ? <div className={css.reviewProgress} role="status" aria-live="polite">
+      <span className={css.reviewSpinner} aria-hidden="true" />
+      <div>
+        <p className={css.reviewProgressTitle}>{t('form.reviewStarting')}</p>
+        <p className={css.formSectionHint}>{t('form.reviewingHint')}</p>
+      </div>
+    </div> : null}
+    {reviewError === '' && review?.status === 'running' ? <div className={css.reviewProgress} role="status" aria-live="polite">
+      <span className={css.reviewSpinner} aria-hidden="true" />
+      <div>
+        <p className={css.reviewProgressTitle}>{t('form.reviewing')}</p>
+        <p className={css.formSectionHint}>{t('form.reviewingHint')}</p>
+        <progress aria-label={t('form.reviewing')} max={review.total} value={review.completed} />
+        <p className={css.reviewProgressCount}>{t('form.reviewProgress')
+          .replace('{completed}', String(review.completed))
+          .replace('{total}', String(review.total))}</p>
+      </div>
+    </div> : null}
+    {failed ? <div className={css.reviewError} role="alert">
+      <p>{t('form.reviewFailed')}</p>
+      {reviewError === '' && review?.error === undefined ? null : <p className={css.reviewErrorDetail}>{reviewError || review?.error}</p>}
+      <Button type="button" size="sm" variant="outline" disabled={busy} onClick={onRetry}>{t('form.reviewRetry')}</Button>
+    </div> : null}
+    {review?.status === 'completed' ? <>
+      {approved
+        ? <p className={css.banner} data-kind="success" role="status">{t(action === 'import' ? 'form.reviewApproved' : 'form.reviewApprovedSave')}</p>
+        : <p className={css.banner} data-kind="warning" role="alert">{t(action === 'import' ? 'form.reviewCannotEnable' : 'form.reviewCannotEnableSave')}</p>}
+      <div className={css.reviewCandidates}>{review.candidates.map(candidate => <ReviewCandidateItem key={candidate.name}
+        t={t} candidate={candidate} categories={aiCategoryChoices()}
+        selected={categoryValues[candidate.name] ?? candidate.category}
+        disabled={busy || committed}
+        onCategory={onCategory} />)}</div>
+    </> : null}
+    <dl className={css.review}>{details}</dl>
+    {showSkip && !committed ? <div className={css.reviewSkip}>
+      <p>{skipConfirm
+        ? t(action === 'import' ? 'form.reviewSkipConfirmHint' : 'form.reviewSkipConfirmHintSave')
+        : t(action === 'import' ? 'form.reviewSkipHint' : 'form.reviewSkipHintSave')}</p>
+      <Button type="button" variant="outline" size="sm" disabled={busy || committed} onClick={onSkip}>
+        {skipConfirm
+          ? t(action === 'import' ? 'form.reviewSkipConfirm' : 'form.reviewSkipConfirmSave')
+          : t(action === 'import' ? 'form.reviewSkip' : 'form.reviewSkipSave')}
+      </Button>
+    </div> : null}
   </>
 }
 
-/** Import a zip or directory and keep its result report visible. */
-export function ImportTab({ t, cwd: initialCwd, workspaces, userRoot, onWorkspace }: ImportProps) {
+/** Import a zip or directory through Host review and keep its result report visible. */
+export function ImportTab({ t, cwd: initialCwd, workspaces, userRoot, onWorkspace, onCancel }: ImportProps) {
+  const [step, setStep] = useState(0)
   const [cwd, setCwd] = useState(initialCwd)
   const [root, setRoot] = useState<'user' | 'project'>('user')
-  useEffect(() => { setCwd(initialCwd) }, [initialCwd])
+  const [lastInitialCwd, setLastInitialCwd] = useState(initialCwd)
+  if (lastInitialCwd !== initialCwd) {
+    setLastInitialCwd(initialCwd)
+    setCwd(initialCwd)
+  }
   const [mode, setMode] = useState<'zip' | 'directory'>('zip')
   const [source, setSource] = useState<{ archive: string } | { files: Record<string, string> }>()
+  const [sourceLabel, setSourceLabel] = useState('')
   const [report, setReport] = useState<ImportResult>()
+  const [committed, setCommitted] = useState(false)
+  const [skipConfirm, setSkipConfirm] = useState(false)
+  const [lastUnapproved, setLastUnapproved] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const directory = useRef<HTMLInputElement>(null)
+  const { review, reviewError, categoryValues, setCategoryValues, clearReview, startReview } = useReviewTask(t)
+  const steps = [t('form.step.source'), t('form.step.location'), t('form.step.review')]
+
+  const beginReview = async (): Promise<void> => {
+    if (source === undefined || busy) return
+    setBusy(true)
+    setReport(undefined)
+    setCommitted(false)
+    setSkipConfirm(false)
+    setLastUnapproved(false)
+    try { await startReview(() => startImportReview(source)) } finally { setBusy(false) }
+  }
+
+  const backToSource = (): void => {
+    clearReview()
+    setReport(undefined)
+    setCommitted(false)
+    setSkipConfirm(false)
+    setLastUnapproved(false)
+    setStep(0)
+  }
+
+  const backToLocation = (): void => {
+    clearReview()
+    setReport(undefined)
+    setCommitted(false)
+    setSkipConfirm(false)
+    setLastUnapproved(false)
+    setStep(1)
+  }
+
+  const close = useCallback((): void => {
+    backToSource()
+    onCancel()
+  }, [backToSource, onCancel])
 
   useEffect(() => {
     const input = directory.current
@@ -190,10 +1104,26 @@ export function ImportTab({ t, cwd: initialCwd, workspaces, userRoot, onWorkspac
     }
   }, [mode])
 
+  const chooseMode = useCallback((next: 'zip' | 'directory'): void => {
+    clearReview()
+    setMode(next)
+    setSource(undefined)
+    setSourceLabel('')
+    setReport(undefined)
+    setCommitted(false)
+    setSkipConfirm(false)
+    setLastUnapproved(false)
+    setError('')
+  }, [clearReview])
+
   const readZip = async (file: File | undefined): Promise<void> => {
     if (file === undefined) return
     setSource({ archive: bytesToBase64(new Uint8Array(await file.arrayBuffer())) })
+    setSourceLabel(file.name)
     setReport(undefined)
+    setCommitted(false)
+    setSkipConfirm(false)
+    setLastUnapproved(false)
   }
 
   const readDirectory = async (files: FileList | null): Promise<void> => {
@@ -203,43 +1133,187 @@ export function ImportTab({ t, cwd: initialCwd, workspaces, userRoot, onWorkspac
       const path = file.webkitRelativePath || file.name
       selected[path] = bytesToBase64(new Uint8Array(await file.arrayBuffer()))
     }
+    const first = [...files][0]
     setSource({ files: selected })
+    setSourceLabel(first === undefined ? t('form.chooseDirectory') : first.webkitRelativePath.split('/')[0] ?? first.name)
     setReport(undefined)
+    setCommitted(false)
+    setSkipConfirm(false)
+    setLastUnapproved(false)
   }
 
-  const submit = async (): Promise<void> => {
+  const performSkipImport = async (): Promise<void> => {
+    if (source === undefined || busy || committed) return
+    clearReview()
+    setSkipConfirm(false)
     setBusy(true)
     setError('')
+    setLastUnapproved(true)
     try {
-      if (source === undefined) return
-      setReport(await importSkills(root, source, cwd))
+      setReport(await importSkippedSkills(root, cwd, source))
+      setCommitted(true)
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : t('form.error'))
     } finally { setBusy(false) }
   }
 
-  return <div className={css.form}>
-    <ImportTargetFields t={t} root={root} cwd={cwd} workspaces={workspaces} userRoot={userRoot} disabled={busy}
-      onRoot={setRoot} onWorkspace={(path) => { setCwd(path); onWorkspace(path) }} />
-    <div className={css.modeBar} role="tablist">
-      <button type="button" role="tab" aria-selected={mode === 'zip'} onClick={() => { setMode('zip') }}>{t('form.mode.zip')}</button>
-      <button type="button" role="tab" aria-selected={mode === 'directory'} onClick={() => { setMode('directory') }}>{t('form.mode.directory')}</button>
+  const requestSkipImport = useCallback((): void => {
+    if (skipConfirm) { void performSkipImport(); return }
+    setSkipConfirm(true)
+  }, [performSkipImport, skipConfirm])
+
+  const commitReviewed = async (): Promise<void> => {
+    if (review === undefined || busy || committed) return
+    if (review.status === 'running') return
+    if (review.status === 'cancelled') { await performSkipImport(); return }
+    const allApproved = reviewAllApproved(review)
+    const imported = Object.fromEntries(review.candidates.flatMap((candidate) => {
+      const selected = categoryValues[candidate.name] ?? candidate.category
+      if (candidate.categorySource === 'fixed' && selected === candidate.category) return []
+      return [[candidate.name, selected]]
+    }))
+    setBusy(true)
+    setError('')
+    setLastUnapproved(!allApproved)
+    try {
+      setReport(await importReviewedSkills(review.id, root, cwd, imported))
+      setCommitted(true)
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : t('form.error'))
+    } finally { setBusy(false) }
+  }
+
+  const submit = useCallback(async (event: SyntheticEvent): Promise<void> => {
+    event.preventDefault()
+    if (step === 0) {
+      if (source !== undefined) setStep(1)
+      return
+    }
+    if (step === 1) {
+      if (source === undefined) return
+      setStep(2)
+      await beginReview()
+      return
+    }
+    if (review === undefined) { await performSkipImport(); return }
+    await commitReviewed()
+  }, [beginReview, commitReviewed, performSkipImport, review, source, step])
+
+  const approved = reviewAllApproved(review)
+  const clickStep = useCallback((next: number): void => {
+    if (next === 0) backToSource()
+    else if (next === 1 && step === 2) backToLocation()
+    else setStep(next)
+  }, [backToLocation, backToSource, step])
+  const onZipChange = useCallback((event: ChangeEvent<HTMLInputElement>): void => {
+    void readZip(event.target.files?.[0])
+  }, [readZip])
+  const onDirectoryChange = useCallback((event: ChangeEvent<HTMLInputElement>): void => {
+    void readDirectory(event.target.files)
+  }, [readDirectory])
+  const onWorkspaceChange = useCallback((path: string): void => {
+    setCwd(path)
+    onWorkspace(path)
+  }, [onWorkspace])
+  const onReviewCategory = useCallback((name: string, category: string): void => {
+    setCategoryValues(current => ({ ...current, [name]: category }))
+  }, [setCategoryValues])
+  const onRetryReview = useCallback((): void => { void beginReview() }, [beginReview])
+  const onPrevious = useCallback((): void => {
+    if (step === 2) backToLocation()
+    else setStep(step - 1)
+  }, [backToLocation, step])
+  const onSubmit = useCallback((event: SyntheticEvent): void => { void submit(event) }, [submit])
+
+  return <form className={css.form} onSubmit={onSubmit}>
+    <div className={css.formScroll}>
+      <GuidedFormHeading t={t} title={t('form.importTitle')} intro={t('form.importIntro')}
+        guideLabel={t('form.steps.import')} steps={steps} current={step} onSelect={clickStep} onCancel={close} />
+      <section className={css.formCard}>
+        <h4 className={css.formSectionTitle}>{steps[step]}</h4>
+        <p className={css.formSectionHint}>
+          {step === 0 ? t('form.step.sourceHint') : step === 1 ? t('form.step.locationHint') : t('form.reviewIntro')}
+        </p>
+        {step === 0 ? <>
+          <SegmentedControl id="skill-import-mode" label={t('form.importSource')} value={mode} options={[
+            { value: 'zip', label: t('form.mode.zip') },
+            { value: 'directory', label: t('form.mode.directory') },
+          ]} disabled={busy} onChange={chooseMode} />
+          {mode === 'zip'
+            ? <div id="skill-import-mode-zip-panel" role="tabpanel" aria-labelledby="skill-import-mode-zip">
+              <Field label={t('form.chooseZip')} hint={t('form.chooseZipHint')}>
+                <span className={css.filePicker}>
+                  <span className={css.filePickerIcon} aria-hidden="true"><IconUploadOutlineRegular size={18} /></span>
+                  <span className={css.filePickerText}>
+                    <span className={css.filePickerTitle}>{t('form.chooseZip')}</span>
+                    <span className={css.filePickerName} aria-live="polite">
+                      {sourceLabel === '' ? t('form.noFileSelected') : sourceLabel}
+                    </span>
+                  </span>
+                  <input className={css.fileInput} aria-label={t('form.chooseZip')} type="file" accept=".zip,application/zip"
+                    onChange={onZipChange} />
+                </span>
+              </Field>
+            </div>
+            : <div id="skill-import-mode-directory-panel" role="tabpanel" aria-labelledby="skill-import-mode-directory">
+              <Field label={t('form.chooseDirectory')} hint={t('form.chooseDirectoryHint')}>
+                <span className={css.filePicker}>
+                  <span className={css.filePickerIcon} aria-hidden="true"><IconUploadOutlineRegular size={18} /></span>
+                  <span className={css.filePickerText}>
+                    <span className={css.filePickerTitle}>{t('form.chooseDirectory')}</span>
+                    <span className={css.filePickerName} aria-live="polite">
+                      {sourceLabel === '' ? t('form.noFileSelected') : sourceLabel}
+                    </span>
+                  </span>
+                  <input ref={directory} className={css.fileInput} aria-label={t('form.chooseDirectory')} type="file" multiple
+                    onChange={onDirectoryChange} />
+                </span>
+              </Field>
+            </div>}
+        </> : step === 2 ? <ReviewStep t={t} review={review} reviewError={reviewError} starting={busy} busy={busy}
+          committed={committed} skipConfirm={skipConfirm} action="import" categoryValues={categoryValues}
+          onCategory={onReviewCategory}
+          onRetry={onRetryReview} onSkip={requestSkipImport}
+          details={<>
+            <ReviewRow label={t('form.importSource')} value={sourceLabel} />
+            <ReviewRow label={t('form.destination')} value={root === 'user' ? userRoot : projectSkillRoot(selectedWorkspace(workspaces, cwd))} />
+          </>} /> : <>
+          <ImportTargetFields t={t} root={root} cwd={cwd} workspaces={workspaces} userRoot={userRoot} disabled={busy}
+            onRoot={setRoot} onWorkspace={onWorkspaceChange} />
+          <dl className={css.review}>
+            <ReviewRow label={t('form.importSource')} value={sourceLabel} />
+            <ReviewRow label={t('form.destination')} value={root === 'user' ? userRoot : projectSkillRoot(selectedWorkspace(workspaces, cwd))} />
+          </dl>
+        </>}
+      </section>
+      {error === '' ? null : <p className={css.error} role="alert">{error}</p>}
+      {report === undefined ? null : <section className={css.report}>
+        <h3>{t('form.report')}</h3>
+        <p>{t('form.imported').replace('{count}', String(report.imported))} · {t('form.skipped').replace('{count}', String(report.skipped))}</p>
+        {lastUnapproved ? <p className={css.banner} data-kind="warning" role="status">{t('form.reportUnapproved')}</p> : null}
+        <ul>{report.outcomes.map(outcome => <li key={`${outcome.name}-${outcome.status}`}>
+          {outcome.name}: {outcome.status}{outcome.reason === undefined ? '' : ` (${outcome.reason})`}
+        </li>)}</ul>
+      </section>}
     </div>
-    {mode === 'zip'
-      ? <Field label={t('form.chooseZip')}><input type="file" accept=".zip,application/zip" onChange={(event) => { void readZip(event.target.files?.[0]) }} /></Field>
-      : <Field label={t('form.chooseDirectory')}><input ref={directory} type="file" multiple onChange={(event) => { void readDirectory(event.target.files) }} /></Field>}
-    {error === '' ? null : <p className={css.error} role="alert">{error}</p>}
     <div className={css.formActions}>
-      <button type="button" className={css.primary} disabled={busy || source === undefined} onClick={() => { void submit() }}>
-        {busy ? t('form.importing') : t('form.import')}
-      </button>
+      <Button variant="ghost" onClick={close}>{t('form.cancel')}</Button>
+      <span className={css.actionSpacer} />
+      {step === 0 ? null : <Button variant="outline" disabled={busy} onClick={onPrevious}>
+        {t('form.previous')}
+      </Button>}
+      <Button type="submit" variant="primary" disabled={busy
+        || (step === 0 && source === undefined)
+        || (step === 2 && review?.status === 'running')
+        || (step === 2 && committed)}>
+        {step < 2
+          ? t('form.next')
+          : review?.status === 'running'
+            ? t('form.reviewing')
+            : busy
+              ? review === undefined ? t('form.reviewStarting') : t('form.importing')
+              : approved ? t('form.import') : t('form.importUnapproved')}
+      </Button>
     </div>
-    {report === undefined ? null : <section className={css.report}>
-      <h3>{t('form.report')}</h3>
-      <p>{t('form.imported').replace('{count}', String(report.imported))} · {t('form.skipped').replace('{count}', String(report.skipped))}</p>
-      <ul>{report.outcomes.map(outcome => <li key={`${outcome.name}-${outcome.status}`}>
-        {outcome.name}: {outcome.status}{outcome.reason === undefined ? '' : ` (${outcome.reason})`}
-      </li>)}</ul>
-    </section>}
-  </div>
+  </form>
 }

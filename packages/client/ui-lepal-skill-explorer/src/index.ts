@@ -5,14 +5,52 @@
  */
 
 import { readFile } from 'node:fs/promises'
+import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { IncomingMessage, ServerResponse } from 'node:http'
+import z from '@deepseek-ai/schemastery'
 import type { WebRoute } from '@deepseek-ai/dsh-host-webserver'
 import type { HostConnectionHandle } from '@deepseek-ai/dsh-client-connection'
 import type { Context } from '@deepseek-ai/cordis'
+import type {} from '@deepseek-ai/dsh-agent-default-model'
+import type { ReasoningEffortId } from '@deepseek-ai/dsh-llm'
+import { normalizeAiCategory } from './category-catalog.ts'
+import { fixedCategory, normalizeCategory, SkillCategoryOverrides } from './categories.ts'
 import { collectSkills, readExplorerSkill } from './collect.ts'
-import { clawPartnerSkillsRoot, importClawPartnerSkill, listClawPartnerSkills } from './claw-partner.ts'
-import { createSkill, exportSkillArchive, importSkills, parseSkillSource, projectDirectory, setSkillEnabled, SkillFileError, skillRoots, trashSkill, updateSkill } from './files.ts'
+import {
+  clawPartnerSkillsRoot,
+  clawPartnerSourceForSelection,
+  listClawPartnerSkills,
+  readClawPartnerSkill,
+  type ClawPartnerSelection,
+} from './claw-partner.ts'
+import {
+  assertWritableSkillPath,
+  buildSource,
+  buildUpdatedSource,
+  createSkill,
+  exportSkillArchive,
+  importSkills,
+  inspectImportedSkills,
+  parseSkillSource,
+  readImportSource,
+  setSkillCategory,
+  setSkillEnabled,
+  SkillFileError,
+  trashSkill,
+  updateReviewedSkill,
+  updateSkill,
+  type ImportResult,
+  type ImportSourceInput,
+} from './files.ts'
+import { projectDirectory, skillRoots } from './skill-roots.ts'
+import { ImportReviewService, type ImportReviewConfig, type ImportReviewVerdict, type ReviewedImportCandidate } from './import-review.ts'
+import {
+  SkillCreateService,
+  type CreateGenerationConfig,
+  type SkillDraftInput,
+} from './create-generate.ts'
+import { digestSkillAt, SkillReviewStates, type SkillReviewRecord } from './reviews.ts'
 import {
   BUNDLED_SKILL_RANK,
   type SkillCandidate,
@@ -28,9 +66,26 @@ const CREATE_PATH = '/api/lepal-skill-explorer/create'
 const UPDATE_PATH = '/api/lepal-skill-explorer/update'
 const DELETE_PATH = '/api/lepal-skill-explorer/delete'
 const ENABLE_PATH = '/api/lepal-skill-explorer/set-enabled'
-const IMPORT_PATH = '/api/lepal-skill-explorer/import'
+const CATEGORY_PATH = '/api/lepal-skill-explorer/set-category'
+const REVIEW_START_PATH = '/api/lepal-skill-explorer/import/review/start'
+const REVIEW_STATUS_PATH = '/api/lepal-skill-explorer/import/review/status'
+const REVIEW_CANCEL_PATH = '/api/lepal-skill-explorer/import/review/cancel'
+const REVIEW_COMMIT_PATH = '/api/lepal-skill-explorer/import/review/commit'
+const REVIEW_SKIP_PATH = '/api/lepal-skill-explorer/import/review/skip'
+const REVIEW_SKILL_PATH = '/api/lepal-skill-explorer/review-skill'
+const CREATE_AI_PATH = '/api/lepal-skill-explorer/create/ai'
+const CREATE_REVIEW_START_PATH = '/api/lepal-skill-explorer/create/review/start'
+const CREATE_REVIEW_SKIP_PATH = '/api/lepal-skill-explorer/create/review/skip'
+const UPDATE_REVIEW_START_PATH = '/api/lepal-skill-explorer/update/review/start'
+const UPDATE_REVIEW_COMMIT_PATH = '/api/lepal-skill-explorer/update/review/commit'
+const UPDATE_REVIEW_SKIP_PATH = '/api/lepal-skill-explorer/update/review/skip'
+const CREATE_GENERATE_START_PATH = '/api/lepal-skill-explorer/create/generate/start'
+const CREATE_GENERATE_STATUS_PATH = '/api/lepal-skill-explorer/create/generate/status'
+const CREATE_GENERATE_CANCEL_PATH = '/api/lepal-skill-explorer/create/generate/cancel'
 const CLAWPARTNER_LIST_PATH = '/api/lepal-skill-explorer/clawpartner/list'
-const CLAWPARTNER_IMPORT_PATH = '/api/lepal-skill-explorer/clawpartner/import'
+const CLAWPARTNER_READ_PATH = '/api/lepal-skill-explorer/clawpartner/read'
+const CLAWPARTNER_REVIEW_START_PATH = '/api/lepal-skill-explorer/clawpartner/review/start'
+const CLAWPARTNER_SKIP_PATH = '/api/lepal-skill-explorer/clawpartner/skip'
 const SKILL_BODY_URL = new URL('../skills/skill-creator/SKILL.md', import.meta.url)
 const RESOURCE_BASE = {
   kind: 'directory',
@@ -194,6 +249,26 @@ function bodyWorkspace(ctx: Context, body: Record<string, unknown>, root?: 'user
   return cwd
 }
 
+/** Parse the mutually exclusive archive or browser-packed file source. */
+function importInput(body: Record<string, unknown>): ImportSourceInput {
+  const archive = stringField(body, 'archive', true)
+  const files = body.files
+  if (files !== undefined && (typeof files !== 'object' || files === null || Array.isArray(files))) {
+    throw new SkillFileError('files must be an object')
+  }
+  if (files !== undefined) {
+    for (const [name, value] of Object.entries(files)) {
+      if (typeof value !== 'string') throw new SkillFileError(`file ${name} must be base64 text`)
+    }
+  }
+  if (archive === undefined && files === undefined) throw new SkillFileError('import source is required')
+  if (archive !== undefined && files !== undefined) throw new SkillFileError('choose one import source')
+  return {
+    ...(archive === undefined ? {} : { archive }),
+    ...(files === undefined ? {} : { files: files as Record<string, string> }),
+  }
+}
+
 /** Verify that the client path is exactly the path a fresh scan resolved. */
 async function trustedSkill(ctx: Context, name: string, path: string, cwd?: string): Promise<string | undefined> {
   const candidates = [cwd, ...workspaceChoices(ctx).map(workspace => workspace.path)]
@@ -209,8 +284,211 @@ async function trustedSkill(ctx: Context, name: string, path: string, cwd?: stri
   throw new SkillFileError('skill path is no longer current')
 }
 
+/** Whether one reviewer verdict satisfies the enable gate. */
+function reviewApproved(verdict: ImportReviewVerdict | undefined): boolean {
+  return verdict === 'allow' || verdict === 'allow-with-warnings'
+}
+
+/** Project one review result, or its absence, into a durable enable gate. */
+function reviewRecord(result: ReviewedImportCandidate | undefined, failure?: string): {
+  readonly approved: boolean
+  readonly record: Omit<SkillReviewRecord, 'digest' | 'reviewedAt'>
+} {
+  if (result === undefined) {
+    return {
+      approved: false,
+      record: { status: 'error', message: failure ?? 'review did not complete' },
+    }
+  }
+  const approved = reviewApproved(result.verdict)
+  return {
+    approved,
+    record: {
+      status: approved ? 'approved' : 'rejected',
+      verdict: result.verdict,
+      summary: result.summary,
+      findings: result.findings,
+    },
+  }
+}
+
+/** Build the bounded category map written with a reviewed or skipped import. */
+function categoriesForImport(
+  candidates: readonly { readonly name: string }[],
+  requested: Readonly<Record<string, string>>,
+  results: readonly ReviewedImportCandidate[],
+): Record<string, string> {
+  const byName = new Map(results.map(result => [result.name, result]))
+  const categories: Record<string, string> = {}
+  for (const candidate of candidates) {
+    if (fixedCategory(candidate.name) !== undefined) {
+      const explicit = requested[candidate.name]
+      if (explicit === undefined) continue
+      categories[candidate.name] = normalizeAiCategory(explicit).category
+      continue
+    }
+    const selected = requested[candidate.name] ?? byName.get(candidate.name)?.category
+    categories[candidate.name] = normalizeAiCategory(selected).category
+  }
+  return categories
+}
+
+/** Validate one optional category map submitted with an import. */
+function requestedCategories(value: unknown, names: ReadonlySet<string>): Record<string, string> {
+  if (value === undefined) return {}
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    throw new SkillFileError('categories must be an object')
+  }
+  const categories: Record<string, string> = {}
+  for (const [name, category] of Object.entries(value)) {
+    if (!names.has(name) || typeof category !== 'string') throw new SkillFileError('invalid reviewed category')
+    categories[name] = category
+  }
+  return categories
+}
+
+/** Parse selected ClawPartner candidate identities from a request body. */
+function clawSelections(body: Record<string, unknown>): ClawPartnerSelection[] {
+  const value = body.selections
+  if (!Array.isArray(value) || value.length === 0) throw new SkillFileError('select at least one ClawPartner skill')
+  return value.map((entry) => {
+    if (typeof entry !== 'object' || entry === null || Array.isArray(entry)) {
+      throw new SkillFileError('invalid ClawPartner selection')
+    }
+    const name = requiredField(entry as Record<string, unknown>, 'name')
+    const path = requiredField(entry as Record<string, unknown>, 'path')
+    return { name, path }
+  })
+}
+
+/** Parse one optional generated-draft payload for refinement. */
+function createDraftField(value: unknown): SkillDraftInput | undefined {
+  if (value === undefined) return undefined
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    throw new SkillFileError('draft must be an object')
+  }
+  const draft = value as Record<string, unknown>
+  const whenToUse = stringField(draft, 'whenToUse', true)
+  return {
+    name: requiredField(draft, 'name'),
+    description: requiredField(draft, 'description'),
+    ...(whenToUse === undefined ? {} : { whenToUse }),
+    content: requiredField(draft, 'content'),
+    category: requiredField(draft, 'category'),
+  }
+}
+
+/** Build the single-candidate source reviewed before a create or create-skip. */
+function createReviewSource(body: Record<string, unknown>): ImportSourceInput {
+  const name = requiredField(body, 'name')
+  const source = buildSource({
+    name,
+    description: requiredField(body, 'description'),
+    whenToUse: stringField(body, 'whenToUse', true),
+    body: requiredField(body, 'content'),
+    category: stringField(body, 'category', true),
+  })
+  return { files: { [`${name}/SKILL.md`]: Buffer.from(source).toString('base64') } }
+}
+
+/** Convert decoded archive files back into an immutable review payload. */
+function reviewFilesSource(files: Readonly<Record<string, Uint8Array>>): ImportSourceInput {
+  return {
+    files: Object.fromEntries(Object.entries(files).map(([path, bytes]) => [path, Buffer.from(bytes).toString('base64')])),
+  }
+}
+
+/** Require one retained candidate so an edit cannot commit another review operation. */
+function retainedEditCandidate(files: Readonly<Record<string, Uint8Array>>, name: string) {
+  const inspected = inspectImportedSkills(files)
+  const matching = inspected.candidates.filter(candidate => candidate.name === name)
+  const candidate = matching[0]
+  if (inspected.candidates.length !== 1 || matching.length !== 1 || candidate === undefined) {
+    throw new SkillFileError('review does not contain exactly one matching skill')
+  }
+  return candidate
+}
+
+/** Reject resource changes that would otherwise be hashed into a stale approval. */
+function assertReviewedResources(
+  reviewed: Readonly<Record<string, Uint8Array>>,
+  reviewedSkillFile: string,
+  current: Readonly<Record<string, Uint8Array>>,
+  currentSkillFile: string,
+): void {
+  const reviewedPaths = Object.keys(reviewed).filter(path => path !== reviewedSkillFile).sort()
+  const currentPaths = Object.keys(current).filter(path => path !== currentSkillFile).sort()
+  const same = reviewedPaths.length === currentPaths.length && reviewedPaths.every((path, index) => {
+    const currentPath = currentPaths[index]
+    const reviewedBytes = reviewed[path]
+    const currentBytes = currentPath === undefined ? undefined : current[currentPath]
+    return path === currentPath && reviewedBytes !== undefined && currentBytes !== undefined
+      && Buffer.from(reviewedBytes).equals(Buffer.from(currentBytes))
+  })
+  if (!same) throw new SkillFileError('skill resources changed; review the update again')
+}
+
+/** Import an unreviewed source with every new skill recorded as skipped and disabled. */
+async function importSkippedSource(input: {
+  readonly source: ImportSourceInput
+  readonly root: 'user' | 'project'
+  readonly cwd: string
+  readonly reviewStates: SkillReviewStates
+  readonly preserveCategories?: boolean | undefined
+}): Promise<ImportResult> {
+  const inspected = inspectImportedSkills(readImportSource(input.source))
+  if (inspected.candidates.length === 0) throw new SkillFileError('archive contains no importable skills')
+  const categories = input.preserveCategories === true ? undefined : categoriesForImport(inspected.candidates, {}, [])
+  return importSkills({
+    root: input.root,
+    cwd: input.cwd,
+    ...input.source,
+    ...(categories === undefined ? {} : { categories }),
+    onImported: async (skill) => {
+      await setSkillEnabled({ cwd: skill.cwd, path: skill.path, enabled: false })
+      const digest = await digestSkillAt(skill.path)
+      await input.reviewStates.set(skill.path, {
+        status: 'skipped',
+        digest,
+        reviewedAt: new Date().toISOString(),
+        message: 'review skipped during import',
+      })
+    },
+  })
+}
+
 /** Build the read-only route family used by the C2 panel. */
-function routes(ctx: Context): WebRoute[] {
+function routes(
+  ctx: Context,
+  categories: SkillCategoryOverrides,
+  importReviews: ImportReviewService,
+  reviewStates: SkillReviewStates,
+  createService: SkillCreateService,
+  reviewTtlMs: number,
+): WebRoute[] {
+  const originalInstructions = new Map<string, { readonly bytes: Uint8Array; readonly timer: NodeJS.Timeout }>()
+  const discardOriginalInstructions = (id: string): void => {
+    const snapshot = originalInstructions.get(id)
+    if (snapshot !== undefined) clearTimeout(snapshot.timer)
+    originalInstructions.delete(id)
+  }
+  const captureOriginalInstructions = (id: string, bytes: Uint8Array): void => {
+    discardOriginalInstructions(id)
+    const timer = setTimeout(() => { originalInstructions.delete(id) }, reviewTtlMs)
+    timer.unref()
+    originalInstructions.set(id, { bytes: Uint8Array.from(bytes), timer })
+  }
+  const assertOriginalInstructions = (id: string, current: Uint8Array | undefined): void => {
+    const snapshot = originalInstructions.get(id)
+    if (snapshot === undefined) throw new SkillFileError('review is missing or expired')
+    if (current === undefined || !Buffer.from(snapshot.bytes).equals(Buffer.from(current))) {
+      throw new SkillFileError('skill instructions changed; review the update again')
+    }
+  }
+  ctx.effect(() => () => {
+    for (const snapshot of originalInstructions.values()) clearTimeout(snapshot.timer)
+    originalInstructions.clear()
+  }, 'lepal-skill-explorer: original instruction snapshots')
   return [
     {
       kind: 'exact',
@@ -245,7 +523,7 @@ function routes(ctx: Context): WebRoute[] {
         try {
           const url = new URL(req.url ?? '/', 'http://127.0.0.1')
           const cwd = workspacePath(ctx, url.searchParams.get('cwd'))
-          const collected = await collectSkills(ctx.skills, cwd)
+          const collected = await collectSkills(ctx.skills, cwd, categories, reviewStates)
           const userRoot = skillRoots(cwd ?? process.cwd()).user
           json(res, 200, { cwd: cwd ?? '', userRoot, workspaces: workspaceChoices(ctx), complete: collected.complete, groups: collected.groups })
         } catch (error) { json(res, 400, { error: error instanceof Error ? error.message : 'list failed' }) }
@@ -264,20 +542,54 @@ function routes(ctx: Context): WebRoute[] {
     },
     {
       kind: 'exact',
-      path: CLAWPARTNER_IMPORT_PATH,
+      path: CLAWPARTNER_READ_PATH,
+      handler: async (req, res) => {
+        if (!admitted(ctx.connection, req, res)) return
+        if (req.method !== 'GET') { res.writeHead(405).end(); return }
+        try {
+          const url = new URL(req.url ?? '/', 'http://127.0.0.1')
+          const name = url.searchParams.get('name')
+          const path = url.searchParams.get('path')
+          if (name === null || path === null) { json(res, 400, { error: 'name and path are required' }); return }
+          json(res, 200, await readClawPartnerSkill({ sourceRoot: clawPartnerSkillsRoot(), name, path }))
+        } catch (error) { json(res, 400, { error: error instanceof Error ? error.message : 'ClawPartner read failed' }) }
+      },
+    },
+    {
+      kind: 'exact',
+      path: CLAWPARTNER_REVIEW_START_PATH,
       handler: async (req, res) => {
         if (!admitted(ctx.connection, req, res)) return
         if (req.method !== 'POST') { res.writeHead(405).end(); return }
         try {
           const body = await jsonBody(req)
+          const source = await clawPartnerSourceForSelection({
+            sourceRoot: clawPartnerSkillsRoot(),
+            selections: clawSelections(body),
+          })
+          json(res, 200, importReviews.start(source))
+        } catch (error) { json(res, 400, { error: error instanceof Error ? error.message : 'ClawPartner review failed to start' }) }
+      },
+    },
+    {
+      kind: 'exact',
+      path: CLAWPARTNER_SKIP_PATH,
+      handler: async (req, res) => {
+        if (!admitted(ctx.connection, req, res)) return
+        if (req.method !== 'POST') { res.writeHead(405).end(); return }
+        try {
+          const body = await jsonBody(req)
+          const source = await clawPartnerSourceForSelection({
+            sourceRoot: clawPartnerSkillsRoot(),
+            selections: clawSelections(body),
+          })
           const root = (stringField(body, 'root') ?? 'user') as 'user' | 'project'
           const cwd = bodyWorkspace(ctx, body, root)
-          const result = await importClawPartnerSkill({
-            sourceRoot: clawPartnerSkillsRoot(),
+          const result = await importSkippedSource({
+            source,
             root,
             cwd: cwd ?? process.cwd(),
-            name: requiredField(body, 'name'),
-            path: requiredField(body, 'path'),
+            reviewStates,
           })
           json(res, 200, { ok: true, ...result })
         } catch (error) { json(res, 400, { error: error instanceof Error ? error.message : 'ClawPartner import failed' }) }
@@ -325,9 +637,167 @@ function routes(ctx: Context): WebRoute[] {
             description: requiredField(body, 'description'),
             whenToUse: stringField(body, 'whenToUse', true),
             body: requiredField(body, 'content'),
+            category: stringField(body, 'category', true),
           })
           json(res, 200, { ok: true, path })
         } catch (error) { json(res, 400, { error: error instanceof Error ? error.message : 'create failed' }) }
+      },
+    },
+    {
+      kind: 'exact', path: CREATE_AI_PATH,
+      handler: async (req, res) => {
+        if (!admitted(ctx.connection, req, res)) return
+        if (req.method !== 'POST') { res.writeHead(405).end(); return }
+        try {
+          const body = await jsonBody(req)
+          const root = (stringField(body, 'root') ?? 'user') as 'user' | 'project'
+          const cwd = bodyWorkspace(ctx, body, root)
+          const workdir = cwd ?? process.cwd()
+          const name = requiredField(body, 'name')
+          const path = await createSkill({
+            root,
+            cwd: workdir,
+            name,
+            description: requiredField(body, 'description'),
+            whenToUse: stringField(body, 'whenToUse', true),
+            body: requiredField(body, 'content'),
+            category: stringField(body, 'category', true),
+            disabled: true,
+          })
+          try {
+            await reviewStates.set(path, {
+              status: 'pending',
+              digest: await digestSkillAt(path),
+              reviewedAt: new Date().toISOString(),
+              message: 'generated by skill-creator; AI review required',
+            })
+          } catch (error) {
+            try { await trashSkill({ cwd: workdir, path }) } catch (_cleanup: unknown) {
+              // The created skill is disabled; preserve the review-state failure as the response.
+            }
+            throw error
+          }
+          let review: ReviewedImportCandidate | undefined
+          let reviewError: string | undefined
+          try {
+            review = await importReviews.reviewInstalled({ name, path })
+          } catch (error) {
+            reviewError = error instanceof Error ? error.message : 'AI review failed'
+          }
+          const outcome = reviewRecord(review, reviewError)
+          await reviewStates.set(path, {
+            ...outcome.record,
+            digest: await digestSkillAt(path),
+            reviewedAt: new Date().toISOString(),
+          })
+          if (outcome.approved) await setSkillEnabled({ cwd: workdir, path, enabled: true })
+          json(res, 200, {
+            ok: true,
+            path,
+            approved: outcome.approved,
+            ...(review === undefined ? {} : { review }),
+            ...(reviewError === undefined ? {} : { reviewError }),
+          })
+        } catch (error) { json(res, 400, { error: error instanceof Error ? error.message : 'AI create failed' }) }
+      },
+    },
+    {
+      kind: 'exact', path: CREATE_REVIEW_START_PATH,
+      handler: async (req, res) => {
+        if (!admitted(ctx.connection, req, res)) return
+        if (req.method !== 'POST') { res.writeHead(405).end(); return }
+        try {
+          const body = await jsonBody(req)
+          json(res, 200, importReviews.start(createReviewSource(body)))
+        } catch (error) { json(res, 400, { error: error instanceof Error ? error.message : 'create review failed to start' }) }
+      },
+    },
+    {
+      kind: 'exact', path: CREATE_REVIEW_SKIP_PATH,
+      handler: async (req, res) => {
+        if (!admitted(ctx.connection, req, res)) return
+        if (req.method !== 'POST') { res.writeHead(405).end(); return }
+        try {
+          const body = await jsonBody(req)
+          const root = (stringField(body, 'root') ?? 'user') as 'user' | 'project'
+          const cwd = bodyWorkspace(ctx, body, root)
+          const result = await importSkippedSource({
+            source: createReviewSource(body),
+            root,
+            cwd: cwd ?? process.cwd(),
+            reviewStates,
+            preserveCategories: true,
+          })
+          json(res, 200, { ok: true, ...result })
+        } catch (error) { json(res, 400, { error: error instanceof Error ? error.message : 'create without review failed' }) }
+      },
+    },
+    {
+      kind: 'exact', path: CREATE_GENERATE_START_PATH,
+      handler: async (req, res) => {
+        if (!admitted(ctx.connection, req, res)) return
+        if (req.method !== 'POST') { res.writeHead(405).end(); return }
+        try {
+          const body = await jsonBody(req)
+          const draft = createDraftField(body.draft)
+          const prompt = stringField(body, 'prompt', true)
+          const instruction = stringField(body, 'instruction', true)
+          json(res, 200, createService.start({
+            ...(prompt === undefined ? {} : { prompt }),
+            ...(draft === undefined ? {} : { draft }),
+            ...(instruction === undefined ? {} : { instruction }),
+          }))
+        } catch (error) { json(res, 400, { error: error instanceof Error ? error.message : 'generation failed to start' }) }
+      },
+    },
+    {
+      kind: 'exact', path: CREATE_GENERATE_STATUS_PATH,
+      handler: (req, res) => {
+        if (!admitted(ctx.connection, req, res)) return
+        if (req.method !== 'GET') { res.writeHead(405).end(); return }
+        const id = new URL(req.url ?? '/', 'http://127.0.0.1').searchParams.get('id')
+        if (id === null || id === '') { json(res, 400, { error: 'id is required' }); return }
+        const generation = createService.status(id)
+        if (generation === undefined) { json(res, 404, { error: 'generation is missing or expired' }); return }
+        json(res, 200, generation)
+      },
+    },
+    {
+      kind: 'exact', path: CREATE_GENERATE_CANCEL_PATH,
+      handler: async (req, res) => {
+        if (!admitted(ctx.connection, req, res)) return
+        if (req.method !== 'POST') { res.writeHead(405).end(); return }
+        try {
+          const body = await jsonBody(req)
+          if (!createService.cancel(requiredField(body, 'id'))) {
+            json(res, 404, { error: 'running generation not found' })
+            return
+          }
+          json(res, 200, { ok: true })
+        } catch (error) { json(res, 400, { error: error instanceof Error ? error.message : 'generation cancel failed' }) }
+      },
+    },
+    {
+      kind: 'exact', path: CATEGORY_PATH,
+      handler: async (req, res) => {
+        if (!admitted(ctx.connection, req, res)) return
+        if (req.method !== 'POST') { res.writeHead(405).end(); return }
+        try {
+          const body = await jsonBody(req)
+          const name = requiredField(body, 'name')
+          const value = body.category
+          if (value !== null && typeof value !== 'string') throw new SkillFileError('category is required')
+          const category = value === null || value.trim() === '' ? null : normalizeCategory(value)
+          const cwd = bodyWorkspace(ctx, body)
+          const skill = await readExplorerSkill(ctx.skills, cwd, name)
+          if (skill === undefined) { json(res, 404, { error: 'skill not found' }); return }
+          if (skill.writable && skill.path !== undefined) {
+            await setSkillCategory({ cwd: cwd ?? process.cwd(), path: skill.path, category })
+          } else {
+            await categories.set(name, category)
+          }
+          json(res, 200, { ok: true, category })
+        } catch (error) { json(res, 400, { error: error instanceof Error ? error.message : 'category update failed' }) }
       },
     },
     {
@@ -347,8 +817,122 @@ function routes(ctx: Context): WebRoute[] {
             whenToUse: stringField(body, 'whenToUse', true),
             body: requiredField(body, 'content'),
           })
+          const wasReviewed = await reviewStates.invalidate(path, 'skill content changed; review again before enabling')
+          if (wasReviewed) await setSkillEnabled({ cwd: cwd ?? process.cwd(), path, enabled: false })
           json(res, 200, { ok: true, path })
         } catch (error) { json(res, 400, { error: error instanceof Error ? error.message : 'update failed' }) }
+      },
+    },
+    {
+      kind: 'exact', path: UPDATE_REVIEW_START_PATH,
+      handler: async (req, res) => {
+        if (!admitted(ctx.connection, req, res)) return
+        if (req.method !== 'POST') { res.writeHead(405).end(); return }
+        try {
+          const body = await jsonBody(req)
+          const name = requiredField(body, 'name')
+          const path = requiredField(body, 'path')
+          const requestedCwd = bodyWorkspace(ctx, body)
+          const cwd = await trustedSkill(ctx, name, path, requestedCwd)
+          const workdir = cwd ?? process.cwd()
+          const target = assertWritableSkillPath({ cwd: workdir, path })
+          const archive = Buffer.from(await exportSkillArchive({ name, path: target })).toString('base64')
+          const files = readImportSource({ archive })
+          const candidate = retainedEditCandidate(files, name)
+          const original = files[candidate.skillFile]
+          if (original === undefined) throw new SkillFileError('skill instruction file is not reviewable')
+          files[candidate.skillFile] = new TextEncoder().encode(buildUpdatedSource(candidate.source.frontmatter, {
+            name,
+            description: requiredField(body, 'description'),
+            whenToUse: stringField(body, 'whenToUse', true),
+            body: requiredField(body, 'content'),
+          }))
+          const started = importReviews.start(reviewFilesSource(files))
+          captureOriginalInstructions(started.id, original)
+          json(res, 200, started)
+        } catch (error) { json(res, 400, { error: error instanceof Error ? error.message : 'update review failed to start' }) }
+      },
+    },
+    {
+      kind: 'exact', path: UPDATE_REVIEW_COMMIT_PATH,
+      handler: async (req, res) => {
+        if (!admitted(ctx.connection, req, res)) return
+        if (req.method !== 'POST') { res.writeHead(405).end(); return }
+        try {
+          const body = await jsonBody(req)
+          const id = requiredField(body, 'id')
+          const name = requiredField(body, 'name')
+          const path = requiredField(body, 'path')
+          const review = importReviews.take(id)
+          const requestedCwd = bodyWorkspace(ctx, body)
+          const cwd = await trustedSkill(ctx, name, path, requestedCwd)
+          const workdir = cwd ?? process.cwd()
+          const target = assertWritableSkillPath({ cwd: workdir, path })
+          const reviewedFiles = readImportSource(review.source)
+          const candidate = retainedEditCandidate(reviewedFiles, name)
+          const currentArchive = Buffer.from(await exportSkillArchive({ name, path: target })).toString('base64')
+          const currentFiles = readImportSource({ archive: currentArchive })
+          const currentCandidate = retainedEditCandidate(currentFiles, name)
+          assertOriginalInstructions(id, currentFiles[currentCandidate.skillFile])
+          assertReviewedResources(reviewedFiles, candidate.skillFile, currentFiles, currentCandidate.skillFile)
+          const requested = requestedCategories(body.categories, new Set([name]))
+          const categories = categoriesForImport([candidate], requested, review.candidates)
+          const reviewed = review.candidates.find(result => result.name === name)
+          const outcome = reviewRecord(reviewed, review.error)
+          await updateReviewedSkill({
+            cwd: workdir,
+            path: target,
+            source: candidate.source,
+            category: categories[name],
+            disabled: !outcome.approved,
+          })
+          await reviewStates.set(target, {
+            ...outcome.record,
+            digest: await digestSkillAt(target),
+            reviewedAt: new Date().toISOString(),
+          })
+          importReviews.discard(id)
+          discardOriginalInstructions(id)
+          json(res, 200, {
+            ok: true,
+            path: target,
+            approved: outcome.approved,
+            ...(reviewed === undefined ? {} : { review: reviewed }),
+            ...(review.error === undefined ? {} : { reviewError: review.error }),
+          })
+        } catch (error) { json(res, 400, { error: error instanceof Error ? error.message : 'reviewed update failed' }) }
+      },
+    },
+    {
+      kind: 'exact', path: UPDATE_REVIEW_SKIP_PATH,
+      handler: async (req, res) => {
+        if (!admitted(ctx.connection, req, res)) return
+        if (req.method !== 'POST') { res.writeHead(405).end(); return }
+        try {
+          const body = await jsonBody(req)
+          const name = requiredField(body, 'name')
+          const path = requiredField(body, 'path')
+          const requestedCwd = bodyWorkspace(ctx, body)
+          const cwd = await trustedSkill(ctx, name, path, requestedCwd)
+          const workdir = cwd ?? process.cwd()
+          const target = assertWritableSkillPath({ cwd: workdir, path })
+          await updateSkill({
+            cwd: workdir,
+            name,
+            path: target,
+            description: requiredField(body, 'description'),
+            whenToUse: stringField(body, 'whenToUse', true),
+            body: requiredField(body, 'content'),
+          })
+          await setSkillEnabled({ cwd: workdir, path: target, enabled: false })
+          await reviewStates.set(target, {
+            status: 'skipped',
+            digest: await digestSkillAt(target),
+            reviewedAt: new Date().toISOString(),
+            message: 'review skipped during edit',
+          })
+          json(res, 200, { ok: true, path: target, approved: false })
+        } catch (error) { json(res, 400, { error: error instanceof Error ? error.message : 'update without review failed' }) }
       },
     },
     {
@@ -363,6 +947,7 @@ function routes(ctx: Context): WebRoute[] {
           const requestedCwd = bodyWorkspace(ctx, body)
           const cwd = await trustedSkill(ctx, name, path, requestedCwd)
           const moved = await trashSkill({ cwd: cwd ?? process.cwd(), path })
+          await reviewStates.remove(path)
           json(res, 200, { ok: true, moved })
         } catch (error) { json(res, 400, { error: error instanceof Error ? error.message : 'delete failed' }) }
       },
@@ -379,39 +964,310 @@ function routes(ctx: Context): WebRoute[] {
           if (typeof body.enabled !== 'boolean') throw new SkillFileError('enabled is required')
           const requestedCwd = bodyWorkspace(ctx, body)
           const cwd = await trustedSkill(ctx, name, path, requestedCwd)
+          if (body.enabled) {
+            const review = (await reviewStates.read())[resolve(path)]
+            if (review !== undefined) {
+              if (review.status !== 'approved') {
+                throw new SkillFileError('AI review must pass before enabling this skill')
+              }
+              const digest = await digestSkillAt(path)
+              if (digest !== review.digest) {
+                await reviewStates.set(path, {
+                  status: 'pending',
+                  digest,
+                  reviewedAt: new Date().toISOString(),
+                  message: 'skill content changed; review again before enabling',
+                })
+                throw new SkillFileError('skill content changed; review again before enabling')
+              }
+            }
+          }
           await setSkillEnabled({ cwd: cwd ?? process.cwd(), path, enabled: body.enabled })
           json(res, 200, { ok: true, enabled: body.enabled })
         } catch (error) { json(res, 400, { error: error instanceof Error ? error.message : 'update failed' }) }
       },
     },
     {
-      kind: 'exact', path: IMPORT_PATH,
+      kind: 'exact', path: REVIEW_START_PATH,
       handler: async (req, res) => {
         if (!admitted(ctx.connection, req, res)) return
         if (req.method !== 'POST') { res.writeHead(405).end(); return }
         try {
           const body = await jsonBody(req)
+          json(res, 200, importReviews.start(importInput(body)))
+        } catch (error) { json(res, 400, { error: error instanceof Error ? error.message : 'review failed to start' }) }
+      },
+    },
+    {
+      kind: 'exact', path: REVIEW_STATUS_PATH,
+      handler: (req, res) => {
+        if (!admitted(ctx.connection, req, res)) return
+        if (req.method !== 'GET') { res.writeHead(405).end(); return }
+        const id = new URL(req.url ?? '/', 'http://127.0.0.1').searchParams.get('id')
+        if (id === null || id === '') { json(res, 400, { error: 'id is required' }); return }
+        const review = importReviews.status(id)
+        if (review === undefined) { json(res, 404, { error: 'review is missing or expired' }); return }
+        json(res, 200, review)
+      },
+    },
+    {
+      kind: 'exact', path: REVIEW_CANCEL_PATH,
+      handler: async (req, res) => {
+        if (!admitted(ctx.connection, req, res)) return
+        if (req.method !== 'POST') { res.writeHead(405).end(); return }
+        try {
+          const body = await jsonBody(req)
+          const id = requiredField(body, 'id')
+          const cancelled = importReviews.cancel(id)
+          discardOriginalInstructions(id)
+          if (!cancelled) {
+            json(res, 404, { error: 'running review not found' })
+            return
+          }
+          json(res, 200, { ok: true })
+        } catch (error) { json(res, 400, { error: error instanceof Error ? error.message : 'review cancel failed' }) }
+      },
+    },
+    {
+      kind: 'exact', path: REVIEW_COMMIT_PATH,
+      handler: async (req, res) => {
+        if (!admitted(ctx.connection, req, res)) return
+        if (req.method !== 'POST') { res.writeHead(405).end(); return }
+        try {
+          const body = await jsonBody(req)
+          const id = requiredField(body, 'id')
+          const review = importReviews.take(id)
+          const files = readImportSource(review.source)
+          const inspected = inspectImportedSkills(files)
+          const names = new Set(inspected.candidates.map(candidate => candidate.name))
+          const requested = requestedCategories(body.categories, names)
+          const categories = categoriesForImport(inspected.candidates, requested, review.candidates)
+          const results = new Map(review.candidates.map(candidate => [candidate.name, candidate]))
           const root = (stringField(body, 'root') ?? 'user') as 'user' | 'project'
           const cwd = bodyWorkspace(ctx, body, root)
           const result = await importSkills({
             root,
             cwd: cwd ?? process.cwd(),
-            archive: stringField(body, 'archive', true),
-            files: typeof body.files === 'object' && body.files !== null && !Array.isArray(body.files)
-              ? body.files as Record<string, string> : undefined,
+            ...review.source,
+            categories,
+            onImported: async (skill) => {
+              const outcome = reviewRecord(results.get(skill.name), review.error)
+              await setSkillEnabled({ cwd: skill.cwd, path: skill.path, enabled: outcome.approved })
+              const digest = await digestSkillAt(skill.path)
+              await reviewStates.set(skill.path, {
+                ...outcome.record,
+                digest,
+                reviewedAt: new Date().toISOString(),
+              })
+            },
+          })
+          importReviews.discard(id)
+          json(res, 200, { ok: true, ...result })
+        } catch (error) { json(res, 400, { error: error instanceof Error ? error.message : 'reviewed import failed' }) }
+      },
+    },
+    {
+      kind: 'exact', path: REVIEW_SKIP_PATH,
+      handler: async (req, res) => {
+        if (!admitted(ctx.connection, req, res)) return
+        if (req.method !== 'POST') { res.writeHead(405).end(); return }
+        try {
+          const body = await jsonBody(req)
+          const source = importInput(body)
+          const root = (stringField(body, 'root') ?? 'user') as 'user' | 'project'
+          const cwd = bodyWorkspace(ctx, body, root)
+          const result = await importSkippedSource({
+            source,
+            root,
+            cwd: cwd ?? process.cwd(),
+            reviewStates,
           })
           json(res, 200, { ok: true, ...result })
         } catch (error) { json(res, 400, { error: error instanceof Error ? error.message : 'import failed' }) }
       },
     },
+    {
+      kind: 'exact', path: REVIEW_SKILL_PATH,
+      handler: async (req, res) => {
+        if (!admitted(ctx.connection, req, res)) return
+        if (req.method !== 'POST') { res.writeHead(405).end(); return }
+        try {
+          const body = await jsonBody(req)
+          const name = requiredField(body, 'name')
+          const path = requiredField(body, 'path')
+          const requestedCwd = bodyWorkspace(ctx, body)
+          const cwd = await trustedSkill(ctx, name, path, requestedCwd)
+          const workdir = cwd ?? process.cwd()
+          const target = assertWritableSkillPath({ cwd: workdir, path })
+          let review: ReviewedImportCandidate
+          try {
+            review = await importReviews.reviewInstalled({ name, path: target })
+          } catch (error) {
+            json(res, 502, { error: error instanceof Error ? error.message : 'AI review failed' })
+            return
+          }
+          const approved = reviewApproved(review.verdict)
+          const digest = await digestSkillAt(target)
+          await reviewStates.set(target, {
+            status: approved ? 'approved' : 'rejected',
+            verdict: review.verdict,
+            summary: review.summary,
+            findings: review.findings,
+            digest,
+            reviewedAt: new Date().toISOString(),
+          })
+          await setSkillCategory({ cwd: workdir, path: target, category: review.category })
+          await setSkillEnabled({ cwd: workdir, path: target, enabled: approved })
+          json(res, 200, { ok: true, approved, review })
+        } catch (error) { json(res, 400, { error: error instanceof Error ? error.message : 'AI review failed' }) }
+      },
+    },
   ]
 }
 
+/** Runtime controls for asynchronous import review. */
+export interface Config {
+  /** End-to-end deadline for one review task. */
+  reviewTimeoutMs: number
+  /** Time a completed or failed review remains available for import. */
+  reviewTtlMs: number
+  /** Maximum reviewable skills in one import payload. */
+  maxCandidates: number
+  /** Maximum files whose headers or text enter one model request. */
+  maxReviewFiles: number
+  /** Maximum text bytes from all files in one model request. */
+  maxReviewBytes: number
+  /** Maximum bytes read from one text file. */
+  maxFileBytes: number
+  /** Output-token cap for one review response. */
+  maxOutputTokens: number
+  /** End-to-end deadline for one skill-creator generation task. */
+  createTimeoutMs: number
+  /** Time a generated create job remains available for polling. */
+  createTtlMs: number
+  /** Maximum bytes of creator instructions and request data sent to the model. */
+  createMaxInputBytes: number
+  /** Output-token cap for one generated draft. */
+  createMaxOutputTokens: number
+  /** Maximum bytes in one generated SKILL.md body. */
+  createMaxContentBytes: number
+  /** Optional provider override; requires model. */
+  provider?: string
+  /** Optional model override; requires provider. */
+  model?: string
+}
+
+/** Loader schema for review controls and optional route overrides. */
+export const Config = z.object({
+  reviewTimeoutMs: z.number().step(1).min(1).default(120_000),
+  reviewTtlMs: z.number().step(1).min(1).default(600_000),
+  maxCandidates: z.number().step(1).min(1).max(50).default(20),
+  maxReviewFiles: z.number().step(1).min(1).max(300).default(80),
+  maxReviewBytes: z.number().step(1).min(1).default(256 * 1024),
+  maxFileBytes: z.number().step(1).min(1).default(64 * 1024),
+  maxOutputTokens: z.number().step(1).min(1).default(4_096),
+  createTimeoutMs: z.number().step(1).min(1).default(120_000),
+  createTtlMs: z.number().step(1).min(1).default(600_000),
+  createMaxInputBytes: z.number().step(1).min(1).default(32 * 1024),
+  createMaxOutputTokens: z.number().step(1).min(1).default(4_096),
+  createMaxContentBytes: z.number().step(1).min(1).default(256 * 1024),
+  provider: z.string(),
+  model: z.string(),
+})
+
+/** Validate one runtime review configuration. */
+function reviewConfig(config: Config): ImportReviewConfig {
+  if ((config.provider === undefined) !== (config.model === undefined)) {
+    throw new Error('lepal-skill-explorer: provider and model must be supplied together')
+  }
+  const positive = [
+    ['reviewTimeoutMs', config.reviewTimeoutMs],
+    ['reviewTtlMs', config.reviewTtlMs],
+    ['maxCandidates', config.maxCandidates],
+    ['maxReviewFiles', config.maxReviewFiles],
+    ['maxReviewBytes', config.maxReviewBytes],
+    ['maxFileBytes', config.maxFileBytes],
+    ['maxOutputTokens', config.maxOutputTokens],
+  ] as const
+  for (const [name, value] of positive) {
+    if (!Number.isInteger(value) || value <= 0) throw new Error(`lepal-skill-explorer: ${name} must be a positive integer`)
+  }
+  if (config.reviewTimeoutMs > config.reviewTtlMs) {
+    throw new Error('lepal-skill-explorer: reviewTimeoutMs must not exceed reviewTtlMs')
+  }
+  return {
+    timeoutMs: config.reviewTimeoutMs,
+    ttlMs: config.reviewTtlMs,
+    maxCandidates: config.maxCandidates,
+    maxReviewFiles: config.maxReviewFiles,
+    maxReviewBytes: config.maxReviewBytes,
+    maxFileBytes: config.maxFileBytes,
+    maxOutputTokens: config.maxOutputTokens,
+  }
+}
+
+/** Validate one runtime create-generation configuration. */
+function createConfig(config: Config): CreateGenerationConfig {
+  const positive = [
+    ['createTimeoutMs', config.createTimeoutMs],
+    ['createTtlMs', config.createTtlMs],
+    ['createMaxInputBytes', config.createMaxInputBytes],
+    ['createMaxOutputTokens', config.createMaxOutputTokens],
+    ['createMaxContentBytes', config.createMaxContentBytes],
+  ] as const
+  for (const [name, value] of positive) {
+    if (!Number.isInteger(value) || value <= 0) throw new Error(`lepal-skill-explorer: ${name} must be a positive integer`)
+  }
+  if (config.createTimeoutMs > config.createTtlMs) {
+    throw new Error('lepal-skill-explorer: createTimeoutMs must not exceed createTtlMs')
+  }
+  return {
+    timeoutMs: config.createTimeoutMs,
+    ttlMs: config.createTtlMs,
+    maxInputBytes: config.createMaxInputBytes,
+    maxOutputTokens: config.createMaxOutputTokens,
+    maxContentBytes: config.createMaxContentBytes,
+  }
+}
+
+/** Resolve the explicit review route or the current default model. */
+function reviewRoute(ctx: Context, config: Config): { provider: string; model: string; reasoningEffort?: ReasoningEffortId } | undefined {
+  if (config.provider !== undefined && config.model !== undefined) {
+    return { provider: config.provider, model: config.model }
+  }
+  const selection = ctx.get('agentDefaultModel')?.currentSelection()
+  return selection === undefined
+    ? undefined
+    : {
+      provider: selection.provider,
+      model: selection.model,
+      ...(selection.reasoningEffort === undefined ? {} : { reasoningEffort: selection.reasoningEffort }),
+    }
+}
+
 /** Register the bundled skill and the Skill Explorer routes. */
-export function apply(ctx: Context): void {
+export function apply(ctx: Context, config: Config): void {
   ctx.skills.registerProvider(() => creatorProvider)
   ctx.skills.registerProvider(() => reviewerProvider)
+  const categories = new SkillCategoryOverrides()
+  const reviewStates = new SkillReviewStates()
+  const importReviews = new ImportReviewService({
+    config: reviewConfig(config),
+    llm: () => ctx.get('llm'),
+    route: () => reviewRoute(ctx, config),
+    instructions: async () => stripFrontmatter(await readFile(REVIEWER_BODY_URL, 'utf8')),
+  })
+  const createService = new SkillCreateService({
+    config: createConfig(config),
+    llm: () => ctx.get('llm'),
+    route: () => reviewRoute(ctx, config),
+    instructions: async () => stripFrontmatter(await readFile(SKILL_BODY_URL, 'utf8')),
+  })
+  ctx.effect(() => () => { importReviews.dispose() }, 'lepal-skill-explorer: import reviews')
+  ctx.effect(() => () => { createService.dispose() }, 'lepal-skill-explorer: create generations')
   ctx.inject(['webServer', 'connection', 'connection.authentication'], (scope) => {
-    for (const route of routes(scope)) scope.effect(() => scope.webServer.register(route), `lepal-skill-explorer: ${route.path}`)
+    for (const route of routes(scope, categories, importReviews, reviewStates, createService, config.reviewTtlMs)) {
+      scope.effect(() => scope.webServer.register(route), `lepal-skill-explorer: ${route.path}`)
+    }
   })
 }
