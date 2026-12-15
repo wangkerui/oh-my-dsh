@@ -60,6 +60,7 @@ jobs:
     env:
       LEPAL_VERSION: ${{ inputs.lepal_version }}
       PACKAGE_WINDOWS_COMPRESSION_LEVEL: ${{ inputs.compression_level }}
+      CL: ${{ vars.CL }}
       # A cold packaging cache downloads Electron, Node, and wheels; the default
       # per-download budget aborts the run on a slow egress path.
       DSH_RESOURCE_DOWNLOAD_TIMEOUT_MS: '900000'
