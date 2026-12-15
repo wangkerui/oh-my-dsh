@@ -1,0 +1,43 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/client/ui-lepal-weknora-config/README.md
+/:
+  en: 850af2adb7b8bb80
+  zh: 932ddb6af83ae6f9
+/deepseek-ai-dsh-client-ui-lepal-weknora-config:
+  en: 4d135e473b11b4f3
+  zh: 95daef6b006aec7c
+/deepseek-ai-dsh-client-ui-lepal-weknora-config/summary:
+  en: 0486c4796efd9333
+  zh: 80bb36d3849958b8
+/deepseek-ai-dsh-client-ui-lepal-weknora-config/table-of-contents:
+  en: d152484eb41ac6b4
+  zh: bdc0aa03b1945cad
+/deepseek-ai-dsh-client-ui-lepal-weknora-config/use-this-package:
+  en: b29b5965a1a72714
+  zh: e2766b9f22cbd3bf
+/deepseek-ai-dsh-client-ui-lepal-weknora-config/use-this-package/when-to-choose-it:
+  en: 89c3db37bb0e0949
+  zh: 2c51bb8b135228e1
+/deepseek-ai-dsh-client-ui-lepal-weknora-config/use-this-package/minimal-configuration:
+  en: db1b65c09192ab7b
+  zh: b7eabe16264b6341
+/deepseek-ai-dsh-client-ui-lepal-weknora-config/understand-the-implementation:
+  en: 3dfa20c228092213
+  zh: 29cf1afb580a37a2
+/deepseek-ai-dsh-client-ui-lepal-weknora-config/further-exploration:
+  en: 1b118e3a47b7ec8a
+  zh: 3add0374dff28083
+/deepseek-ai-dsh-client-ui-lepal-weknora-config/model-experience:
+  en: 260479953764ac87
+  zh: 55c3797499f8cb33
+/deepseek-ai-dsh-client-ui-lepal-weknora-config/model-experience/kv-cache-effect:
+  en: 43ae66ac4d49f985
+  zh: f42dee57efa63fe4
+/deepseek-ai-dsh-client-ui-lepal-weknora-config/known-limitations-and-deferred-work:
+  en: 0ef2056700bf089c
+  zh: f65eced113a261a6
+/deepseek-ai-dsh-client-ui-lepal-weknora-config/known-limitations-and-deferred-work/dev-note:
+  en: 83c5d54f807e0205
+  zh: 1f8cddeb92c724fb
