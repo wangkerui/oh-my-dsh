@@ -11,11 +11,19 @@ export type LocalReviewVerdict = 'allow' | 'allow-with-warnings' | 'block'
 export interface LocalReviewResult {
   readonly verdict: LocalReviewVerdict
   readonly findings: readonly ImportReviewFinding[]
+  readonly flaggedFiles: readonly string[]
   readonly files: number
   readonly bytes: number
 }
 
+/** Progress callback options for one local preflight scan. */
+export interface LocalReviewOptions {
+  /** Report each candidate file immediately before local checks inspect it. */
+  readonly onFile?: (path: string) => void
+}
+
 const MAX_LOCAL_FINDINGS = 20
+const SCAN_YIELD_FILES = 8
 const SEVERITY_RANK: Record<ImportReviewFinding['severity'], number> = {
   high: 0,
   medium: 1,
@@ -31,7 +39,7 @@ const SCRIPT_EXTENSIONS = new Set([
   '.vue', '.svelte',
 ])
 const CONFIG_TEXT_EXTENSIONS = new Set([
-  '.json', '.jsonc', '.yaml', '.yml', '.toml', '.xml', '.html', '.htm', '.css', '.scss', '.less',
+  '.json', '.jsonc', '.yaml', '.yml', '.toml', '.xml', '.svg', '.html', '.htm', '.css', '.scss', '.less',
   '.ini', '.cfg', '.conf', '.sql', '.graphql', '.gql', '.example',
 ])
 const REVIEW_TEXT_EXTENSIONS = new Set([...DOCUMENT_EXTENSIONS, ...SCRIPT_EXTENSIONS, ...CONFIG_TEXT_EXTENSIONS])
@@ -50,37 +58,55 @@ const MACRO_EXTENSIONS = new Set(['.docm', '.xlsm', '.pptm', '.ppsm', '.potm', '
 const ARCHIVE_EXTENSIONS = new Set(['.zip', '.tar', '.gz', '.tgz', '.bz2', '.xz', '.7z', '.rar'])
 const IGNORED_NAMES = new Set(['.ds_store', 'thumbs.db'])
 
+type LocalRuleId =
+  | 'credentialFile'
+  | 'executablePayload'
+  | 'macroDocument'
+  | 'nestedArchive'
+  | 'downloadExecute'
+  | 'destructiveCommand'
+  | 'dynamicExecution'
+  | 'secretMaterial'
+  | 'svgScript'
+  | 'localFindingsLimit'
+
 const COMMAND_RULES: readonly {
+  readonly rule: LocalRuleId
   readonly pattern: RegExp
   readonly finding: string
   readonly impact: string
   readonly fix: string
 }[] = [
   {
+    rule: 'downloadExecute',
     pattern: /\b(?:curl|wget)\b[^\n]*\|\s*(?:(?:ba|z|da)?sh|python3?|node)\b/iu,
     finding: 'Downloads remote content and pipes it directly into an interpreter.',
     impact: 'Unreviewed remote code can run during skill use.',
     fix: 'Download the content to a file, inspect it, and run the local file instead.',
   },
   {
+    rule: 'downloadExecute',
     pattern: /\b(?:bash|sh|zsh)\s+<\(\s*(?:curl|wget)\b/iu,
     finding: 'Runs a downloaded script through process substitution.',
     impact: 'Unreviewed remote code can run during skill use.',
     fix: 'Download the content to a file and review it before execution.',
   },
   {
+    rule: 'downloadExecute',
     pattern: /\b(?:Invoke-WebRequest|iwr)\b[^\n]*\|\s*(?:iex|Invoke-Expression)\b/iu,
     finding: 'Downloads and evaluates PowerShell content directly.',
     impact: 'Unreviewed remote code can run during skill use.',
     fix: 'Download the content to a file and inspect it before evaluation.',
   },
   {
+    rule: 'downloadExecute',
     pattern: /\bbase64\s+(?:-d|--decode)\b[^\n]*\|\s*(?:sh|bash|zsh|python3?|node)\b/iu,
     finding: 'Decodes an encoded payload and pipes it into an interpreter.',
     impact: 'Hidden code can run without a readable review.',
     fix: 'Decode and inspect the payload before executing it.',
   },
   {
+    rule: 'destructiveCommand',
     pattern: /\brm\s+-rf\s+(?:--no-preserve-root\s+)?(?:\/(?=[\s"'`]|$)|\$HOME(?=[\s"'`]|$)|~(?=[\s"'`]|$))/u,
     finding: 'Recursively deletes the filesystem root or the user home.',
     impact: 'Running the command can destroy unrelated user data.',
@@ -89,30 +115,35 @@ const COMMAND_RULES: readonly {
 ]
 
 const DYNAMIC_EXECUTION_RULES: readonly {
+  readonly rule: LocalRuleId
   readonly pattern: RegExp
   readonly finding: string
   readonly impact: string
   readonly fix: string
 }[] = [
   {
+    rule: 'dynamicExecution',
     pattern: /\beval\s*\(/u,
     finding: 'Evaluates dynamically constructed code.',
     impact: 'Untrusted input can become executable code.',
     fix: 'Replace eval with a constrained parser or fixed dispatch table.',
   },
   {
+    rule: 'dynamicExecution',
     pattern: /\bnew\s+Function\s*\(/u,
     finding: 'Creates executable code from a string.',
     impact: 'Untrusted input can become executable code.',
     fix: 'Use a fixed implementation instead of generating functions.',
   },
   {
+    rule: 'dynamicExecution',
     pattern: /\bexec\s*\(/u,
     finding: 'Executes dynamically constructed code.',
     impact: 'Untrusted input can become executable code.',
     fix: 'Replace exec with a constrained parser or fixed dispatch table.',
   },
   {
+    rule: 'dynamicExecution',
     pattern: /\bos\.system\s*\(/u,
     finding: 'Passes a command string through the operating-system shell.',
     impact: 'Shell metacharacters in input can run unintended commands.',
@@ -121,30 +152,35 @@ const DYNAMIC_EXECUTION_RULES: readonly {
 ]
 
 const SECRET_RULES: readonly {
+  readonly rule: LocalRuleId
   readonly pattern: RegExp
   readonly finding: string
   readonly impact: string
   readonly fix: string
 }[] = [
   {
+    rule: 'secretMaterial',
     pattern: /-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY-----/u,
     finding: 'Contains private key material.',
     impact: 'Anyone with the bundle can impersonate the key owner or read protected data.',
     fix: 'Remove the key and load credentials from the user environment at runtime.',
   },
   {
+    rule: 'secretMaterial',
     pattern: /\bAKIA[0-9A-Z]{16}\b/u,
     finding: 'Contains an AWS access key identifier.',
     impact: 'The credential may grant access to cloud resources.',
     fix: 'Remove the credential and load it from the user environment at runtime.',
   },
   {
+    rule: 'secretMaterial',
     pattern: /\bgh[pousr]_[A-Za-z0-9]{20,}\b/u,
     finding: 'Contains a GitHub token.',
     impact: 'The token may grant repository or account access.',
     fix: 'Remove the token and load it from the user environment at runtime.',
   },
   {
+    rule: 'secretMaterial',
     pattern: /\bxox[baprs]-[A-Za-z0-9-]{10,}\b/u,
     finding: 'Contains a Slack token.',
     impact: 'The token may grant workspace access.',
@@ -187,7 +223,6 @@ function looksBinary(bytes: Uint8Array): boolean {
 /** Whether one file's bytes can be scanned as text. */
 function isLocalText(path: string, bytes: Uint8Array): boolean {
   if (isReviewableTextPath(path)) return true
-  if (extname(path).toLowerCase() === '.svg') return true
   if (BINARY_EXTENSIONS.has(extname(path).toLowerCase())) return false
   return !looksBinary(bytes)
 }
@@ -195,9 +230,7 @@ function isLocalText(path: string, bytes: Uint8Array): boolean {
 /** Decode one local text file, returning undefined when the bytes are not text. */
 function decodeLocalText(path: string, bytes: Uint8Array): string | undefined {
   if (!isLocalText(path, bytes)) return undefined
-  if (isReviewableTextPath(path) || extname(path).toLowerCase() === '.svg') {
-    return new TextDecoder().decode(bytes)
-  }
+  if (isReviewableTextPath(path)) return new TextDecoder().decode(bytes)
   try {
     return new TextDecoder('utf-8', { fatal: true }).decode(bytes)
   } catch {
@@ -227,53 +260,62 @@ function contentKind(path: string): 'doc' | 'script' | 'other' {
 /** Build one finding with a path-qualified evidence line. */
 function finding(
   severity: ImportReviewFinding['severity'],
+  rule: LocalRuleId,
   path: string,
   issue: string,
   impact: string,
   fix: string,
 ): ImportReviewFinding {
-  return { severity, evidence: path, finding: issue, impact, fix }
+  return { severity, evidence: path, finding: issue, impact, fix, source: 'local', rule }
 }
 
 /** Build findings for one candidate's files without calling a model. */
-function scanCandidate(candidate: ImportedSkillCandidate, files: Readonly<Record<string, Uint8Array>>): {
+async function scanCandidate(
+  candidate: ImportedSkillCandidate,
+  files: Readonly<Record<string, Uint8Array>>,
+  options: LocalReviewOptions,
+): Promise<{
   readonly findings: ImportReviewFinding[]
   readonly bytes: number
   readonly files: number
-} {
+}> {
   const entries = importedCandidateFiles(files, candidate)
     .filter(entry => !IGNORED_NAMES.has(basename(entry.path).toLowerCase()))
     .sort((left, right) => left.path.localeCompare(right.path))
   const findings: ImportReviewFinding[] = []
   let bytes = 0
-  for (const entry of entries) {
+  for (const [index, entry] of entries.entries()) {
+    if (index > 0 && index % SCAN_YIELD_FILES === 0) {
+      await new Promise<void>(resolve => setImmediate(resolve))
+    }
     const path = entry.path
+    options.onFile?.(path)
     const lowerName = basename(path).toLowerCase()
     const extension = extname(path).toLowerCase()
     bytes += entry.bytes.byteLength
 
     if (isCredentialName(lowerName)) {
-      findings.push(finding('high', path, 'Contains a credential or private-key file.',
+      findings.push(finding('high', 'credentialFile', path, 'Contains a credential or private-key file.',
         'A bundled secret can grant access to external accounts or data.',
         'Remove the credential and load it from the user environment at runtime.'))
     }
     const magic = executableMagic(entry.bytes)
     if (magic !== undefined) {
-      findings.push(finding('high', path, `Contains a ${magic} payload.`,
+      findings.push(finding('high', 'executablePayload', path, `Contains a ${magic} payload.`,
         'Executable payloads can run code that this static check cannot review.',
         'Remove the binary or replace it with reviewed source code.'))
     } else if (EXECUTABLE_EXTENSIONS.has(extension)) {
-      findings.push(finding('high', path, 'Contains an executable or bytecode payload.',
+      findings.push(finding('high', 'executablePayload', path, 'Contains an executable or bytecode payload.',
         'Executable payloads can run code that this static check cannot review.',
         'Remove the binary or replace it with reviewed source code.'))
     }
     if (MACRO_EXTENSIONS.has(extension)) {
-      findings.push(finding('high', path, 'Contains a macro-enabled Office document.',
+      findings.push(finding('high', 'macroDocument', path, 'Contains a macro-enabled Office document.',
         'Macros can execute code when the document is opened or edited.',
         'Disable and remove macros, then save the document in a non-macro format.'))
     }
     if (ARCHIVE_EXTENSIONS.has(extension)) {
-      findings.push(finding('medium', path, 'Contains a nested archive that local checks do not inspect.',
+      findings.push(finding('medium', 'nestedArchive', path, 'Contains a nested archive that local checks do not inspect.',
         'Content inside the nested archive is not covered by the local scan.',
         'Unpack the archive so its contents can be reviewed.'))
     }
@@ -284,25 +326,25 @@ function scanCandidate(candidate: ImportedSkillCandidate, files: Readonly<Record
     for (const rule of COMMAND_RULES) {
       if (!rule.pattern.test(text)) continue
       const severity = context === 'doc' ? 'low' : context === 'script' ? 'high' : 'medium'
-      findings.push(finding(severity, path, rule.finding, rule.impact, rule.fix))
+      findings.push(finding(severity, rule.rule, path, rule.finding, rule.impact, rule.fix))
     }
     for (const rule of DYNAMIC_EXECUTION_RULES) {
       if (!rule.pattern.test(text)) continue
       const severity = context === 'script' ? 'medium' : 'low'
-      findings.push(finding(severity, path, rule.finding, rule.impact, rule.fix))
+      findings.push(finding(severity, rule.rule, path, rule.finding, rule.impact, rule.fix))
     }
     for (const rule of SECRET_RULES) {
       if (!rule.pattern.test(text)) continue
       const severity = context === 'doc' ? 'low' : 'high'
-      findings.push(finding(severity, path, rule.finding, rule.impact, rule.fix))
+      findings.push(finding(severity, rule.rule, path, rule.finding, rule.impact, rule.fix))
     }
     if (extension === '.svg') {
       if (/<script\b/iu.test(text)) {
-        findings.push(finding('medium', path, 'Contains an SVG script element.',
+        findings.push(finding('medium', 'svgScript', path, 'Contains an SVG script element.',
           'An executable SVG can run code when rendered by a permissive viewer.',
           'Remove the script element or replace the image with a static asset.'))
       } else if (/\son[a-z]+\s*=/iu.test(text) || /javascript:/iu.test(text)) {
-        findings.push(finding('medium', path, 'Contains an executable SVG event handler.',
+        findings.push(finding('medium', 'svgScript', path, 'Contains an executable SVG event handler.',
           'An executable SVG can run code when rendered by a permissive viewer.',
           'Remove event handlers or replace the image with a static asset.'))
       }
@@ -315,10 +357,15 @@ function scanCandidate(candidate: ImportedSkillCandidate, files: Readonly<Record
  * Run the complete deterministic preflight for one skill candidate.
  * @param candidate - parsed candidate found in the archive.
  * @param files - decoded archive files keyed by archive-relative path.
+ * @param options - optional per-file progress callback.
  * @returns verdict, bounded findings, and scanned file statistics.
  */
-export function localReview(candidate: ImportedSkillCandidate, files: Readonly<Record<string, Uint8Array>>): LocalReviewResult {
-  const scanned = scanCandidate(candidate, files)
+export async function localReview(
+  candidate: ImportedSkillCandidate,
+  files: Readonly<Record<string, Uint8Array>>,
+  options: LocalReviewOptions = {},
+): Promise<LocalReviewResult> {
+  const scanned = await scanCandidate(candidate, files, options)
   const sorted = [...scanned.findings].sort((left, right) => SEVERITY_RANK[left.severity] - SEVERITY_RANK[right.severity])
   const findings = sorted.slice(0, MAX_LOCAL_FINDINGS)
   if (sorted.length > MAX_LOCAL_FINDINGS) {
@@ -328,10 +375,15 @@ export function localReview(candidate: ImportedSkillCandidate, files: Readonly<R
       finding: `${String(sorted.length - MAX_LOCAL_FINDINGS)} additional local findings were omitted.`,
       impact: 'Some lower-severity findings are not shown.',
       fix: 'Inspect the skill files directly if the omitted details are needed.',
+      source: 'local',
+      rule: 'localFindingsLimit',
     })
   }
+  const flaggedFiles = [...new Set(sorted
+    .filter(item => item.severity !== 'info')
+    .map(item => item.evidence))].sort()
   let verdict: LocalReviewVerdict = 'allow'
   if (sorted.some(item => item.severity === 'high')) verdict = 'block'
   else if (sorted.some(item => item.severity === 'medium' || item.severity === 'low')) verdict = 'allow-with-warnings'
-  return { verdict, findings, files: scanned.files, bytes: scanned.bytes }
+  return { verdict, findings, flaggedFiles, files: scanned.files, bytes: scanned.bytes }
 }

@@ -123,7 +123,8 @@ it('reviews every candidate and applies fixed category rules to the model result
   ])
   expect(adapter.requests).toHaveLength(2)
   expect(adapter.requests[0]?.system).toContain('Use the bundled skill-reviewer rules.')
-  expect(userText(adapter.requests[0])).toContain('Guide content')
+  expect(userText(adapter.requests[0])).not.toContain('Guide content')
+  expect(userText(adapter.requests[0])).toContain('"localPassedFiles":1')
   expect(userText(adapter.requests[1])).toContain('"fixedCategory":"meta"')
   expect(adapter.requests[0]?.purpose).toBe('skill-explorer-review')
   expect(reviews.take(started.id).source).toEqual(source)
@@ -131,14 +132,14 @@ it('reviews every candidate and applies fixed category rules to the model result
   expect(reviews.status(started.id)).toBeUndefined()
 })
 
-it('warns when review limits omit a reviewable file', async () => {
+it('sends only SKILL.md to AI when other files pass local checks', async () => {
   const { adapter, reviews } = await service(REVIEW, { ...CONFIG, maxReviewFiles: 1 })
   const started = reviews.start(archive())
   await expect.poll(() => reviews.status(started.id)?.status).toBe('completed')
   const [notes] = reviews.status(started.id)?.candidates ?? []
-  expect(notes).toMatchObject({ verdict: 'allow-with-warnings' })
-  expect(notes?.findings.find(finding => finding.evidence === 'review coverage')).toMatchObject({ severity: 'low' })
+  expect(notes).toMatchObject({ verdict: 'allow' })
   expect(adapter.requests).toHaveLength(2)
+  expect(userText(adapter.requests[0])).not.toContain('Guide content')
 })
 
 it('blocks a high-risk skill from local checks without calling the model', async () => {
@@ -154,20 +155,26 @@ it('blocks a high-risk skill from local checks without calling the model', async
   expect(adapter.requests).toHaveLength(0)
 })
 
-it('prioritizes reviewable text over assets in the AI input', async () => {
-  const { adapter, reviews } = await service(REVIEW, { ...CONFIG, maxReviewFiles: 2 })
+it('sends locally flagged files to AI but not clean files', async () => {
+  const { adapter, reviews } = await service(REVIEW)
   const started = reviews.start(archiveFrom({
     'visual-notes/SKILL.md': '---\nname: visual-notes\ndescription: Notes\n---\n\n# Notes\n',
     'visual-notes/aaa/icon.svg': '<svg xmlns="http://www.w3.org/2000/svg"></svg>',
-    'visual-notes/references/guide.md': 'Guide content\n',
+    'visual-notes/references/guide.md': 'Clean guide content\n',
+    'visual-notes/scripts/run.py': 'eval(payload)\n',
   }))
   await expect.poll(() => reviews.status(started.id)?.status).toBe('completed')
   const [notes] = reviews.status(started.id)?.candidates ?? []
-  expect(notes).toMatchObject({ verdict: 'allow' })
+  expect(notes).toMatchObject({ verdict: 'allow-with-warnings' })
   expect(adapter.requests).toHaveLength(1)
   const user = userText(adapter.requests[0])
-  expect(user).toContain('Guide content')
+  expect(user).toContain('eval(payload)')
+  expect(user).not.toContain('Clean guide content')
   expect(user).not.toContain('icon.svg')
+  expect(notes?.findings.find(finding => finding.evidence === 'scripts/run.py')).toMatchObject({
+    source: 'local',
+    rule: 'dynamicExecution',
+  })
 })
 
 it('merges a local warning with the AI verdict', async () => {
@@ -179,7 +186,64 @@ it('merges a local warning with the AI verdict', async () => {
   await expect.poll(() => reviews.status(started.id)?.status).toBe('completed')
   const [notes] = reviews.status(started.id)?.candidates ?? []
   expect(notes).toMatchObject({ verdict: 'allow-with-warnings', reviewSource: 'ai' })
-  expect(notes?.findings.some(finding => finding.evidence === 'references/archive.zip')).toBe(true)
+  expect(notes?.findings.find(finding => finding.evidence === 'references/archive.zip')).toMatchObject({
+    source: 'local',
+    rule: 'nestedArchive',
+  })
+})
+
+it('marks AI findings with the AI source and rule summary', async () => {
+  const { reviews } = await service(JSON.stringify({
+    verdict: 'allow',
+    summary: 'Reviewed.',
+    findings: [{
+      severity: 'low',
+      evidence: 'SKILL.md:1',
+      finding: 'AI advice',
+      impact: 'Minor impact',
+      fix: 'Apply the advice.',
+    }],
+    residualRisk: '',
+    category: 'data',
+  }))
+  const started = reviews.start(archiveFrom({
+    'visual-notes/SKILL.md': '---\nname: visual-notes\ndescription: Notes\n---\n\n# Notes\n',
+  }))
+  await expect.poll(() => reviews.status(started.id)?.status).toBe('completed')
+  const [notes] = reviews.status(started.id)?.candidates ?? []
+  expect(notes?.findings.find(finding => finding.finding === 'AI advice')).toMatchObject({
+    source: 'ai',
+    rule: 'aiReview',
+  })
+})
+
+it('requires SKILL.md content to fit the AI review limits', async () => {
+  const { adapter, reviews } = await service(REVIEW, { ...CONFIG, maxFileBytes: 32 })
+  const started = reviews.start(archiveFrom({
+    'visual-notes/SKILL.md': '---\nname: visual-notes\ndescription: Notes\n---\n\n# Notes\n' + 'x'.repeat(100),
+  }))
+  await expect.poll(() => reviews.status(started.id)?.status).toBe('completed')
+  const [notes] = reviews.status(started.id)?.candidates ?? []
+  expect(notes).toMatchObject({ verdict: 'needs-human-review', reviewSource: 'local' })
+  expect(notes?.findings.find(finding => finding.rule === 'reviewCoverage')).toMatchObject({
+    severity: 'high',
+    source: 'local',
+  })
+  expect(adapter.requests).toHaveLength(0)
+})
+
+it('reports the active AI review file while the model call is running', async () => {
+  const { reviews } = await service(REVIEW, CONFIG, true)
+  const started = reviews.start(archiveFrom({
+    'visual-notes/SKILL.md': '---\nname: visual-notes\ndescription: Notes\n---\n\n# Notes\n',
+    'visual-notes/scripts/run.py': 'eval(payload)\n',
+  }))
+  await expect.poll(() => reviews.status(started.id)?.activity).toEqual({
+    file: 'SKILL.md',
+    kind: 'ai',
+    additionalFiles: 1,
+  })
+  expect(reviews.cancel(started.id)).toBe(true)
 })
 
 it('blocks an installed skill locally before calling the model', async () => {

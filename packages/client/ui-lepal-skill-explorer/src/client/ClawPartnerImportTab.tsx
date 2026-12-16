@@ -23,11 +23,19 @@ import {
 } from './api.ts'
 import { aiCategoryChoices } from './categories.ts'
 import { ResultNotice, writeResultFromImport, type WriteResult } from './feedback.tsx'
-import { GuidedFormHeading, ImportTargetFields, ResultStep, ReviewCandidateItem, ReviewRow } from './forms.tsx'
+import {
+  GuidedFormHeading,
+  ImportTargetFields,
+  ResultStep,
+  ReviewActivityLine,
+  ReviewCandidateItem,
+  ReviewRow,
+} from './forms.tsx'
 import type { SkillExplorerKey } from './locales.ts'
 import css from './panel.module.css'
 
 type Translate = (key: SkillExplorerKey) => string
+const REVIEW_POLL_MS = 250
 
 /** One selectable candidate; previewing never changes the selection. */
 function CandidateRow({ skill, t, selected, active, onToggle, onPreview }: {
@@ -171,7 +179,7 @@ export function ClawPartnerImportTab({ t, active, cwd, workspaces, userRoot, onW
           error: reason instanceof Error ? reason.message : t('form.reviewFailed'),
         })
       })
-    }, 600)
+    }, REVIEW_POLL_MS)
     return () => {
       cancelled = true
       clearTimeout(timer)
@@ -435,6 +443,7 @@ export function ClawPartnerImportTab({ t, active, cwd, workspaces, userRoot, onW
           <div>
             <p className={css.reviewProgressTitle}>{t('form.reviewing')}</p>
             <p className={css.formSectionHint}>{t('form.reviewingHint')}</p>
+            <ReviewActivityLine t={t} activity={review.activity} />
             <progress aria-label={t('form.reviewing')} max={review.total} value={review.completed} />
             <p className={css.reviewProgressCount}>{t('form.reviewProgress')
               .replace('{completed}', String(review.completed))

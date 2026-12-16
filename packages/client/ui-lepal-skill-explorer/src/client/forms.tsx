@@ -229,6 +229,7 @@ const SKILL_NAME_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u
 const DEFAULT_CREATE_CONTENT = '# New skill\n\n## Workflow\n\n1. '
 const GENERATION_STAGES = ['analyzing', 'generating', 'validating'] as const
 const REVIEW_FILE_ROWS = 200
+const REVIEW_POLL_MS = 250
 
 /** Shared review job state, polling, classification choices, and cleanup. */
 function useReviewTask(t: Translate) {
@@ -256,7 +257,7 @@ function useReviewTask(t: Translate) {
           error: reason instanceof Error ? reason.message : t('form.reviewFailed'),
         })
       })
-    }, 600)
+    }, REVIEW_POLL_MS)
     return () => {
       cancelled = true
       clearTimeout(timer)
@@ -1000,6 +1001,50 @@ function severityTone(severity: ReviewedImportCandidate['findings'][number]['sev
   }
 }
 
+const REVIEW_RULE_KEYS: Readonly<Record<string, SkillExplorerKey>> = {
+  aiReview: 'review.rule.aiReview',
+  localCheck: 'review.rule.localCheck',
+  credentialFile: 'review.rule.credentialFile',
+  executablePayload: 'review.rule.executablePayload',
+  macroDocument: 'review.rule.macroDocument',
+  nestedArchive: 'review.rule.nestedArchive',
+  downloadExecute: 'review.rule.downloadExecute',
+  destructiveCommand: 'review.rule.destructiveCommand',
+  dynamicExecution: 'review.rule.dynamicExecution',
+  secretMaterial: 'review.rule.secretMaterial',
+  svgScript: 'review.rule.svgScript',
+  localFindingsLimit: 'review.rule.localFindingsLimit',
+  reviewCoverage: 'review.rule.reviewCoverage',
+}
+
+function reviewFindingSource(finding: ReviewedImportCandidate['findings'][number]): 'local' | 'ai' {
+  return finding.source ?? 'ai'
+}
+
+function reviewRuleSummary(finding: ReviewedImportCandidate['findings'][number], t: Translate): string {
+  const source = reviewFindingSource(finding)
+  const raw = finding.rule ?? (source === 'ai' ? 'aiReview' : 'localCheck')
+  const key = REVIEW_RULE_KEYS[raw]
+  return key === undefined ? raw : t(key)
+}
+
+/** One-line current file and check type for a running review job. */
+export function ReviewActivityLine({ t, activity }: {
+  readonly t: Translate
+  readonly activity: ImportReviewSnapshot['activity']
+}) {
+  if (activity === undefined) return null
+  const kind = t(activity.kind === 'local' ? 'review.activity.local' : 'review.activity.ai')
+  const more = activity.additionalFiles === undefined || activity.additionalFiles === 0
+    ? undefined
+    : t('review.activity.more').replace('{count}', String(activity.additionalFiles))
+  return <p className={css.reviewActivity} data-dsh-part="review-activity" title={activity.file}>
+    <span className={css.reviewActivityKind} data-kind={activity.kind}>{kind}</span>
+    <code className={css.reviewActivityFile}>{activity.file}</code>
+    {more === undefined ? null : <span className={css.reviewActivityMore}>{more}</span>}
+  </p>
+}
+
 /** One reviewed candidate with its editable category and findings. */
 export function ReviewCandidate({ t, candidate, categories, selected, disabled, onCategory }: {
   readonly t: Translate
@@ -1043,15 +1088,25 @@ export function ReviewCandidate({ t, candidate, categories, selected, disabled, 
       <summary>{t('form.reviewFindings')} · {candidate.findings.length}</summary>
       {candidate.findings.length === 0
         ? <p className={css.reviewEmpty}>{t('form.reviewNoFindings')}</p>
-        : <ul className={css.reviewFindings}>{candidate.findings.map((finding, index) => <li key={`${finding.evidence}-${index}`}>
-          <div className={css.reviewFindingHead}>
-            <Tag tone={severityTone(finding.severity)}>{t(`review.severity.${finding.severity}`)}</Tag>
-            <code>{finding.evidence}</code>
-          </div>
-          <p>{finding.finding}</p>
-          {finding.impact === '' ? null : <p className={css.reviewFindingMeta}>{finding.impact}</p>}
-          {finding.fix === '' ? null : <p className={css.reviewFindingFix}>{finding.fix}</p>}
-        </li>)}</ul>}
+        : <ul className={css.reviewFindings}>{candidate.findings.map((finding, index) => {
+          const source = reviewFindingSource(finding)
+          return <li key={`${finding.evidence}-${index}`}>
+            <div className={css.reviewFindingHead}>
+              <Tag tone={severityTone(finding.severity)}>{t(`review.severity.${finding.severity}`)}</Tag>
+              <Tag tone={source === 'local' ? 'neutral' : 'info'}>
+                {t(source === 'local' ? 'review.source.local' : 'review.source.ai')}
+              </Tag>
+              <code>{finding.evidence}</code>
+            </div>
+            <p className={css.reviewFindingRule}>
+              <span className={css.reviewFindingRuleLabel}>{t('review.ruleLabel')}</span>
+              <span>{reviewRuleSummary(finding, t)}</span>
+            </p>
+            <p>{finding.finding}</p>
+            {finding.impact === '' ? null : <p className={css.reviewFindingMeta}>{finding.impact}</p>}
+            {finding.fix === '' ? null : <p className={css.reviewFindingFix}>{finding.fix}</p>}
+          </li>
+        })}</ul>}
     </details>
     {candidate.residualRisk === '' ? null
       : <p className={css.reviewResidual}><strong>{t('form.reviewResidualRisk')}:</strong> {candidate.residualRisk}</p>}
@@ -1115,6 +1170,7 @@ function ReviewStep({ t, review, reviewError, starting, busy, skipConfirm, actio
       <div>
         <p className={css.reviewProgressTitle}>{t('form.reviewing')}</p>
         <p className={css.formSectionHint}>{t('form.reviewingHint')}</p>
+        <ReviewActivityLine t={t} activity={review.activity} />
         <progress aria-label={t('form.reviewing')} max={review.total} value={review.completed} />
         <p className={css.reviewProgressCount}>{t('form.reviewProgress')
           .replace('{completed}', String(review.completed))

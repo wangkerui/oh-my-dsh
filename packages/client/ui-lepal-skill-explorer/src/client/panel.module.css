@@ -1174,6 +1174,48 @@
   line-height: 17px;
 }
 
+.reviewProgress > div {
+  flex: 1;
+  min-width: 0;
+}
+
+.reviewActivity {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  min-width: 0;
+  margin: 4px 0 0;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 11px;
+  line-height: 17px;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.reviewActivityKind {
+  flex: none;
+  color: var(--dsw-alias-label-primary);
+  font-weight: 500;
+}
+
+.reviewActivityKind[data-kind='ai'] {
+  color: var(--dsw-alias-state-business-primary);
+}
+
+.reviewActivityFile {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--dsw-alias-label-primary);
+  font-family: var(--ds-font-family-code);
+  font-size: 10px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.reviewActivityMore {
+  flex: none;
+}
+
 .createStages {
   display: flex;
   flex-direction: column;
@@ -1420,6 +1462,20 @@
 
 .reviewFindingFix {
   color: var(--dsw-alias-label-primary) !important;
+}
+
+.reviewFindings .reviewFindingRule {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+  margin: 5px 0 0;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 10px;
+  line-height: 15px;
+}
+
+.reviewFindingRuleLabel {
+  font-weight: 500;
 }
 
 @keyframes review-spin {

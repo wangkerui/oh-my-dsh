@@ -392,6 +392,8 @@ export interface ImportReviewFinding {
   readonly finding: string
   readonly impact: string
   readonly fix: string
+  readonly source?: 'local' | 'ai'
+  readonly rule?: string
 }
 
 /** One candidate after skill-reviewer and purpose classification. */
@@ -409,6 +411,13 @@ export interface ReviewedImportCandidate {
   readonly reviewSource?: 'ai' | 'local'
 }
 
+/** Current file-level progress reported by a running review task. */
+export interface ReviewActivity {
+  readonly file: string
+  readonly kind: 'local' | 'ai'
+  readonly additionalFiles?: number
+}
+
 /** Polled state of one Host review task. */
 export interface ImportReviewSnapshot {
   readonly id: string
@@ -417,6 +426,7 @@ export interface ImportReviewSnapshot {
   readonly total: number
   readonly candidates: readonly ReviewedImportCandidate[]
   readonly error?: string
+  readonly activity?: ReviewActivity
 }
 
 /**

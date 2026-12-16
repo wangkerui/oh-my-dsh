@@ -61,6 +61,36 @@ it('lists and imports ClawPartner skills in the assembled panel at desktop and n
   let updateReviewBody: unknown
   let updateCommitBody: unknown
   let reviewedCategories: Record<string, string> = {}
+  let importReviewPhase: 'local' | 'ai' | 'done' = 'local'
+  const completedImportReview = {
+    id: 'review-e2e', status: 'completed', completed: 1, total: 1, candidates: [{
+      name: 'reviewed-skill',
+      description: 'A reviewed import',
+      files: ['SKILL.md', 'references/guide.md'],
+      verdict: 'allow-with-warnings',
+      summary: 'One informational finding.',
+      findings: [{
+        severity: 'info',
+        evidence: 'SKILL.md:4',
+        finding: 'Example finding',
+        impact: 'No material impact.',
+        fix: 'Clarify the instruction.',
+        source: 'ai',
+        rule: 'aiReview',
+      }, {
+        severity: 'medium',
+        evidence: 'references/guide.md',
+        finding: 'Local rule example',
+        impact: 'Example local impact.',
+        fix: 'Example local fix.',
+        source: 'local',
+        rule: 'nestedArchive',
+      }],
+      residualRisk: 'Static review only.',
+      category: 'data',
+      categorySource: 'llm',
+    }],
+  }
   await page.route('**/api/lepal-skill-explorer/clawpartner/read**', async (route) => {
     const url = new URL(route.request().url())
     const candidate = candidates.find(skill => skill.name === url.searchParams.get('name'))
@@ -142,23 +172,20 @@ it('lists and imports ClawPartner skills in the assembled panel at desktop and n
   })
   await page.route('**/api/lepal-skill-explorer/import/review/start', async (route) => {
     await route.fulfill({ json: {
-      id: 'review-e2e', status: 'completed', completed: 1, total: 1, candidates: [{
-        name: 'reviewed-skill',
-        description: 'A reviewed import',
-        files: ['SKILL.md', 'references/guide.md'],
-        verdict: 'allow-with-warnings',
-        summary: 'One informational finding.',
-        findings: [{
-          severity: 'info',
-          evidence: 'SKILL.md:4',
-          finding: 'Example finding',
-          impact: 'No material impact.',
-          fix: 'Clarify the instruction.',
-        }],
-        residualRisk: 'Static review only.',
-        category: 'data',
-        categorySource: 'llm',
-      }],
+      id: 'review-e2e', status: 'running', completed: 0, total: 1, candidates: [],
+      activity: { file: 'templates/icon.svg', kind: 'local' },
+    } })
+  })
+  await page.route('**/api/lepal-skill-explorer/import/review/status**', async (route) => {
+    if (importReviewPhase === 'done') {
+      await route.fulfill({ json: completedImportReview })
+      return
+    }
+    await route.fulfill({ json: {
+      id: 'review-e2e', status: 'running', completed: 0, total: 1, candidates: [],
+      activity: importReviewPhase === 'local'
+        ? { file: 'templates/icon.svg', kind: 'local' }
+        : { file: 'SKILL.md', kind: 'ai', additionalFiles: 1 },
     } })
   })
   await page.route('**/api/lepal-skill-explorer/import/review/commit', async (route) => {
@@ -431,9 +458,32 @@ it('lists and imports ClawPartner skills in the assembled panel at desktop and n
   })
   await panel.getByRole('button', { name: 'Continue', exact: true }).click()
   await panel.getByRole('button', { name: 'Continue', exact: true }).click()
+  const reviewActivity = panel.locator('[data-dsh-part="review-activity"]')
+  await reviewActivity.filter({ hasText: 'templates/icon.svg' }).waitFor()
+  if (webSnapshotMode() === 'refresh') {
+    const directory = fileURLToPath(new URL('../../../.artifacts/screenshots/lepal-clawpartner', import.meta.url))
+    await page.screenshot({ path: join(directory, 'import-progress-local-390-dark.png'), animations: 'disabled' })
+  }
+  importReviewPhase = 'ai'
+  await reviewActivity.filter({ hasText: 'SKILL.md' }).waitFor()
+  if (webSnapshotMode() === 'refresh') {
+    const directory = fileURLToPath(new URL('../../../.artifacts/screenshots/lepal-clawpartner', import.meta.url))
+    await page.screenshot({ path: join(directory, 'import-progress-ai-390-dark.png'), animations: 'disabled' })
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.emulateMedia({ colorScheme: 'light' })
+    await expect.poll(() => page.evaluate(() => document.body.hasAttribute('data-ds-dark-theme'))).toBe(false)
+    await page.screenshot({ path: join(directory, 'import-progress-ai-1440-light.png'), animations: 'disabled' })
+    await page.setViewportSize({ width: 390, height: 900 })
+    await page.emulateMedia({ colorScheme: 'dark' })
+    await expect.poll(() => page.evaluate(() => document.body.hasAttribute('data-ds-dark-theme'))).toBe(true)
+  }
+  importReviewPhase = 'done'
   await panel.getByText('reviewed-skill', { exact: true }).waitFor()
   expect(await panel.getByLabel('Purpose category reviewed-skill', { exact: true }).inputValue()).toBe('data')
   expect(await panel.getByText('Example finding', { exact: true }).isVisible()).toBe(true)
+  expect(await panel.getByText('Local rule example', { exact: true }).isVisible()).toBe(true)
+  expect(await panel.getByText('AI semantic review', { exact: true }).isVisible()).toBe(true)
+  expect(await panel.getByText('Nested archive', { exact: true }).isVisible()).toBe(true)
   for (const [width, colorScheme] of [[1440, 'light'], [390, 'dark']] as const) {
     await page.setViewportSize({ width, height: 900 })
     await page.emulateMedia({ colorScheme })
@@ -443,6 +493,11 @@ it('lists and imports ClawPartner skills in the assembled panel at desktop and n
       const directory = fileURLToPath(new URL('../../../.artifacts/screenshots/lepal-clawpartner', import.meta.url))
       await page.screenshot({ path: join(directory, `import-review-${width}-${colorScheme}.png`), animations: 'disabled' })
     }
+  }
+  await panel.getByText('Local rule example', { exact: true }).scrollIntoViewIfNeeded()
+  if (webSnapshotMode() === 'refresh') {
+    const directory = fileURLToPath(new URL('../../../.artifacts/screenshots/lepal-clawpartner', import.meta.url))
+    await page.screenshot({ path: join(directory, 'import-review-findings-390-dark.png'), animations: 'disabled' })
   }
   await panel.getByLabel('Purpose category reviewed-skill', { exact: true }).selectOption('meta')
   await panel.getByRole('button', { name: 'Import', exact: true }).click()

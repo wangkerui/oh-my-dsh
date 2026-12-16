@@ -2,7 +2,7 @@
 /** Create and import tabs are wired to the mutation routes. */
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
-import { ReviewCandidate } from '../src/client/forms.tsx'
+import { ReviewActivityLine, ReviewCandidate } from '../src/client/forms.tsx'
 import { SkillExplorerPanel } from '../src/client/panel.tsx'
 
 const t = (key: string): string => key
@@ -242,10 +242,11 @@ it('polls a running review and renders its findings', async () => {
     verdict: 'allow-with-warnings', summary: 'One advisory finding.',
     findings: [{
       severity: 'info', evidence: 'SKILL.md:4', finding: 'Finding detail',
-      impact: 'Low impact', fix: 'Clarify the instruction',
+      impact: 'Low impact', fix: 'Clarify the instruction', source: 'ai', rule: 'aiReview',
     }],
     residualRisk: 'Static review only.', category: 'data', categorySource: 'llm',
   }
+  let polls = 0
   const fetch = vi.fn(async (input: string) => {
     if (input.includes('/list')) return Response.json({
       cwd: '/workspace', userRoot: '/home/user/.lepal/skills', complete: true, groups: [],
@@ -253,7 +254,15 @@ it('polls a running review and renders its findings', async () => {
     })
     if (input.includes('/review/start')) return Response.json({
       id: 'review-poll', status: 'running', completed: 0, total: 1, candidates: [],
+      activity: { file: 'scripts/run.py', kind: 'local' },
     })
+    if (input.includes('/review/status')) {
+      polls += 1
+      if (polls === 1) return Response.json({
+        id: 'review-poll', status: 'running', completed: 0, total: 1, candidates: [],
+        activity: { file: 'scripts/run.py', kind: 'local' },
+      })
+    }
     return Response.json({
       id: 'review-poll', status: 'completed', completed: 1, total: 1, candidates: [candidate],
     })
@@ -267,10 +276,14 @@ it('polls a running review and renders its findings', async () => {
   await waitFor(() => { expect(screen.getByRole('button', { name: 'form.next' })).toHaveProperty('disabled', false) })
   fireEvent.click(screen.getByRole('button', { name: 'form.next' }))
   fireEvent.click(screen.getByRole('button', { name: 'form.next' }))
+  await screen.findByText('scripts/run.py')
+  expect(screen.getByText('review.activity.local')).toBeTruthy()
   await screen.findByText('polled-skill', {}, { timeout: 3_000 })
   expect(screen.getByText('Finding detail')).toBeTruthy()
   expect(screen.getByText('Low impact')).toBeTruthy()
   expect(screen.getByText('Static review only.')).toBeTruthy()
+  expect(screen.getByText('review.source.ai')).toBeTruthy()
+  expect(screen.getByText('review.rule.aiReview')).toBeTruthy()
 })
 
 it('allows importing a blocked review but marks the result unapproved', async () => {
@@ -380,8 +393,30 @@ it('limits the reviewed file list shown for a large bundle', () => {
   const files = Array.from({ length: 205 }, (_, index) => `file-${index}.txt`)
   render(<ReviewCandidate t={t} candidate={{
     name: 'large-skill', description: 'Large bundle', files, verdict: 'allow',
-    summary: 'No findings.', findings: [], residualRisk: '', category: 'data', categorySource: 'llm',
+    summary: 'No findings.', residualRisk: '', category: 'data', categorySource: 'llm',
+    findings: [{
+      severity: 'medium', evidence: 'SKILL.md', finding: 'Local issue',
+      impact: 'Local impact', fix: 'Local fix', source: 'local', rule: 'dynamicExecution',
+    }, {
+      severity: 'low', evidence: 'scripts/run.py', finding: 'AI issue',
+      impact: 'AI impact', fix: 'AI fix', source: 'ai', rule: 'aiReview',
+    }],
   }} categories={['data']} selected="data" disabled={false} onCategory={vi.fn()} />)
   expect(screen.getAllByText(/^file-\d+\.txt$/u)).toHaveLength(200)
   expect(screen.getByText('form.reviewFilesTruncated')).toBeTruthy()
+  expect(screen.getByText('review.source.local')).toBeTruthy()
+  expect(screen.getByText('review.source.ai')).toBeTruthy()
+  expect(screen.getByText('review.rule.dynamicExecution')).toBeTruthy()
+  expect(screen.getByText('review.rule.aiReview')).toBeTruthy()
+})
+
+it('shows the current AI review file and optional additional file count', () => {
+  const { rerender } = render(<ReviewActivityLine t={t} activity={{
+    file: 'SKILL.md', kind: 'ai', additionalFiles: 2,
+  }} />)
+  expect(screen.getByText('SKILL.md')).toBeTruthy()
+  expect(screen.getByText('review.activity.ai')).toBeTruthy()
+  expect(screen.getByText('review.activity.more')).toBeTruthy()
+  rerender(<ReviewActivityLine t={t} activity={undefined} />)
+  expect(screen.queryByText('SKILL.md')).toBeNull()
 })

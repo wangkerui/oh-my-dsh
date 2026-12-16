@@ -73,7 +73,16 @@ function parseFinding(value: unknown): ImportReviewFinding {
   if (evidence === undefined || text === undefined || impact === undefined || fix === undefined) {
     throw new Error('skill review state is invalid')
   }
-  return { severity, evidence, finding: text, impact, fix }
+  const rawSource = finding.source
+  if (rawSource !== undefined && rawSource !== 'local' && rawSource !== 'ai') {
+    throw new Error('skill review state is invalid')
+  }
+  const source = rawSource === 'local' ? 'local' : 'ai'
+  const rawRule = string(finding.rule)
+  let rule: string
+  if (rawRule === undefined || rawRule.trim() === '') rule = source === 'ai' ? 'aiReview' : 'localCheck'
+  else rule = rawRule.slice(0, 64)
+  return { severity, evidence, finding: text, impact, fix, source, rule }
 }
 
 function parseRecord(value: unknown): SkillReviewRecord {
