@@ -47,8 +47,6 @@ const manifest: DshPackageManifest = {
 
 `DshBundleManifest.listedByDefault` is an optional boolean, defaulting to true. False hides an installation-carried bundle from the default GUI lists until the profile enables or installs it; the management inventory remains complete. [Plugin Manager](../../client/ui-plugin-manager/README.md#use-this-package) owns the display and explicit activation paths.
 
-`DshProfileManifest.defaultOptionalBundles` records optional bundles whose shipped default has been applied to a profile. App-boot enables each newly shipped default once, so omitting a bundle later keeps it off.
-
 The following metadata fields are optional. Omitting them leaves the format version or compatible host versions undeclared; readers do not infer defaults.
 
 | Field | Meaning |

@@ -88,4 +88,5 @@ Windows 命令在 Windows 环境执行。如果打包主机无法访问 GitHub�
 - [LEPAL_DESKTOP_WORKTREE_CACHE.zh.md](LEPAL_DESKTOP_WORKTREE_CACHE.zh.md) — 复用主工作根的 Electron 与 Desktop pnpm 缓存。
 - [LEPAL_MACOS_PACKAGING_ENVIRONMENT.zh.md](LEPAL_MACOS_PACKAGING_ENVIRONMENT.zh.md) — C++ 头文件、Electron 归档与主运行时缓存的 macOS 主机绕过方法。
 - [LEPAL_UPSTREAM_MERGE.zh.md](LEPAL_UPSTREAM_MERGE.zh.md) — 解决上游合并冲突、验证与 PR 交付。
+- [LEPAL_PLUGIN_EXCEPTIONS.zh.md](LEPAL_PLUGIN_EXCEPTIONS.zh.md) — 默认启用的可选插件、隐藏的官方连接器目录和内置内部插件索引。
 - [LePal P0 Agent Note](../.agents/notes/implemented/architecture/2026-11-29-lepal-p0-independent-brand.zh.md) — 理由与备选方案。

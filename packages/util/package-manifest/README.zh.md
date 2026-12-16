@@ -47,8 +47,6 @@ const manifest: DshPackageManifest = {
 
 `DshBundleManifest.listedByDefault` 为可选布尔值，默认为 true。false 使随安装提供的组合包在 profile 启用或安装它之前不出现在默认 GUI 列表中；管理清单仍保持完整。[插件管理页](../../client/ui-plugin-manager/README.zh.md#use-this-package)管理展示与显式启用入口。
 
-`DshProfileManifest.defaultOptionalBundles` 记录已经应用过随附默认值的可选组合包。App-boot 对每个新随附的默认值只启用一次，因此之后省略该组合包会保持关闭。
-
 以下元数据字段均可选。省略时，格式版本或兼容的宿主版本保持未声明状态；读取方不推断默认值。
 
 | 字段 | 含义 |
