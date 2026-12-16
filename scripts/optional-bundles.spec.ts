@@ -109,6 +109,12 @@ describe('optional bundles', () => {
     expect(OPTIONAL_BUNDLES).not.toContain('@deepseek-ai/dsh-experimental-inspector')
   })
 
+  it('configures a built-in internal index source for the plugin market', () => {
+    const composed = composeEntries([...shipped, bundle('@deepseek-ai/dsh-experimental-plugin-market-bundle').patches])
+    const market = composed.find(row => row.id === 'plugin-market')
+    expect(market?.config).toMatchObject({ indexes: [expect.stringMatching(/^https:\/\/\S+$/u)] })
+  })
+
   it.each(['web', 'desktop'] as const)('requires explicit selection of Timeline on %s', (surface) => {
     const name = '@deepseek-ai/dsh-timeline'
     const layers = profileLayers(surface)

@@ -19,7 +19,12 @@ function translator(dictionary: Record<ConnectorsLocaleKey, string>): Connectors
 
 type TabState = Pick<ConnectorsState, 'status' | 'connectors'> & Partial<ConnectorsState>
 
-function renderTab(state: TabState, version: string | undefined, language = 'en', showOfficialConnectors = true) {
+function renderTab(
+  state: TabState,
+  version: string | undefined,
+  language = 'en',
+  showOfficialConnectors: boolean | 'default' = true,
+) {
   const full = (next: TabState): ConnectorsState => ({ busy: [], failed: null, ...next })
   const store = createSnapshotStore<ConnectorsState>(full(state))
   const locale = createSnapshotStore({ active: language })
@@ -36,7 +41,10 @@ function renderTab(state: TabState, version: string | undefined, language = 'en'
     openPage: vi.fn<PluginTabProps['openPage']>(), closePage: vi.fn<PluginTabProps['closePage']>(),
   }
   const props = {
-    t: translator(en), version, showOfficialConnectors, ...actions,
+    t: translator(en),
+    version,
+    ...(showOfficialConnectors === 'default' ? {} : { showOfficialConnectors }),
+    ...actions,
     useConnectors: bindSnapshotSelector(store), useLocale: bindSnapshotSelector(locale),
   } as ConnectorsTabProps
   // The Plugins page, reduced to the key of the tab's own page: it passes back the key the tab opened until the tab closes it.
@@ -61,7 +69,9 @@ const labels = (scope: HTMLElement): Array<string | null> => [...scope.querySele
 const setView = expect.any(Function) as ConnectorsActionOwnerProps['setView']
 
 it('hides the official connector catalog by default while keeping the actions and custom servers section', () => {
-  const { actions } = renderTab({ status: 'ready', connectors: { '@deepseek-ai/dsh-feishu': 'enabled' } }, '1.2.3', 'en', false)
+  const { actions } = renderTab(
+    { status: 'ready', connectors: { '@deepseek-ai/dsh-feishu': 'enabled' } }, '1.2.3', 'en', 'default',
+  )
   expect(screen.queryByRole('heading', { name: en.official })).toBeNull()
   expect(document.querySelectorAll('[data-connector]')).toHaveLength(0)
   expect(actions.renderSlot).toHaveBeenCalledWith('connectors.actions', { setView })
