@@ -51,7 +51,7 @@ AI 分类只能返回固定目录中的 id：`meta`、`office`、`content`、`da
 
 创建向导保留手动填写，但默认由 skill-creator 生成：用户描述工作流，Host 向默认模型请求结构化草稿，之后可以用补充要求继续优化。手动与生成草稿都进入与导入一致的最后 AI 评审和分类步骤。Host 在内存中保留同一份候选来源，只在确认后写入；评审失败、跳过或未通过时结果保持禁用。编辑也复用该步骤：Host 把现有资源和修改后的 SKILL.md 打包评审，提交时只使用保留的评审版本。通过的编辑自动启用技能；未通过或跳过的编辑仍会保存，但强制禁用。
 
-用途分类由 Host 裁决。可写技能的 `category` frontmatter 显式分类优先于固定名称规则：`skill-` 开头的名称归为元技能，`office` 开头的名称归为通用办公；其他名称保持未分类，直到出现显式选择或评审分类。展示顺序为 `data`、`research`、`office`、`automation`、`content`、`development`、`collaboration`、`other`、`meta`，随后是自定义分类和 `unclassified`。只读技能的分类选择写入 `$DSH_HOME/skill-explorer/categories.json`，不修改 provider 文件；写入串行化，避免覆盖同一文件里的其他分类。浏览器半边注册侧栏行、带 key 的中心页、按用途分组的卡片式技能库、分类筛选与编辑器，以及引导式子页面。保存位置先通过全局/工作区引导卡片选择，再显式选择工作区。卡片显示简要技能描述；其他详情默认隐藏在信息 HoverCard 中，触屏和键盘用户可以点击固定；删除与二次确认位于卡片更多菜单。
+用途分类由 Host 裁决。可写技能的 `category` frontmatter 显式分类优先于固定名称规则：`skill-` 开头的名称以及 `personalized-pages`、`official-plugins` 归为元技能，`office` 开头的名称归为通用办公；其他名称保持未分类，直到出现显式选择或评审分类。展示顺序为 `data`、`research`、`office`、`automation`、`content`、`development`、`collaboration`、`other`、`meta`，随后是自定义分类和 `unclassified`。只读技能的分类选择写入 `$DSH_HOME/skill-explorer/categories.json`，不修改 provider 文件；写入串行化，避免覆盖同一文件里的其他分类。浏览器半边注册侧栏行、带 key 的中心页、按用途分组的卡片式技能库、分类筛选与编辑器，以及引导式子页面。保存位置先通过全局/工作区引导卡片选择，再显式选择工作区。卡片显示简要技能描述；其他详情默认隐藏在信息 HoverCard 中，触屏和键盘用户可以点击固定。导出和用途分类子菜单位于卡片更多菜单；可写技能的删除与二次确认也位于其中。信息详情不再展示用途分类。卡片按钮仍命名为 AI 评审，分类随该操作后台执行。
 
 </details>
 

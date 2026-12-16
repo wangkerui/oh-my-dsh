@@ -266,12 +266,14 @@ it('lists and imports ClawPartner skills in the assembled panel at desktop and n
   await panel.getByRole('button', { name: 'Refresh', exact: true }).click()
   const editableRow = panel.locator('[data-dsh-part="skill-row"]').filter({ hasText: 'editable-skill' })
   await editableRow.waitFor()
-  for (const name of ['Export', 'Edit']) {
+  for (const name of ['Edit']) {
     const button = editableRow.getByRole('button', { name, exact: true })
     await button.waitFor()
     expect(await button.isEnabled()).toBe(true)
   }
   await editableRow.getByRole('button', { name: 'More actions', exact: true }).click()
+  await page.getByRole('menuitem', { name: 'Export', exact: true }).waitFor()
+  await page.getByRole('menuitem', { name: 'Category', exact: true }).waitFor()
   await page.getByRole('menuitem', { name: 'Delete', exact: true }).waitFor()
   if (webSnapshotMode() === 'refresh') {
     const directory = fileURLToPath(new URL('../../../.artifacts/screenshots/lepal-clawpartner', import.meta.url))
@@ -324,20 +326,21 @@ it('lists and imports ClawPartner skills in the assembled panel at desktop and n
     await expect.poll(() => page.evaluate(() => document.body.hasAttribute('data-ds-dark-theme'))).toBe(false)
     await editableRow.scrollIntoViewIfNeeded()
   }
-  expect(await editableRow.getByLabel('Category', { exact: true }).inputValue()).toBe('__automatic__')
+  await editableRow.getByText(createdBody.path, { exact: true }).waitFor()
   if (webSnapshotMode() === 'refresh') {
     const directory = fileURLToPath(new URL('../../../.artifacts/screenshots/lepal-clawpartner', import.meta.url))
     await page.screenshot({ path: join(directory, 'category-editor-1440-light.png'), animations: 'disabled' })
   }
-  await editableRow.getByLabel('Category', { exact: true }).selectOption('meta')
+  await editableRow.getByRole('button', { name: 'More actions', exact: true }).click()
+  await page.getByRole('menuitem', { name: 'Category', exact: true }).click()
+  await page.getByRole('menuitem', { name: 'Meta skills', exact: true }).click()
   await expect.poll(() => panel.locator('[data-category="meta"]').getAttribute('data-count')).toBe('3')
   expect(await panel.locator('button[data-category]').evaluateAll(buttons => buttons.map(button => button.getAttribute('data-category'))))
     .toEqual(['all', 'office', 'meta'])
-  expect(await editableRow.getByLabel('Category', { exact: true }).count()).toBe(0)
   await editableRow.getByRole('button', { name: 'Details', exact: true }).click()
-  expect(await editableRow.getByLabel('Category', { exact: true }).inputValue()).toBe('meta')
+  await editableRow.getByText(createdBody.path, { exact: true }).waitFor()
+  expect(await editableRow.getByText('Meta skills', { exact: true }).count()).toBe(0)
   await editableRow.getByRole('button', { name: 'Hide details', exact: true }).click()
-  expect(await editableRow.getByLabel('Category', { exact: true }).count()).toBe(0)
   await panel.locator('[data-dsh-part="skill-list"]').evaluate((element) => { element.scrollTop = 0 })
   for (const width of [390, 1440]) {
     await page.setViewportSize({ width, height: 900 })

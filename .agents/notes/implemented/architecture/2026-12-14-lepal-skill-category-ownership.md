@@ -19,7 +19,7 @@ Writability covers the four roots the Explorer scans: project and user `.dsh/ski
 Category resolution has this precedence:
 
 1. An explicit category on a writable skill, or a read-only override.
-2. The fixed name rule: `skill-` classifies as `meta`, and `office` classifies as `office`.
+2. The fixed name rules: `skill-`, `personalized-pages`, and `official-plugins` classify as `meta`; `office` classifies as `office`.
 3. `unclassified`.
 
 Selecting automatic clears the explicit value, after which resolution falls back to the fixed rule. The list route returns both the resolved category and its source (`fixed`, `explicit`, or `unclassified`). Groups are keyed, ordered, and counted by category, not by storage source. The browser only localizes the built-in category IDs and never infers a category itself.

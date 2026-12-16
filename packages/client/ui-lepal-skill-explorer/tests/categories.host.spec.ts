@@ -31,6 +31,9 @@ afterEach(async () => {
 describe('skill usage categories', () => {
   it('derives fixed categories from names and lets explicit choices win', () => {
     expect(fixedCategory('skill-creator')).toBe(META_CATEGORY)
+    expect(fixedCategory('personalized-pages')).toBe(META_CATEGORY)
+    expect(fixedCategory('official-plugins')).toBe(META_CATEGORY)
+    expect(fixedCategory('PERSONALIZED-PAGES')).toBe(META_CATEGORY)
     expect(fixedCategory('OFFICE-docs')).toBe(OFFICE_CATEGORY)
     expect(fixedCategory('weekly-report')).toBeUndefined()
     expect(resolveCategory('skill-creator')).toEqual({ category: META_CATEGORY, categorySource: 'fixed' })

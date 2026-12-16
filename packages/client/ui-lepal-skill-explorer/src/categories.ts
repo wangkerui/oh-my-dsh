@@ -43,7 +43,7 @@ const MAX_CATEGORY_LENGTH = 64
  */
 export function fixedCategory(name: string): string | undefined {
   const normalized = name.toLowerCase()
-  if (normalized.startsWith('skill-')) return META_CATEGORY
+  if (normalized.startsWith('skill-') || normalized === 'personalized-pages' || normalized === 'official-plugins') return META_CATEGORY
   if (normalized.startsWith('office')) return OFFICE_CATEGORY
   return undefined
 }
