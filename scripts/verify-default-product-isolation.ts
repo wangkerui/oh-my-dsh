@@ -1,7 +1,9 @@
 /**
  * Keep experimental packages outside default installations, runtime imports, and shipped compositions.
  * The one declared exception is a bundle the launcher names in `OPTIONAL_BUNDLES`: shipped for the person to
- * switch on, selected by no shipped template, its own dependency graph outside the default product's.
+ * switch on, with its own dependency graph outside the default product's until a shipped template selects it.
+ * A template-selected optional bundle and its dependency graph enter the default product; other default source
+ * still cannot import it.
  */
 
 import { existsSync, globSync, readFileSync, statSync } from 'node:fs'
@@ -81,8 +83,9 @@ export function verifyDefaultProductIsolation(root: string): ProductIsolationRes
   if (cli?.manifest.name !== '@deepseek-ai/dsh') {
     failures.push('apps/cli/package.json must identify @deepseek-ai/dsh')
   }
-  // The bundles the launcher ships switched off: each a runtime dependency of the installation that is a bundle
-  // with an icon and locale display metadata for the plugin manager's Official group, none a default.
+  // The bundles the launcher ships for selection: each a runtime dependency of the installation that is a bundle
+  // with an icon and locale display metadata for the plugin manager's Official group. A shipped template may select
+  // one as an enabled default; its package and dependency graph are then admitted into the default product.
   const profilePath = resolve(root, PROFILE_SOURCE)
   const selection = existsSync(profilePath) ? profilePackages(readFileSync(profilePath, 'utf8')) : undefined
   const optionalBundles = new Set(selection?.optionalBundles ?? [])
@@ -109,8 +112,29 @@ export function verifyDefaultProductIsolation(root: string): ProductIsolationRes
   let webPluginCount = 0
   const isExperimental = (pkg: Package): boolean => isExperimentalPackageName(pkg.manifest.name)
     || display(pkg.directory).startsWith('packages/experimental/')
-  const add = (pkg: Package, origin: string): void => {
-    if (isExperimental(pkg)) {
+  const selectedBundles = new Set(selection?.selectedBundles ?? [])
+  const defaultOptional = new Set([...optionalBundles].filter(name => selectedBundles.has(name)))
+  const admitted = new Set<string>()
+  const allowedExperimental = new Set<string>()
+  const admit = (pkg: Package): void => {
+    if (admitted.has(pkg.directory)) return
+    admitted.add(pkg.directory)
+    if (isExperimental(pkg)) allowedExperimental.add(pkg.manifest.name)
+    for (const section of RUNTIME_SECTIONS) {
+      for (const name of Object.keys(pkg.manifest[section] ?? {})) {
+        const target = packages.get(barePackageName(name))
+        if (target !== undefined) admit(target)
+      }
+    }
+  }
+  for (const name of defaultOptional) {
+    const pkg = packages.get(name)
+    if (pkg !== undefined) admit(pkg)
+  }
+  const ownerAdmitted = (owner: Package | undefined): boolean => owner !== undefined && admitted.has(owner.directory)
+  const add = (pkg: Package, origin: string, owner?: Package, fromDefault = false): void => {
+    if (isExperimental(pkg)
+      && !(fromDefault || (ownerAdmitted(owner) && allowedExperimental.has(pkg.manifest.name)))) {
       failures.push(`${origin} -> ${pkg.manifest.name}: default product must not include experimental packages`)
     } else if (!visited.has(pkg.directory)) {
       visited.add(pkg.directory)
@@ -132,16 +156,18 @@ export function verifyDefaultProductIsolation(root: string): ProductIsolationRes
       const target = name.startsWith('file://') ? fileURLToPath(name)
         : resolve(owner?.directory ?? root, name.replace(/^(?:file|link):/, ''))
       const pkg = directories.get(target) ?? ownerOf(target)
-      if (pkg !== undefined) add(pkg, origin)
+      if (pkg !== undefined) add(pkg, origin, owner)
       return
     }
     const packageName = barePackageName(name)
-    if (isExperimentalPackageName(packageName)) {
+    const fromDefault = origin === PROFILE_SOURCE
+      && (defaultOptional.has(packageName) || allowedExperimental.has(packageName))
+    if (isExperimentalPackageName(packageName) && !fromDefault && !(ownerAdmitted(owner) && allowedExperimental.has(packageName))) {
       failures.push(`${origin} -> ${name}: default product must not include experimental packages`)
       return
     }
     const pkg = packages.get(packageName)
-    if (pkg !== undefined) add(pkg, origin)
+    if (pkg !== undefined) add(pkg, origin, owner, fromDefault)
     else if (EXTERNAL_KIT_PACKAGES.has(packageName)) return
     else if (packageName.startsWith('@deepseek-ai/')) failures.push(`${origin}: unknown workspace package ${name}`)
   }
@@ -174,7 +200,7 @@ export function verifyDefaultProductIsolation(root: string): ProductIsolationRes
       const target = resolveSource(local)
       const resolved = target ?? local
       const owner = directories.get(resolved) ?? ownerOf(resolved)
-      if (owner !== undefined && isExperimental(owner)) add(owner, display(path))
+      if (owner !== undefined && isExperimental(owner)) add(owner, display(path), ownerOf(path))
       if (/cordis[^/]*\.ya?ml$/.test(basename(resolved))) scanConfig(resolved)
       if (followLocal && target !== undefined) scanSource(target, true)
     }
@@ -190,7 +216,7 @@ export function verifyDefaultProductIsolation(root: string): ProductIsolationRes
         if (entry.name.startsWith('.')) {
           const target = resolve(dirname(path), entry.name)
           const targetOwner = ownerOf(target)
-          if (targetOwner !== undefined) add(targetOwner, display(path))
+          if (targetOwner !== undefined) add(targetOwner, display(path), owner)
         } else reference(entry.name, display(path), owner)
       }
       if (isCordisGroupEntry(entry) || entry.name === 'cordis:group' && Array.isArray(entry.config)) {
@@ -246,7 +272,6 @@ export function verifyDefaultProductIsolation(root: string): ProductIsolationRes
       if (packages.get(name)?.manifest.dsh?.bundle?.patch === undefined) {
         failures.push(`${PROFILE_SOURCE}: default bundle ${name} must declare dsh.bundle.patch`)
       }
-      if (optionalBundles.has(name)) failures.push(`${PROFILE_SOURCE}: optional bundle ${name} must not be a default bundle`)
     }
     const webLayers = selection.webBundles.flatMap((name) => {
       const pkg = packages.get(name)
@@ -356,17 +381,24 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 /** Read the literal package lists that define installation-owned profile defaults and the optional bundles it ships. */
-function profilePackages(source: string): { packages: string[]; webBundles: string[]; optionalBundles: string[] } {
+function profilePackages(source: string): {
+  packages: string[]
+  webBundles: string[]
+  optionalBundles: string[]
+  selectedBundles: string[]
+} {
   const file = ts.createSourceFile(PROFILE_SOURCE, source, ts.ScriptTarget.Latest, true)
   const required = new Set(['PROFILE_TEMPLATES', 'DEFAULT_PROFILE_BUNDLES'])
   const found = new Set<string>()
   const packages: string[] = []
   const webBundles: string[] = []
   const optionalBundles: string[] = []
+  const selectedBundles: string[] = []
   const literals = (node: ts.Node, path: string[]): void => {
     if (ts.isStringLiteralLike(node)) {
       if (path[0] === 'OPTIONAL_BUNDLES') optionalBundles.push(node.text)
       else if (node.text.startsWith('@')) packages.push(node.text)
+      if (path[0] === 'PROFILE_TEMPLATES' || path[0] === 'DEFAULT_PROFILE_BUNDLES') selectedBundles.push(node.text)
       if (path.join('.') === 'PROFILE_TEMPLATES.web.bundles') webBundles.push(node.text)
     } else if (ts.isArrayLiteralExpression(node)) node.elements.forEach((child) => { literals(child, path) })
     else if (ts.isObjectLiteralExpression(node)) node.properties.forEach((child) => { literals(child, path) })
@@ -397,7 +429,7 @@ function profilePackages(source: string): { packages: string[]; webBundles: stri
   }
   if (found.size !== required.size) throw new Error(`${PROFILE_SOURCE}: missing default profile declarations`)
   if (webBundles.length === 0) throw new Error(`${PROFILE_SOURCE}: missing default Web bundle list`)
-  return { packages, webBundles, optionalBundles }
+  return { packages, webBundles, optionalBundles, selectedBundles }
 }
 
 if (import.meta.main) {
@@ -408,6 +440,6 @@ if (import.meta.main) {
   } else {
     console.log(`verify-default-product-isolation: ${String(result.packageCount)} packages, `
       + `${String(result.sourceCount)} runtime sources, ${String(result.configCount)} configurations, `
-      + `${String(result.webPluginCount)} composed Web plugins exclude experimental packages.`)
+      + `${String(result.webPluginCount)} composed Web plugins respect the declared optional-bundle admissions.`)
   }
 }

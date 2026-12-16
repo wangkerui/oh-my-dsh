@@ -31,7 +31,7 @@ import {
   type Profile,
   type RuntimeResolution,
 } from '../src/index.ts'
-import { PROFILE_TEMPLATES } from '@deepseek-ai/dsh-official-bundles'
+import { OPTIONAL_BUNDLES, PROFILE_TEMPLATES } from '@deepseek-ai/dsh-official-bundles'
 import { installRuntimeInterception } from '../src/profile-resolution/resolver.ts'
 
 const tempRoots: string[] = []
@@ -365,6 +365,30 @@ describe('loadProfile', () => {
     loadProfile('t', 'web', anchor, home)
     expect(readProfileManifest('t', resolveProfileDir('web', home)).dsh?.profile?.bundles)
       .toEqual([...PROFILE_TEMPLATES.web?.bundles ?? []])
+  })
+
+  it('enables a newly shipped optional default once in an existing web profile', () => {
+    const webDefaults = PROFILE_TEMPLATES.web!.bundles.filter(name => OPTIONAL_BUNDLES.includes(name))
+    const installed = Object.fromEntries(['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app', ...webDefaults]
+      .map(name => [name, { patch: '[]\n' }]))
+    const anchor = stageInstallation(installed)
+    const home = tmp()
+    const dir = resolveProfileDir('web', home)
+    initProfile(dir, ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app', 'third-party'])
+    loadProfile('t', 'web', anchor, home)
+    expect(readProfileManifest('t', dir).dsh?.profile).toEqual({
+      bundles: ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app', ...webDefaults, 'third-party'],
+      defaultOptionalBundles: webDefaults,
+    })
+
+    const withoutDefault = readProfileManifest('t', dir).dsh!.profile!.bundles!
+      .filter(name => name !== webDefaults[0])
+    writeProfileManifest(dir, {
+      ...readProfileManifest('t', dir),
+      dsh: { profile: { ...readProfileManifest('t', dir).dsh?.profile, bundles: withoutDefault } },
+    })
+    loadProfile('t', 'web', anchor, home)
+    expect(readProfileManifest('t', dir).dsh?.profile?.bundles).toEqual(withoutDefault)
   })
 
   it('normalizes only the exact installation-owned headless bundle tuple', () => {

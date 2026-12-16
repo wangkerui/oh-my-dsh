@@ -81,6 +81,11 @@ export interface DshBundleManifest {
 export interface DshProfileManifest {
   /** Ordered bundle layer list, using installed package names. */
   bundles?: string[]
+  /**
+   * Optional bundle names whose shipped default has already been applied to this profile. A newly shipped default
+   * is enabled once; a bundle the profile later omits stays omitted.
+   */
+  defaultOptionalBundles?: string[]
 }
 
 /** Client module declaration read by client-modules and the client build. */

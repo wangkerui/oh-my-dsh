@@ -4,7 +4,7 @@ English | [中文](plugin-market.zh.md)
 
 ## Summary
 
-A plugin index is one JSON file that lists installable DSH bundles with their titles, icons, authors, and versions. Turn on the experimental **Custom plugin indexes** bundle to browse indexes in a **Discover** tab on the Plugins page and install a listed version after a confirmation. To publish an index, write or generate an index file and serve it, together with its icon files, from any static host.
+A plugin index is one JSON file that lists installable DSH bundles with their titles, icons, authors, and versions. The experimental **Custom plugin indexes** bundle is enabled by default on Web and Desktop and adds a **Discover** tab on the Plugins page to browse indexes and install a listed version after a confirmation. To publish an index, write or generate an index file and serve it, together with its icon files, from any static host.
 
 ## Table of Contents
 
@@ -18,9 +18,9 @@ A plugin index is one JSON file that lists installable DSH bundles with their ti
 <a id="turn-on"></a>
 ## Turn on Discover
 
-Open **Plugins**, find **Custom plugin indexes** under **Experimental plugins**, and switch it on. A **Discover** tab appears next to **Installed**, and Creator mode gains the read-only `plugin_market` tool. Switching the bundle off removes both again.
+The shipped Web and Desktop profiles enable **Custom plugin indexes** by default, so a **Discover** tab appears next to **Installed** and Creator mode gains the read-only `plugin_market` tool. Open **Plugins** and find **Custom plugin indexes** under **Experimental plugins** to switch it off or on again. Switching the bundle off removes both the tab and the tool.
 
-DSH ships no index source. Select **Discover**, choose **Add index source**, and enter the URL of an index file. A URL must use `http:` or `https:` and must not contain a user name, password, or `#` fragment. Anyone on the network path can change an `http:` index, including the install specs it lists, so use `https:` for an index reached over a network you do not control. Each source belongs to the current profile.
+LePal configures a built-in internal index source; its address is a placeholder until the index is published. Select **Discover**, choose **Manage index sources…**, and add another source by entering the URL of an index file. A URL must use `http:` or `https:` and must not contain a user name, password, or `#` fragment. Anyone on the network path can change an `http:` index, including the install specs it lists, so use `https:` for an index reached over a network you do not control. Each source belongs to the current profile.
 
 <a id="browse-and-install"></a>
 ## Browse and install

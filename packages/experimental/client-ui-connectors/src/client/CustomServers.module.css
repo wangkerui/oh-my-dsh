@@ -5,10 +5,7 @@
   gap: 12px;
 }
 
-/* The list keeps its distance from the official connectors above it; a server's page starts under the Plugins page's crumb. */
-.section {
-  margin-top: 24px;
-}
+/* The Connectors tab owns the list heading above this section; a server's page starts under the Plugins page's crumb. */
 
 .heading {
   margin: 0;

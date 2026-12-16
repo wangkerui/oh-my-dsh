@@ -9,7 +9,7 @@ kind: "package-bundle"
 
 ## 概述
 
-继续被 Host 重启或崩溃中断的会话。启用这个可选 bundle 后，Host 会为每个正在运行回合的普通会话做标记。下次启动时，它恢复每个被中断的会话并发送一条记入日志的继续消息；如果上一次 Host 进程启动后很快就退出（反复崩溃重启时就是这样），它会把这些会话列在 Web 恢复卡片中，等待你决定。
+继续被 Host 重启或崩溃中断的会话。随附的 Web 与 Desktop profile 默认启用这个可选 bundle。启用期间，Host 会为每个正在运行回合的普通会话做标记。下次启动时，它恢复每个被中断的会话并发送一条记入日志的继续消息；如果上一次 Host 进程启动后很快就退出（反复崩溃重启时就是这样），它会把这些会话列在 Web 恢复卡片中，等待你决定。
 
 ## 目录
 
@@ -23,7 +23,7 @@ kind: "package-bundle"
 <a id="use-this-package"></a>
 ## 使用本包
 
-在 GUI 中打开插件页，点击“更多”进入“实验性插件”，打开“会话续跑”。安装包默认附带该 bundle 但处于关闭状态；“更多”列表中 bundle 的展示与启用方式见[插件管理页面](../../client/ui-plugin-manager/README.zh.md#use-this-package)。只有 bundle 打开期间会话才会被标记，因此打开时已经在运行的会话不会被继续。关闭后卡片移除、不再标记；已存储的标记和报告保留到下次打开。如果安装过树外插件 `@turtle1999/session-auto-resume`，请先关闭它：两者注册同一个 `sessionAutoResume` 服务，并打开同一个 `session_auto_resume` 存储域。
+随附的 Web 与 Desktop profile 默认启用“会话续跑”。在 GUI 中打开插件页，点击“更多”进入“实验性插件”，可在那里开关它；其他随附 profile 不选择它，“更多”列表中 bundle 的展示与启用方式见[插件管理页面](../../client/ui-plugin-manager/README.zh.md#use-this-package)。只有 bundle 打开期间会话才会被标记，因此打开时已经在运行的会话不会被继续。关闭后卡片移除、不再标记；已存储的标记和报告保留到下次打开。如果安装过树外插件 `@turtle1999/session-auto-resume`，请先关闭它：两者注册同一个 `sessionAutoResume` 服务，并打开同一个 `session_auto_resume` 存储域。
 
 该 bundle 插入一个 Host 行，显式组合也可以直接挂载：
 

@@ -94,7 +94,10 @@
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "@deepseek-ai/dsh-client-ui-context-menu": "workspace:*",
-    "@deepseek-ai/dsh-client-config": "workspace:*"
+    "@deepseek-ai/dsh-client-config": "workspace:*",
+    "@deepseek-ai/dsh-experimental-plugin-market-bundle": "workspace:*",
+    "@deepseek-ai/dsh-client-ui-connectors": "workspace:*",
+    "@deepseek-ai/dsh-session-auto-resume": "workspace:*"
   },
   "files": [
     "lib/index.js",

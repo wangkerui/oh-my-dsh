@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-This optional bundle mounts custom plugin indexes: the Host [`pluginMarket`](../../boot/plugin-market/README.md) service, which reads the plugin indexes the user adds, and the Web [Discover tab](../../client/ui-plugin-market/README.md) of the Plugins page. Shipped profiles leave it disabled.
+This optional bundle mounts custom plugin indexes: the Host [`pluginMarket`](../../boot/plugin-market/README.md) service, which reads the built-in internal index and the indexes the user adds, and the Web [Discover tab](../../client/ui-plugin-market/README.md) of the Plugins page. The shipped Web and Desktop profiles enable it by default; other shipped profiles leave it off.
 
 ## Table of Contents
 
@@ -24,7 +24,7 @@ This optional bundle mounts custom plugin indexes: the Host [`pluginMarket`](../
 <a id="use-this-package"></a>
 ## Use this package
 
-Open **Plugins** in the Web sidebar and switch on **Custom plugin indexes** under **Experimental plugins**. The page then shows the **Installed** and **Discover** tabs. Use [Discover](../../client/ui-plugin-market/README.md#use-this-package) to add direct JSON addresses or Git repositories, including private repositories the Host can access, and install their bundles. Switching the bundle off removes the Discover tab and the `plugin_market` tool. The saved index sources stay in the profile.
+The shipped Web and Desktop profiles enable **Custom plugin indexes** by default, and the page shows the **Installed** and **Discover** tabs. The bundle configures the LePal internal plugin index as a default source; its address is currently a placeholder until provided. Open **Plugins** in the Web sidebar and switch it under **Experimental plugins**; switch it on again there after switching it off. Use [Discover](../../client/ui-plugin-market/README.md#use-this-package) to add direct JSON addresses or Git repositories, including private repositories the Host can access, and install their bundles. Switching the bundle off removes the Discover tab and the `plugin_market` tool. The saved index sources stay in the profile.
 
 -----
 
@@ -53,7 +53,7 @@ Switching the bundle on or off adds or removes one tool schema in Creator sessio
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- There is no official index; Discover lists only the index sources the user adds.
+- The built-in internal index address is a placeholder until the LePal index is published.
 
 -----
 

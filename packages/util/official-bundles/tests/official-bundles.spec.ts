@@ -41,10 +41,30 @@ describe('Optional Office bundle', () => {
 })
 
 describe('Shipped profile templates', () => {
+  it('starts Web and Desktop profiles with the experimental plugin index, connector, and auto-resume bundles enabled', () => {
+    for (const name of [
+      '@deepseek-ai/dsh-experimental-plugin-market-bundle',
+      '@deepseek-ai/dsh-client-ui-connectors',
+      '@deepseek-ai/dsh-session-auto-resume',
+    ]) {
+      expect(OPTIONAL_BUNDLES).toContain(name)
+      expect(PROFILE_TEMPLATES.web!.bundles).toContain(name)
+      expect(EXPERIMENTAL_BUNDLES.has(name)).toBe(true)
+    }
+  })
+
   it('stack each mode bundle on base except the standalone minimal SDK, and the preset roster on the SDK app', () => {
     expect(PROFILE_TEMPLATES).toEqual({
       acp: { bundles: ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-acp-app'] },
-      web: { bundles: ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app'] },
+      web: {
+        bundles: [
+          '@deepseek-ai/dsh-base',
+          '@deepseek-ai/dsh-web-app',
+          '@deepseek-ai/dsh-experimental-plugin-market-bundle',
+          '@deepseek-ai/dsh-client-ui-connectors',
+          '@deepseek-ai/dsh-session-auto-resume',
+        ],
+      },
       headless: { bundles: ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-headless'] },
       sdk: { bundles: ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-sdk-app'] },
       'sdk-preset': { bundles: ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-sdk-app', '@deepseek-ai/dsh-sdk-preset'] },

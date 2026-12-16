@@ -336,10 +336,49 @@ it('adds the Desktop bundle to an existing profile before third-party overrides 
   const root = temporaryRoot()
   createPluginProfile(root)
   const manifest = readProfileManifest('test', root)
-  writeProfileManifest(root, { ...manifest, dsh: { profile: { bundles: ['@deepseek-ai/dsh-web-app', 'third-party'] } } })
+  writeProfileManifest(root, {
+    ...manifest,
+    dsh: { profile: { ...manifest.dsh?.profile, bundles: ['@deepseek-ai/dsh-web-app', 'third-party'] } },
+  })
   createPluginProfile(root)
   createPluginProfile(root)
   expect(readProfileManifest('test', root).dsh?.profile?.bundles).toEqual([
     '@deepseek-ai/dsh-web-app', '@deepseek-ai/dsh-desktop-host', 'third-party',
   ])
+})
+
+it('enables the shipped optional defaults once in an existing Desktop profile', () => {
+  const root = temporaryRoot()
+  const defaults = [
+    '@deepseek-ai/dsh-experimental-plugin-market-bundle',
+    '@deepseek-ai/dsh-client-ui-connectors',
+    '@deepseek-ai/dsh-session-auto-resume',
+  ]
+  writeProfileManifest(root, {
+    name: 'dsh-profile-desktop',
+    private: true,
+    dependencies: {},
+    dsh: {
+      profile: {
+        bundles: [
+          '@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app',
+          '@deepseek-ai/dsh-desktop-host', 'third-party',
+        ],
+      },
+    },
+  })
+  createPluginProfile(root)
+  expect(readProfileManifest('test', root).dsh?.profile).toEqual({
+    bundles: [
+      '@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app', ...defaults,
+      '@deepseek-ai/dsh-desktop-host', 'third-party',
+    ],
+    defaultOptionalBundles: defaults,
+  })
+
+  const manifest = readProfileManifest('test', root)
+  const withoutDefault = manifest.dsh!.profile!.bundles!.filter(name => name !== defaults[0])
+  writeProfileManifest(root, { ...manifest, dsh: { profile: { ...manifest.dsh?.profile, bundles: withoutDefault } } })
+  createPluginProfile(root)
+  expect(readProfileManifest('test', root).dsh?.profile?.bundles).toEqual(withoutDefault)
 })

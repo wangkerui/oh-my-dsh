@@ -113,7 +113,7 @@ describe('default product isolation', () => {
     expect(verifyDefaultProductIsolation(root).failures).toEqual([])
   })
 
-  it.each([true, false])('ships an optional bundle switched off with legacy icon=%s', (legacy) => {
+  it.each([true, false])('admits an optional bundle graph a default template selects, not default source use, with legacy icon=%s', (legacy) => {
     const root = fixture()
     const layer = '@deepseek-ai/dsh-experimental-layer'
     write(root, 'packages/experimental/layer/package.json', {
@@ -128,14 +128,17 @@ describe('default product isolation', () => {
       + `export const OPTIONAL_BUNDLES = ['${layer}']\n`)
     expect(verifyDefaultProductIsolation(root)).toMatchObject({ failures: [], packageCount: 6 })
 
-    // The exception covers the dependency edge alone: a runtime import or a default template still names the product.
+    // The exception covers the dependency edge alone: a runtime import from default product source still names it.
     write(root, 'apps/cli/src/bin.ts', `import '${layer}'\n`)
     expect(verifyDefaultProductIsolation(root).failures.join('\n')).toContain(`apps/cli/src/bin.ts -> ${layer}`)
     write(root, 'apps/cli/src/bin.ts', 'export {}\n')
     write(root, profile, `export const PROFILE_TEMPLATES = { web: { bundles: ['${base}', '${layer}'] } }\n`
       + `export const DEFAULT_PROFILE_BUNDLES = ['${base}']\n`
       + `export const OPTIONAL_BUNDLES = ['${layer}']\n`)
-    expect(verifyDefaultProductIsolation(root).failures.join('\n')).toContain(`optional bundle ${layer} must not be a default bundle`)
+    expect(verifyDefaultProductIsolation(root).failures).toEqual([])
+    // A default product package still cannot depend on the admitted optional bundle directly.
+    manifest(root, 'packages/core/core/package.json', { dependencies: { [layer]: 'workspace:^' } })
+    expect(verifyDefaultProductIsolation(root).failures.join('\n')).toContain(`${core} dependencies -> ${layer}`)
   })
 
   it.each(['dependencies', 'source', 'patch'])(

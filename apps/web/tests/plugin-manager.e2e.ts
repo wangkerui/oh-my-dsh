@@ -2,14 +2,14 @@
 // managed scaffold profile: installed bundles, their rows, and bundle enablement. Zero
 // model calls: everything is client state, seeded Session state, profile files, and the settings
 // document, so there is no fixture and a stray stream would fail loud on the open llm seam.
-import { mkdtemp, readFile, writeFile } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { fileURLToPath } from 'node:url'
 import type { Browser, Locator, Page } from 'playwright'
 import { chromium } from 'playwright'
 import { FiberState } from '@deepseek-ai/cordis'
 import { readProfileManifest } from '@deepseek-ai/dsh-app-boot'
-import { HIDDEN_BUNDLES } from '@deepseek-ai/dsh-official-bundles'
+import { HIDDEN_BUNDLES, PROFILE_TEMPLATES } from '@deepseek-ai/dsh-official-bundles'
 import { afterAll, beforeAll, describe, expect, it, onTestFailed, onTestFinished, vi } from 'vitest'
 import { join } from 'node:path'
 import {
@@ -33,7 +33,7 @@ const { version: badgeVersion } = JSON.parse(await readFile(
 )) as { version: string }
 const MODE = webSnapshotMode()
 /** The profile manifest's bundles as the scaffold initializes them. */
-const SCAFFOLD_BUNDLES = ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app', SCAFFOLD_DEFAULTS_BUNDLE]
+const SCAFFOLD_BUNDLES = [...PROFILE_TEMPLATES.web!.bundles, SCAFFOLD_DEFAULTS_BUNDLE]
 
 describe('web e2e: plugin manager', () => {
   let scaffold: WebScaffold
@@ -106,7 +106,17 @@ describe('web e2e: plugin manager', () => {
     // A dedicated scaffold keeps the measured header deterministic: an install
     // task left by an earlier test swaps the toolbar's add control for the
     // view-installation button, which moves the wrap threshold.
-    const headerScaffold = await launchWebScaffold()
+    // The shipped profile enables the Discover and Connectors tabs; this header measurement covers the
+    // tab-less layout, so the overlay disables their rows.
+    const overlayRoot = await mkdtemp(join(tmpdir(), 'dsh-plugin-header-'))
+    const overlay = join(overlayRoot, 'cordis.patch.yml')
+    await writeFile(overlay, [
+      '- id: plugin-market', '  disabled: true',
+      '- id: ui-plugin-market', '  disabled: true',
+      '- id: client-ui-connectors', '  disabled: true', '',
+    ].join('\n'))
+    onTestFinished(async () => { await rm(overlayRoot, { recursive: true, force: true }) })
+    const headerScaffold = await launchWebScaffold({ extraOverlayPath: overlay })
     try {
       // Pin the extremes; at intermediate widths, the rendered font and locale
       // determine whether the two intrinsic items fit beside each other. Narrow
@@ -269,27 +279,31 @@ describe('web e2e: plugin manager', () => {
       await panel.locator('[data-plugin-package]').first().waitFor()
       await bar.getByRole('tablist').waitFor()
       await add.focus()
-      for (const [width, icons, narrowTabs, wraps] of [
-        [1280, false, false, false], [544, true, false, false],
-        [390, true, true, false], [320, true, true, true], [244, true, true, true],
+      const layout = () => bar.evaluate((element) => {
+        const tablist = element.querySelector('[role="tablist"]')!
+        const toolbar = element.querySelector('[data-plugin-toolbar]')!
+        const action = toolbar.querySelector('button')!
+        const tabRect = tablist.getBoundingClientRect(), actions = toolbar.getBoundingClientRect()
+        const actionRect = action.getBoundingClientRect()
+        const wrapped = actions.top >= tabRect.bottom
+        return {
+          icons: getComputedStyle(action.lastElementChild!).display === 'none',
+          narrowTabs: Number.parseFloat(getComputedStyle(tablist).minWidth) < 240,
+          wraps: wrapped,
+          centered: wrapped || Math.abs(tabRect.top + tabRect.height / 2 - actionRect.top - actionRect.height / 2) < 1,
+        }
+      })
+      for (const [width, want] of [
+        [1280, { icons: false, narrowTabs: false, wraps: false, centered: true }],
+        [544, { icons: true, narrowTabs: false, wraps: false, centered: true }],
+        [390, { icons: true, narrowTabs: true, wraps: true, centered: true }],
+        [320, { icons: true, narrowTabs: true, wraps: true, centered: true }],
+        [244, { icons: true, narrowTabs: true, wraps: true, centered: true }],
       ] as const) {
         await probe.setViewportSize({ width, height: 480 })
         await body.evaluate((element) => { element.scrollTop = 180 })
         await probe.waitForFunction(() => document.querySelector('[data-plugin-bar]')?.hasAttribute('data-compact'))
-        await expect.poll(() => bar.evaluate((element) => {
-          const tablist = element.querySelector('[role="tablist"]')!
-          const toolbar = element.querySelector('[data-plugin-toolbar]')!
-          const action = toolbar.querySelector('button')!
-          const tabRect = tablist.getBoundingClientRect(), actions = toolbar.getBoundingClientRect()
-          const actionRect = action.getBoundingClientRect()
-          const wrapped = actions.top >= tabRect.bottom
-          return {
-            icons: getComputedStyle(action.lastElementChild!).display === 'none',
-            narrowTabs: tabRect.width < 240,
-            wraps: wrapped,
-            centered: wrapped || Math.abs(tabRect.top + tabRect.height / 2 - actionRect.top - actionRect.height / 2) < 1,
-          }
-        }), { message: `compact toolbar at ${width}px` }).toEqual({ icons, narrowTabs, wraps, centered: true })
+        await expect.poll(layout, { message: `compact toolbar at ${width}px` }).toEqual(want)
         expect(await add.evaluate(element => element === document.activeElement)).toBe(true)
         // The collapsed bar hides the title visually but keeps the page's heading for assistive technology.
         expect(await bar.getByRole('heading', { name: 'Plugins', level: 1, exact: true }).count()).toBe(1)
@@ -363,12 +377,12 @@ describe('web e2e: plugin manager', () => {
       await page.waitForFunction(() => document.querySelector('[data-plugin-bar]')?.hasAttribute('data-compact') === true)
       expect(await barHeight()).toBe(restingHeight)
       expect(await bar.evaluate(element => getComputedStyle(element, '::after').borderBottomWidth)).not.toBe('0px')
-      expect(await bar.evaluate(element => Number.parseFloat(getComputedStyle(element, '::before').height))).toBe(64)
+      expect(await bar.evaluate(element => Number.parseFloat(getComputedStyle(element, '::before').height))).toBe(66)
       expect(await body.evaluate(element => element.getBoundingClientRect().top)).toBe(resting)
       expect(await Promise.all([refreshButton.boundingBox(), addButton.boundingBox()]))
         .toEqual(restingActions.map((bounds) => {
           if (bounds === null) throw new Error('Plugin toolbar action is not visible')
-          return { ...bounds, y: bounds.y - 12 }
+          return { ...bounds, y: bounds.y - 11 }
         }))
       // Reverse keyboard navigation scrolls each focused control into view below the bar, never under it.
       await panel.locator('[data-plugin-package] [role="switch"]').last().focus()
@@ -441,7 +455,7 @@ describe('web e2e: plugin manager', () => {
         expect(await skeleton.getAttribute('role')).toBe('status')
         expect(await skeleton.getAttribute('aria-label')).toBe('正在读取插件…')
         expect(await panel.getAttribute('aria-busy')).toBe('true')
-        const actions = panel.locator('[data-plugin-bar] > header > div:last-child button')
+        const actions = panel.locator('[data-plugin-bar] > header [data-plugin-toolbar] button')
         expect(await actions.count()).toBe(3)
         for (const action of await actions.all()) expect(await action.isDisabled()).toBe(true)
         expect(await panel.getByRole('button', { name: '插件说明' }).isEnabled()).toBe(true)
@@ -839,7 +853,7 @@ describe('web e2e: plugin manager', () => {
     expect(await panel.locator('[data-plugin-group="basic"] [data-plugin-item]').count()).toBe(4)
     expect(await panel.locator('[data-plugin-package="@deepseek-ai/dsh-experimental-inspector"]').count()).toBe(0)
     expect(await panel.getByRole('switch', { name: '启用 语音输入', exact: true }).getAttribute('aria-checked')).toBe('false')
-    expect(await panel.getByRole('switch', { name: '启用 自定义插件索引', exact: true }).getAttribute('aria-checked')).toBe('false')
+    expect(await panel.getByRole('switch', { name: '启用 自定义插件索引', exact: true }).getAttribute('aria-checked')).toBe('true')
     expect(await panel.getByRole('switch', { name: '启用 开发者工具', exact: true }).count()).toBe(0)
     expect(await panel.getByText(/Cordis|Chrome DevTools/).count()).toBe(0)
     // A bundle the installation ships but the profile runs no row of stays out of both lists: the

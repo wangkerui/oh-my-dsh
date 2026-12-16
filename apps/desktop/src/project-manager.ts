@@ -22,7 +22,10 @@ import {
 import type { DesktopPaths } from './paths.ts'
 import type { DesktopRelease } from './release.ts'
 import { readDesktopRuntime } from './runtime-tree.ts'
-import { initProfile, readProfileManifest, writeProfileBundles, removeLinkProjections, sanitizeProfile } from '@deepseek-ai/dsh-app-boot'
+import {
+  initProfile, readProfileManifest, writeProfileBundles, writeProfileManifest, removeLinkProjections, sanitizeProfile,
+  withDefaultOptionalBundles,
+} from '@deepseek-ai/dsh-app-boot'
 import { PROFILE_TEMPLATES, type ProfileTemplate } from '@deepseek-ai/dsh-official-bundles'
 
 const PROJECT_NAME = '@deepseek-ai/dsh-desktop-runtime'
@@ -173,7 +176,10 @@ export function createDevelopmentProjectMetadata(projectDir: string, release: De
 /** Initialize the desktop profile and retain its private bundle in existing compositions. */
 export function createPluginProfile(projectDir: string): void {
   initProfile(projectDir, DESKTOP_BUNDLES)
-  const manifest = readProfileManifest('dsh', projectDir)
+  const current = readProfileManifest('dsh', projectDir)
+  const migrated = withDefaultOptionalBundles(current, DESKTOP_BUNDLES)
+  if (migrated !== current) writeProfileManifest(projectDir, migrated)
+  const manifest = migrated
   const bundles = manifest.dsh?.profile?.bundles ?? []
   if (bundles.includes(DESKTOP_HOST_PACKAGE)) return
   const hostIndex = bundles.findLastIndex(name => WEB_PROFILE.bundles.includes(name)) + 1
