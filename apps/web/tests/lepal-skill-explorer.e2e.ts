@@ -226,7 +226,23 @@ it('lists and imports ClawPartner skills in the assembled panel at desktop and n
     }
   }
   await panel.getByRole('button', { name: 'Import', exact: true }).click()
-  await panel.getByText('2 imported · 0 skipped', { exact: true }).waitFor()
+  await panel.getByText('2 imported, 0 skipped', { exact: true }).waitFor()
+  for (const [width, colorScheme] of [[1440, 'light'], [390, 'dark']] as const) {
+    await page.setViewportSize({ width, height: 900 })
+    await page.emulateMedia({ colorScheme })
+    await expect.poll(() => page.evaluate(() => document.body.hasAttribute('data-ds-dark-theme'))).toBe(colorScheme === 'dark')
+    await expect.poll(() => panel.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true)
+    if (webSnapshotMode() === 'refresh') {
+      const directory = fileURLToPath(new URL('../../../.artifacts/screenshots/lepal-clawpartner', import.meta.url))
+      await page.screenshot({ path: join(directory, `import-result-${width}-${colorScheme}.png`), animations: 'disabled' })
+    }
+  }
+  await panel.getByRole('button', { name: 'Back to skill list', exact: true }).click()
+  await panel.getByRole('button', { name: 'Dismiss result', exact: true }).waitFor()
+  if (webSnapshotMode() === 'refresh') {
+    const directory = fileURLToPath(new URL('../../../.artifacts/screenshots/lepal-clawpartner', import.meta.url))
+    await page.screenshot({ path: join(directory, 'import-notice-390-dark.png'), animations: 'disabled' })
+  }
   const workspaceCwd = join(scaffold.workspaceCwd, 'workspace')
   expect(clawStart).toMatchObject({
     selections: [
@@ -262,7 +278,6 @@ it('lists and imports ClawPartner skills in the assembled panel at desktop and n
       },
     },
   }))
-  await panel.getByRole('button', { name: 'Back to skills', exact: true }).click()
   await panel.getByRole('button', { name: 'Refresh', exact: true }).click()
   const editableRow = panel.locator('[data-dsh-part="skill-row"]').filter({ hasText: 'editable-skill' })
   await editableRow.waitFor()
@@ -297,6 +312,8 @@ it('lists and imports ClawPartner skills in the assembled panel at desktop and n
   await editForm.getByRole('button', { name: 'Save', exact: true }).click()
   await expect.poll(() => updateReviewBody).toMatchObject({ name: 'editable-skill', description: 'Editable skill' })
   await expect.poll(() => updateCommitBody).toMatchObject({ id: 'update-review-e2e', name: 'editable-skill' })
+  await panel.getByText('Skill saved and enabled', { exact: true }).waitFor()
+  await panel.getByRole('button', { name: 'Back to skill list', exact: true }).click()
   await editableRow.waitFor()
   await editableRow.getByText('Editable skill', { exact: true }).waitFor()
   expect(await editableRow.getByText(createdBody.path, { exact: true }).count()).toBe(0)
@@ -398,6 +415,8 @@ it('lists and imports ClawPartner skills in the assembled panel at desktop and n
   await panel.getByRole('button', { name: 'Create skill', exact: true }).click()
   await expect.poll(() => createReviewBody).toMatchObject({ name: 'responsive-skill', category: 'other' })
   await expect.poll(() => createCommitBody).toMatchObject({ id: 'create-review-e2e', categories: { 'responsive-skill': 'other' } })
+  await panel.getByText('Skill created and enabled', { exact: true }).waitFor()
+  await panel.getByRole('button', { name: 'Back to skill list', exact: true }).click()
   await panel.getByRole('button', { name: 'Import local skills', exact: true }).click()
   await expect.poll(() => panel.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true)
   if (webSnapshotMode() === 'refresh') {
@@ -426,7 +445,10 @@ it('lists and imports ClawPartner skills in the assembled panel at desktop and n
   }
   await panel.getByLabel('Purpose category reviewed-skill', { exact: true }).selectOption('meta')
   await panel.getByRole('button', { name: 'Import', exact: true }).click()
-  await panel.getByText('reviewed-skill: imported', { exact: true }).waitFor()
+  await panel.getByText('1 imported, 0 skipped', { exact: true }).waitFor()
+  expect(await panel.getByText('Enabled', { exact: true }).isVisible()).toBe(true)
+  await panel.getByRole('button', { name: 'Back to skill list', exact: true }).click()
+  await panel.getByRole('button', { name: 'Dismiss result', exact: true }).waitFor()
   expect(reviewedCategories).toEqual({ 'reviewed-skill': 'meta' })
   expect(tripwire.pageErrors).toEqual([])
   await page.close()

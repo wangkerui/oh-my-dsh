@@ -9,6 +9,7 @@ import {
 import { readSkill, type SkillDetail, type SkillEntry, type SkillList, type WorkspaceItem } from './api.ts'
 import { categoryChoices, META_CATEGORY, OFFICE_CATEGORY, UNCLASSIFIED_CATEGORY } from './categories.ts'
 import { ClawPartnerImportTab } from './ClawPartnerImportTab.tsx'
+import type { WriteResult } from './feedback.tsx'
 import { CreateTab, EditTab, ImportTab } from './forms.tsx'
 import { SkillsTab } from './SkillsTab.tsx'
 import type { SkillExplorerKey } from './locales.ts'
@@ -28,6 +29,8 @@ export function SkillExplorerPanel({ t }: { t: Translate }) {
   const [editCwd, setEditCwd] = useState<string>()
   const [userRoot, setUserRoot] = useState('')
   const [categories, setCategories] = useState<readonly string[]>([META_CATEGORY, OFFICE_CATEGORY, UNCLASSIFIED_CATEGORY])
+  const [notice, setNotice] = useState<WriteResult>()
+  const [refreshKey, setRefreshKey] = useState(0)
 
   const loaded = useCallback((list: SkillList): void => {
     setWorkspaces(list.workspaces)
@@ -41,6 +44,7 @@ export function SkillExplorerPanel({ t }: { t: Translate }) {
   const openEditor = useCallback((skill: SkillEntry): void => {
     setLoadingEdit(true)
     setError('')
+    setNotice(undefined)
     const cwd = skill.workspacePath ?? (workspace === 'all' ? undefined : workspace)
     setEditCwd(cwd)
     readSkill(skill.name, cwd).then((detail) => { setEditing(detail); setPage('edit') }).catch((reason: unknown) => {
@@ -52,13 +56,19 @@ export function SkillExplorerPanel({ t }: { t: Translate }) {
     setEditing(undefined)
     setEditCwd(undefined)
     setPage('skills')
+    setRefreshKey(value => value + 1)
   }, [])
 
   const closeEditor = done
+  const saved = useCallback((result: WriteResult): void => {
+    setNotice(result)
+    done()
+  }, [done])
+  const dismissNotice = useCallback((): void => { setNotice(undefined) }, [])
   const ignoreWorkspace = useCallback((): void => {}, [])
-  const openImport = useCallback((): void => { setPage('import') }, [])
-  const openClawPartner = useCallback((): void => { setPage('clawpartner') }, [])
-  const openCreate = useCallback((): void => { setPage('create') }, [])
+  const openImport = useCallback((): void => { setNotice(undefined); setPage('import') }, [])
+  const openClawPartner = useCallback((): void => { setNotice(undefined); setPage('clawpartner') }, [])
+  const openCreate = useCallback((): void => { setNotice(undefined); setPage('create') }, [])
 
   return <div className={css.panel} data-dsh-plugin="lepal-skill-explorer">
     <div className={css.panelHeader}>
@@ -80,25 +90,26 @@ export function SkillExplorerPanel({ t }: { t: Translate }) {
       {loadingEdit ? <div className={css.loadingOverlay} role="status">{t('panel.loading')}</div> : null}
       <div className={css.tabPanel} hidden={page !== 'skills'}>
         <SkillsTab t={t} cwd={workspace === 'all' ? undefined : workspace} all={workspace === 'all'} workspaces={workspaces}
-          onEdit={openEditor} onWorkspace={setWorkspace} onLoaded={loaded} />
+          onEdit={openEditor} onWorkspace={setWorkspace} onLoaded={loaded}
+          notice={notice} onDismissNotice={dismissNotice} refreshKey={refreshKey} />
       </div>
       <div className={css.tabPanel} hidden={page !== 'create'}>
         <CreateTab t={t} cwd={workspace === 'all' ? workspaces[0]?.path : workspace} workspaces={workspaces} userRoot={userRoot}
           categories={categories}
-          onWorkspace={workspace === 'all' ? ignoreWorkspace : setWorkspace} onSaved={done} onCancel={closeEditor} />
+          onWorkspace={workspace === 'all' ? ignoreWorkspace : setWorkspace} onSaved={saved} onCancel={closeEditor} />
       </div>
       <div className={css.tabPanel} hidden={page !== 'import'}>
         <ImportTab t={t} cwd={workspace === 'all' ? workspaces[0]?.path : workspace} workspaces={workspaces} userRoot={userRoot}
-          onWorkspace={workspace === 'all' ? ignoreWorkspace : setWorkspace} onCancel={closeEditor} />
+          onWorkspace={workspace === 'all' ? ignoreWorkspace : setWorkspace} onSaved={saved} onCancel={closeEditor} />
       </div>
       <div className={css.tabPanel} hidden={page !== 'clawpartner'}>
         <ClawPartnerImportTab t={t} active={page === 'clawpartner'} cwd={workspace === 'all' ? workspaces[0]?.path : workspace}
           workspaces={workspaces} userRoot={userRoot} onWorkspace={workspace === 'all' ? ignoreWorkspace : setWorkspace}
-          onCancel={closeEditor} />
+          onSaved={saved} onCancel={closeEditor} />
       </div>
       {editing === undefined ? null : <div className={css.tabPanel} hidden={page !== 'edit'}>
         <EditTab key={editing.path} t={t} skill={editing} {...(editCwd === undefined ? {} : { cwd: editCwd })}
-          onSaved={done} onCancel={closeEditor} />
+          onSaved={saved} onCancel={closeEditor} />
       </div>}
     </div>
   </div>
