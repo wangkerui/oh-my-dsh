@@ -61,7 +61,7 @@ async function seedText(): Promise<string> {
 it('continues a Session a Host shutdown interrupted once the bundle is switched on', async () => {
   const seed = await seedText()
   const scaffold = await launchWebScaffold({
-    profile: { packages: [{ dir: BUNDLE_DIR, enabled: false }] },
+    profile: { packages: [{ dir: BUNDLE_DIR, enabled: false }], excludeBundles: [BUNDLE] },
     ...(MODE === 'record' ? {} : { replayFixture: FIXTURE, compareReplaySession: true }),
   })
   let browser: Browser | undefined

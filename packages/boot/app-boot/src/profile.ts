@@ -28,7 +28,7 @@ import type { EntryOptions } from '@deepseek-ai/cordis-plugin-loader'
 import { applyEntryPatches, type PatchOptions } from '@deepseek-ai/cordis-plugin-include'
 import { resolveDshHome } from '@deepseek-ai/dsh-home-paths'
 import type { DshBundleManifest, DshPackageManifest } from '@deepseek-ai/dsh-package-manifest'
-import { INSTALLATION_OWNED_PROFILE_TUPLES, PROFILE_TEMPLATES, RETIRED_BUNDLES } from '@deepseek-ai/dsh-official-bundles'
+import { INSTALLATION_OWNED_PROFILE_TUPLES, OPTIONAL_BUNDLES, PROFILE_TEMPLATES, RETIRED_BUNDLES } from '@deepseek-ai/dsh-official-bundles'
 import { assertBundlePlatform } from './bundle-platform.ts'
 import { evaluatePluginCompatibility, pluginCompatibilityWarning } from './plugin-compatibility.ts'
 import { readProfileVersionExemptions } from './profile-compatibility.ts'
@@ -692,8 +692,51 @@ function withBundles(manifest: ProfileManifest, bundles: readonly string[]): Pro
 }
 
 /**
+ * Add the optional bundles a shipped template enables by default to a profile once. Each optional bundle is
+ * inserted at its template position the first time a template names it as a default; a bundle the profile
+ * later omits is not re-added.
+ * @param manifest - profile manifest to update.
+ * @param template - ordered bundle list of the profile's shipped template.
+ * @returns the manifest with missing default optional bundles and the applied-default record, or the input
+ *   manifest when every default was already applied.
+ */
+export function withDefaultOptionalBundles(
+  manifest: ProfileManifest, template: readonly string[],
+): ProfileManifest {
+  const defaults = template.filter(name => OPTIONAL_BUNDLES.includes(name))
+  const profile = manifest.dsh?.profile
+  if (defaults.length === 0 || profile?.bundles === undefined) return manifest
+  const applied = profile.defaultOptionalBundles ?? []
+  const missing = defaults.filter(name => !applied.includes(name))
+  if (missing.length === 0) return manifest
+  const bundles = [...profile.bundles]
+  for (const name of missing) {
+    if (bundles.includes(name)) continue
+    const position = template.indexOf(name)
+    const insertAt = bundles.findIndex((existing) => {
+      const index = template.indexOf(existing)
+      return index === -1 || index > position
+    })
+    if (insertAt === -1) bundles.push(name)
+    else bundles.splice(insertAt, 0, name)
+  }
+  return {
+    ...manifest,
+    dsh: {
+      ...manifest.dsh,
+      profile: {
+        ...profile,
+        bundles,
+        defaultOptionalBundles: [...new Set([...applied, ...defaults])],
+      },
+    },
+  }
+}
+
+/**
  * Normalize an exact installation-owned bundle tuple to its shipped template,
- * preserving all other manifest fields. Other bundle lists remain untouched.
+ * preserving all other manifest fields, and apply newly shipped optional-bundle
+ * defaults once. Other bundle edits remain untouched.
  */
 function normalizeShippedProfile(name: string, dir: string, manifest: ProfileManifest): ProfileManifest {
   const installationOwned = INSTALLATION_OWNED_PROFILE_TUPLES[name]
@@ -701,9 +744,11 @@ function normalizeShippedProfile(name: string, dir: string, manifest: ProfileMan
   const bundles = manifest.dsh?.profile?.bundles
   if (template === undefined || bundles === undefined) return manifest
   const isRetiredTuple = installationOwned !== undefined && sameBundles(bundles, installationOwned)
-  if (!isRetiredTuple) return manifest
-  const normalized = withBundles(manifest, template.bundles)
-  writeProfileManifest(dir, normalized)
+  const normalized = withDefaultOptionalBundles(
+    isRetiredTuple ? withBundles(manifest, template.bundles) : manifest,
+    template.bundles,
+  )
+  if (normalized !== manifest) writeProfileManifest(dir, normalized)
   return normalized
 }
 

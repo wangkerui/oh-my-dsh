@@ -23901,6 +23901,9 @@ importers:
       '@deepseek-ai/dsh-client-ui-chat':
         specifier: workspace:*
         version: link:../../client/ui-chat
+      '@deepseek-ai/dsh-client-ui-connectors':
+        specifier: workspace:*
+        version: link:../../experimental/client-ui-connectors
       '@deepseek-ai/dsh-client-ui-context-menu':
         specifier: workspace:*
         version: link:../../client/ui-context-menu
@@ -23937,12 +23940,18 @@ importers:
       '@deepseek-ai/dsh-client-web':
         specifier: workspace:*
         version: link:../../client/web
+      '@deepseek-ai/dsh-experimental-plugin-market-bundle':
+        specifier: workspace:*
+        version: link:../../experimental/plugin-market-bundle
       '@deepseek-ai/dsh-remote-mock':
         specifier: workspace:*
         version: link:../remote-mock
       '@deepseek-ai/dsh-session':
         specifier: workspace:*
         version: link:../../core/session
+      '@deepseek-ai/dsh-session-auto-resume':
+        specifier: workspace:*
+        version: link:../../experimental/session-auto-resume
       '@deepseek-ai/dsh-settings':
         specifier: workspace:*
         version: link:../../settings/settings

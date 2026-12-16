@@ -33,7 +33,7 @@ import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
 import type { Browser, Page } from 'playwright'
 import { expect, it } from 'vitest'
-import { OPTIONAL_BUNDLES } from '@deepseek-ai/dsh-official-bundles'
+import { OPTIONAL_BUNDLES, PROFILE_TEMPLATES } from '@deepseek-ai/dsh-official-bundles'
 import {
   packPreviewFixture, packRepositoryImage, previewFixtures, WRAPPER_CONTRACT,
 } from '@deepseek-ai/dsh-experimental-webworker-packer'
@@ -703,11 +703,16 @@ async function toggleOptionalBundles(page: Page): Promise<void> {
     // toggle list skips it too.
     for (const entry of bundles.filter(candidate => candidate.optional
       && candidate.name !== '@deepseek-ai/dsh-experimental-liveshare' && !standalone.includes(candidate.name))) {
-      const enable = await remote<{ application: string; error?: unknown }>('pluginManager/setBundleEnabled', { name: entry.name, enabled: true })
+      const toggle = (enabled: boolean) => remote<{ application: string; error?: unknown }>(
+        'pluginManager/setBundleEnabled', { name: entry.name, enabled },
+      )
+      const first = await toggle(!entry.enabled)
       const plugins = await remote<Plugin[]>('pluginManager/listPlugins', {})
-      const disable = await remote<{ application: string }>('pluginManager/setBundleEnabled', { name: entry.name, enabled: false })
+      const second = await toggle(entry.enabled)
       const after = await remote<Plugin[]>('pluginManager/listPlugins', {})
       const changed = plugins.filter(plugin => before.get(plugin.entryId) !== stateOf(plugin))
+      const enable = entry.enabled ? second : first
+      const disable = entry.enabled ? first : second
       toggles.push({
         name: entry.name,
         enable: enable.application,
@@ -732,7 +737,9 @@ async function toggleOptionalBundles(page: Page): Promise<void> {
   expect(result.optional.map(entry => entry.name).sort()).toEqual([...OPTIONAL_BUNDLES].sort())
   // The Host inventory reports the standalone bundle with its metadata, switched off; no toggle targets it.
   expect(result.toggles.map(toggle => toggle.name).filter(name => standalone.includes(name))).toEqual([])
-  expect(result.optional.filter(entry => entry.enabled || entry.availability !== 'installation')).toEqual([])
+  const defaultEnabled = new Set(PROFILE_TEMPLATES.web!.bundles)
+  expect(result.optional.filter(entry => entry.enabled !== defaultEnabled.has(entry.name) || entry.availability !== 'installation'))
+    .toEqual([])
   expect(result.optional.filter(entry => entry.error !== null)).toEqual([
     expect.objectContaining({ name: '@deepseek-ai/dsh-cua-bundle', error: { code: 'unsupported-platform', platforms: ['darwin', 'win32'] } }),
   ])

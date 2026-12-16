@@ -706,15 +706,13 @@ export async function waitReporting(
   }
 }
 
-const EXPERIMENTAL_PLUGINS_HEAD = '- heading "实验性插件" [level=3]\n- button "更多"\n- list:\n'
 const CUA_MAIN_CARD_ARIA = [
-  '  - listitem:',
-  '    - button "查看 自动电脑操作": 自动电脑操作',
-  '    - text: 实验性 允许智能体直接操作电脑上的应用程序。',
-  '    - status',
-  '    - switch "启用 自动电脑操作"',
-  '',
-].join('\n')
+  '- listitem:',
+  '  - button "查看 自动电脑操作": 自动电脑操作',
+  '  - text: 实验性 允许智能体直接操作电脑上的应用程序。',
+  '  - status',
+  '  - switch "启用 自动电脑操作"',
+]
 
 /**
  * Reconcile the host-dependent Computer Use card at the top of the Chinese Plugins main list so one
@@ -724,11 +722,19 @@ const CUA_MAIN_CARD_ARIA = [
  */
 export function normalizePluginPanelCuaSnapshot(snapshot: string): string {
   const cuaSupported = process.platform === 'darwin' || process.platform === 'win32'
+  const lines = snapshot.split('\n')
+  const heading = lines.findIndex(line => /^\s*- heading "实验性插件" \[level=3\]$/.test(line))
+  const more = heading < 0 ? -1 : lines.findIndex((line, index) => index > heading && /^\s*- button "更多"$/.test(line))
+  const list = more < 0 ? -1 : lines.findIndex((line, index) => index > more && /^\s*- list:$/.test(line))
+  if (list < 0) throw new Error('the Plugins main list has no Experimental plugins heading with More and a list')
+  const indent = /^(\s*)/.exec(lines[list]!)![1] ?? ''
   if (cuaSupported) {
-    expect(snapshot).toContain(`${EXPERIMENTAL_PLUGINS_HEAD}${CUA_MAIN_CARD_ARIA}`)
+    expect(lines.slice(list + 1, list + 1 + CUA_MAIN_CARD_ARIA.length)
+      .map(line => line.slice(indent.length + 2)))
+      .toEqual(CUA_MAIN_CARD_ARIA)
     return snapshot
   }
   expect(snapshot).not.toContain('自动电脑操作')
-  expect(snapshot).toContain(EXPERIMENTAL_PLUGINS_HEAD)
-  return snapshot.replace(EXPERIMENTAL_PLUGINS_HEAD, `${EXPERIMENTAL_PLUGINS_HEAD}${CUA_MAIN_CARD_ARIA}`)
+  lines.splice(list + 1, 0, ...CUA_MAIN_CARD_ARIA.map(line => `${indent}  ${line}`))
+  return lines.join('\n')
 }

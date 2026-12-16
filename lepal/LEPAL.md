@@ -88,4 +88,5 @@ Run the Windows command on Windows. If the packaging host cannot reach GitHub bu
 - [LEPAL_DESKTOP_WORKTREE_CACHE.md](LEPAL_DESKTOP_WORKTREE_CACHE.md) — reusing the main worktree's Electron and Desktop pnpm caches.
 - [LEPAL_MACOS_PACKAGING_ENVIRONMENT.md](LEPAL_MACOS_PACKAGING_ENVIRONMENT.md) — macOS host workarounds for C++ headers, Electron archives, and primary-runtime caches.
 - [LEPAL_UPSTREAM_MERGE.md](LEPAL_UPSTREAM_MERGE.md) — resolving upstream merge conflicts, validation, and PR handoff.
+- [LEPAL_PLUGIN_EXCEPTIONS.md](LEPAL_PLUGIN_EXCEPTIONS.md) — default-enabled optional plugins, the hidden official connectors catalog, and the built-in internal plugin index.
 - [LePal P0 Agent Note](../.agents/notes/implemented/architecture/2026-11-29-lepal-p0-independent-brand.md) — rationale and alternatives.

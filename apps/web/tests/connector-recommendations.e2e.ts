@@ -104,7 +104,7 @@ describe('official connector recommendation for a task that needs the app', () =
     expect(await install.isEnabled()).toBe(true)
     const listed = async (name: string) => (await scaffold.ctx.pluginManager.listBundles()).find(bundle => bundle.name === name)
     expect(await listed(FEISHU)).toBeUndefined()
-    expect((await listed(CONNECTORS_TAB))?.enabled).toBe(false)
+    expect((await listed(CONNECTORS_TAB))?.enabled).toBe(true)
     await compareOrRefreshGolden(join(directory, 'offered.expected.md'), await captureStableAria(page, '[data-action-card]', scaffold.workspaceCwd), scaffold.mode)
 
     await install.click()

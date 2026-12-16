@@ -129,7 +129,6 @@ export function CustomServersSection(props: CustomServersSectionProps): ReactNod
   }
   return (
     <section className={css.section} data-custom-servers>
-      <h3 className={css.heading}>{t('custom.title')}</h3>
       {notices}
       {state.status === 'ready' && state.servers.length === 0 ? <p className={css.empty}>{t('custom.empty')}</p> : null}
       <ul className={css.list}>

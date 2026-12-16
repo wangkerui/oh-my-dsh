@@ -16,7 +16,7 @@ import tencentDocs from './assets/tencent-docs.svg'
 import tencentMeeting from './assets/tencent-meeting.svg'
 import wecom from './assets/wecom.svg'
 import { ConnectorPage } from './ConnectorPage.tsx'
-import { CONNECTORS, type Connector, type ConnectorId } from './connectors.ts'
+import { CONNECTORS, OFFICIAL_CONNECTORS_VISIBLE, type Connector, type ConnectorId } from './connectors.ts'
 import type { ConnectorsFace, ConnectorStatus } from './connectors-store.ts'
 import type { CustomServersView } from './CustomServersSection.tsx'
 import type { ConnectorsLocaleKey } from './locales.ts'
@@ -53,6 +53,10 @@ export interface ConnectorsActionOwnerProps {
  */
 export type ConnectorsTabProps = PropsRuntime<'plugins.tab'> & PropsRenderSlots<'connectors.actions' | 'connectors.custom'>
   & PropsLocale<'connectors'> & InjectFace<ConnectorsFace>
+  & {
+    /** Render the official connector catalog even where the shipped product hides it; defaults to the product visibility. */
+    readonly showOfficialConnectors?: boolean
+  }
 
 /**
  * List every official connector above the custom servers section, with the tab's actions at the end of the first
@@ -91,12 +95,26 @@ export function ConnectorsTab(props: ConnectorsTabProps): ReactNode {
   const custom = props.renderSlot('connectors.custom', { view: customView, setView: setCustomView })
   // A custom server's page replaces the tab's lists.
   if (customView.kind !== 'list') return <section className={css.section} data-connectors>{custom}</section>
+  const actions = (
+    <div className={css.actions}>{props.renderSlot('connectors.actions', { setView: setCustomView })}</div>
+  )
+  if (!(props.showOfficialConnectors ?? OFFICIAL_CONNECTORS_VISIBLE)) {
+    return (
+      <section className={css.section} data-connectors>
+        <div className={css.headingRow}>
+          <h3 className={css.heading}>{t('custom.title')}</h3>
+          {actions}
+        </div>
+        {custom}
+      </section>
+    )
+  }
   const failed = CONNECTORS.find(connector => connector.packageName === state.failed)
   return (
     <section className={css.section} data-connectors>
       <div className={css.headingRow}>
         <h3 className={css.heading}>{t('official')}</h3>
-        <div className={css.actions}>{props.renderSlot('connectors.actions', { setView: setCustomView })}</div>
+        {actions}
       </div>
       {state.status === 'error'
         ? (
@@ -116,6 +134,9 @@ export function ConnectorsTab(props: ConnectorsTabProps): ReactNode {
             openPackage={openPackage} openPage={openPage} setEnabled={setEnabled} />
         ))}
       </ul>
+      <div className={css.headingRow}>
+        <h3 className={css.heading}>{t('custom.title')}</h3>
+      </div>
       {custom}
     </section>
   )

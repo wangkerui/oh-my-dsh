@@ -1,5 +1,11 @@
 /** The official connectors the Connectors tab offers, in display order. */
 
+/**
+ * Whether LePal shows the official connector catalog in the Connectors tab. The connector state, install, and
+ * enable paths stay mounted while this is false.
+ */
+export const OFFICIAL_CONNECTORS_VISIBLE: boolean = false
+
 /** Dictionary prefix of one connector's title and description: its package name without the scope prefix. */
 export type ConnectorId = 'feishu' | 'wecom' | 'dingtalk' | 'tencent-meeting' | 'notion' | 'tencent-docs' | 'linear'
 
