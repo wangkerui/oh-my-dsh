@@ -19,7 +19,7 @@ LePal skill 来自可写的项目与全局根目录，也来自只读的内置�
 分类解析优先级如下：
 
 1. 可写 skill 的显式分类，或只读 skill 的覆盖值。
-2. 固定名称规则：`skill-` 归为 `meta`，`office` 归为 `office`。
+2. 固定名称规则：`skill-`、`personalized-pages` 和 `official-plugins` 归为 `meta`，`office` 归为 `office`。
 3. `unclassified`。
 
 选择自动会清除显式值，之后重新回落到固定规则。列表路由同时返回解析后的分类及其来源（`fixed`、`explicit` 或 `unclassified`）。分组按分类生成、排序和计数，而不是按存储来源。浏览器只负责本地化内置分类 ID，不自行推断分类。
