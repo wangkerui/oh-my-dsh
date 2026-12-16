@@ -410,13 +410,12 @@ it('limits the reviewed file list shown for a large bundle', () => {
   expect(screen.getByText('review.rule.aiReview')).toBeTruthy()
 })
 
-it('shows the current AI review file and optional additional file count', () => {
+it('shows the current AI review file and check type', () => {
   const { rerender } = render(<ReviewActivityLine t={t} activity={{
-    file: 'SKILL.md', kind: 'ai', additionalFiles: 2,
+    file: 'SKILL.md', kind: 'ai',
   }} />)
   expect(screen.getByText('SKILL.md')).toBeTruthy()
   expect(screen.getByText('review.activity.ai')).toBeTruthy()
-  expect(screen.getByText('review.activity.more')).toBeTruthy()
   rerender(<ReviewActivityLine t={t} activity={undefined} />)
   expect(screen.queryByText('SKILL.md')).toBeNull()
 })

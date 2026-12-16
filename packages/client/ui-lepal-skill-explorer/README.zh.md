@@ -45,7 +45,7 @@ LePal 的正式组合会挂载本包，无需配置；本地和 ClawPartner 导�
 
 Host 半边在 `BUNDLED_SKILL_RANK` 注册 `SkillProvider`。它读取内置的 `skill-creator` 和 `skill-reviewer` 指令，移除 YAML frontmatter，并暴露两个 skill 定义。文件及其 Apache-2.0 许可证和 NOTICE 随 `skills/` 发布。精确 Web 路由负责列出、读取、预览、创建、更新、启用、分类、导出、移入 `.trash`、导入和评审本地及 ClawPartner 导入；所有路由都经过 Connection 准入，写操作重新解析扫描路径。默认导入 zip；目录选择在浏览器中打包成同一归档。ClawPartner 页面列出 `~/.pal/workspaces/default/skills` 中的目录型技能包和单文件 Markdown 技能，预览单个候选的指令正文和有大小限制的文件清单，并导入勾选的批次。此页只显示已安装到 ClawPartnerDesktop 的技能；ClawPartner 技能市场中的下载技能可通过本地导入，或先安装到 ClawPartnerDesktop。每个候选在预览、评审和导入前都在 Host 重新核对，并使用同一套有大小限制的归档流程，导入结果逐项保留。选中的 ClawPartner 批次会合并成一个 Host 拥有的来源；最后一步评审该来源，已评审导入路由消费保留的快照。
 
-本地或 ClawPartner 导入先选择保存位置，最后再执行可选的 AI 评审。调用模型之前，Host 对候选的每个文件执行确定性检查：凭据文件、可执行或启用宏的负载、嵌套归档、密钥、危险命令模式、动态执行和带脚本的 SVG 资源。本地发现高危会直接结束评审，不调用模型。其余情况由 Host 解析来源，在配置限制内只把 `SKILL.md` 和本地有发现的文件连同内置 `skill-reviewer` 指令发送给默认模型；通过本地检查的文件不发送。请求结论、发现、剩余风险和固定目录内的用途分类。无法放进 AI 评审限制的 `SKILL.md` 会使评审进入需要人工确认；因限制被省略的本地标记文本会保留本地发现并添加覆盖发现。评审发现带有本地或 AI 来源与规则摘要，运行中的评审会用单行显示当前文件和检查类型。浏览器轮询任务状态，可取消或手动跳过，并且只在用户显式确认后导入已评审的原始来源。评审通过（`allow` 或 `allow-with-warnings`）的技能自动启用；`block`、`needs-human-review`、模型失败或跳过的评审仍可导入，但 Host 会强制禁用。待评审来源和模型输出只在内存中保留到配置的 TTL 过期；每个技能的评审状态和内容摘要会持久化。
+本地或 ClawPartner 导入先选择保存位置，最后再执行可选的 AI 评审。调用模型之前，Host 对候选的每个文件执行确定性检查：凭据文件、可执行或启用宏的负载、嵌套归档、密钥、危险命令模式、动态执行和带脚本的 SVG 资源。本地发现高危会直接结束评审，不调用模型。其余情况由 Host 解析来源，在配置限制内把 `SKILL.md` 和每个本地有发现的文件分别放进独立的单文件请求，连同内置 `skill-reviewer` 指令发送给默认模型；通过本地检查的文件不发送。请求结论、发现、剩余风险和固定目录内的用途分类。Host 合并每个文件的结论和发现，并只采用 `SKILL.md` 请求的分类。无法放进 AI 评审限制的 `SKILL.md` 会使评审进入需要人工确认；因限制被省略的本地标记文本会保留本地发现并添加覆盖发现。评审发现带有本地或 AI 来源与规则摘要，运行中的评审会用单行显示当前文件和检查类型。浏览器轮询任务状态，可取消或手动跳过，并且只在用户显式确认后导入已评审的原始来源。评审通过（`allow` 或 `allow-with-warnings`）的技能自动启用；`block`、`needs-human-review`、模型失败或跳过的评审仍可导入，但 Host 会强制禁用。待评审来源和模型输出只在内存中保留到配置的 TTL 过期；每个技能的评审状态和内容摘要会持久化。
 
 AI 分类只能返回固定目录中的 id：`meta`、`office`、`content`、`data`、`research`、`development`、`collaboration`、`automation` 和 `other`。目录之外一律归为 `other`，模型不能新增分类。浏览器在确认导入、创建或编辑时只展示同一固定列表。可写技能的评审状态保存在 `$DSH_HOME/skill-explorer/reviews.json`，并记录被评审内容的摘要；摘要只忽略由界面管理的分类和启用状态 frontmatter 字段。启用操作经过 Host 门禁，未通过、跳过、出错或内容已变化的技能会被拒绝。技能卡片可以再次发起 AI 评审；复审会写回分类、更新摘要，并在通过时自动启用技能。
 
@@ -71,7 +71,7 @@ AI 分类只能返回固定目录中的 id：`meta`、`office`、`content`、`da
 <a id="model-experience"></a>
 ## 模型体验
 
-间接通过 `dsh-tool-skill`，把本包内置 `skill-creator` 和 `skill-reviewer` 的目录条目及选中的指令正文交给模型。本地和 ClawPartner 导入、创建和编辑还会向默认模型发送独立辅助请求：内置评审指令、配置限制内的 `SKILL.md` 和本地标记文件文本、固定分类目录，以及一个 JSON 评审结果请求。创建向导还会发送内置 skill-creator 指令、用户描述或当前草稿，并请求一个结构化技能草稿。
+间接通过 `dsh-tool-skill`，把本包内置 `skill-creator` 和 `skill-reviewer` 的目录条目及选中的指令正文交给模型。本地和 ClawPartner 导入、创建和编辑还会向默认模型发送独立辅助请求：内置评审指令、每次一个配置限制内的候选文件（`SKILL.md` 和本地标记文件）、固定分类目录，以及每个文件一个 JSON 评审结果请求。创建向导还会发送内置 skill-creator 指令、用户描述或当前草稿，并请求一个结构化技能草稿。
 
 #### KV Cache effect
 

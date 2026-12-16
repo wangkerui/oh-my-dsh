@@ -1035,13 +1035,9 @@ export function ReviewActivityLine({ t, activity }: {
 }) {
   if (activity === undefined) return null
   const kind = t(activity.kind === 'local' ? 'review.activity.local' : 'review.activity.ai')
-  const more = activity.additionalFiles === undefined || activity.additionalFiles === 0
-    ? undefined
-    : t('review.activity.more').replace('{count}', String(activity.additionalFiles))
   return <p className={css.reviewActivity} data-dsh-part="review-activity" title={activity.file}>
     <span className={css.reviewActivityKind} data-kind={activity.kind}>{kind}</span>
     <code className={css.reviewActivityFile}>{activity.file}</code>
-    {more === undefined ? null : <span className={css.reviewActivityMore}>{more}</span>}
   </p>
 }
 

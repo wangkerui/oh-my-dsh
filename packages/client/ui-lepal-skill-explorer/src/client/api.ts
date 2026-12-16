@@ -415,7 +415,6 @@ export interface ReviewedImportCandidate {
 export interface ReviewActivity {
   readonly file: string
   readonly kind: 'local' | 'ai'
-  readonly additionalFiles?: number
 }
 
 /** Polled state of one Host review task. */
