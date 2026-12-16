@@ -8,7 +8,7 @@ const t = (key: string): string => key
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks() })
 
-it('requests a zip and starts a download from the row action', async () => {
+it('requests a zip and starts a download from the more menu', async () => {
   const clicks = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
   const create = vi.fn(() => 'blob:skill')
   const revoke = vi.fn()
@@ -30,7 +30,8 @@ it('requests a zip and starts a download from the row action', async () => {
   vi.stubGlobal('fetch', fetch)
   render(<SkillExplorerPanel t={t} />)
   await screen.findByText('project-helper')
-  fireEvent.click(screen.getByRole('button', { name: 'action.export' }))
+  fireEvent.click(screen.getByRole('button', { name: 'action.more' }))
+  fireEvent.click(screen.getByRole('menuitem', { name: 'action.export' }))
   await waitFor(() => {
     expect(fetch).toHaveBeenCalledWith(expect.stringContaining('/export?name=project-helper'), expect.objectContaining({ headers: { accept: 'application/zip' } }))
   })

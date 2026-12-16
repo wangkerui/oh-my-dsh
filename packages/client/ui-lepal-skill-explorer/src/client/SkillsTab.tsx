@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useRef, useState, type ChangeEvent, type KeyboardEvent } from 'react'
 import {
   Button,
+  IconCheckOutlineRegular,
   IconChevronDownOutlineRegular,
   IconDownloadOutlineRegular,
   IconEditOutlineRegular,
@@ -19,6 +20,7 @@ import {
   Switch,
   Tag,
   Tooltip,
+  type MenuEntry,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import {
   downloadSkill, listSkills, removeSkill, reviewInstalledSkill, setSkillCategory, setSkillEnabled,
@@ -27,7 +29,6 @@ import {
 import {
   AUTOMATIC_CATEGORY,
   categoryChoices,
-  categorySourceLabel,
   categoryTitle,
 } from './categories.ts'
 import type { SkillExplorerKey } from './locales.ts'
@@ -197,13 +198,23 @@ function SkillRow({ skill, t, cwd, categories, onChanged, onEdit }: {
   const toggleMenu = useCallback((): void => { setMenuOpen(value => !value) }, [])
   const onToggle = useCallback((): void => { void toggle() }, [toggle])
   const onReview = useCallback((): void => { void review() }, [review])
-  const onDownload = useCallback((): void => { void download() }, [download])
   const onEditClick = useCallback((): void => { onEdit(skill) }, [onEdit, skill])
   const selectDelete = useCallback((): void => {
     if (!confirmDelete) { setConfirmDelete(true); return }
     setMenuOpen(false)
     void remove()
   }, [confirmDelete, remove])
+
+  const onMenuSelect = useCallback((id: string): void => {
+    if (id === 'export') {
+      closeMenu()
+      void download()
+      return
+    }
+    if (!id.startsWith('category:')) return
+    closeMenu()
+    void chooseCategory(id.slice('category:'.length))
+  }, [chooseCategory, closeMenu, download])
 
   const marks: string[] = []
   if (skill.modelInvocable) marks.push(t('list.mark.model'))
@@ -212,17 +223,6 @@ function SkillRow({ skill, t, cwd, categories, onChanged, onEdit }: {
   const reviewBlocked = skill.review !== undefined && skill.review.status !== 'approved'
   const details = <div className={css.skillDetailsContent}>
     <p className={css.skillWhen}>{skill.description}</p>
-    <label className={css.categoryEditor}>
-      <span className={css.categoryEditorLabel}>{t('list.category')}</span>
-      <select aria-label={t('list.category')} value={skill.categorySource === 'explicit' ? skill.category : AUTOMATIC_CATEGORY}
-        disabled={busy} onChange={(event) => { void chooseCategory(event.target.value) }}>
-        <option value={AUTOMATIC_CATEGORY}>{t('category.auto')}</option>
-        {categoryChoices([...categories, skill.category]).map(category => <option key={category} value={category}>
-          {categoryTitle(category, t)}
-        </option>)}
-      </select>
-      <span className={css.categorySource}>{categorySourceLabel(skill.categorySource, t)}</span>
-    </label>
     {skill.whenToUse === undefined || skill.whenToUse === '' ? null
       : <p className={css.skillWhen}>{t('list.when').replace('{when}', skill.whenToUse)}</p>}
     {skill.review?.summary === undefined || skill.review.summary === ''
@@ -234,6 +234,25 @@ function SkillRow({ skill, t, cwd, categories, onChanged, onEdit }: {
     <p className={css.skillSource}>{t('list.source').replace('{source}', sourceDetail(skill, t))}</p>
     {path === undefined ? <p className={css.skillWhen}>{t('list.noFileHint')}</p> : <code className={css.skillPath}>{path}</code>}
   </div>
+
+  const categoryItems: MenuEntry[] = [
+    {
+      id: `category:${AUTOMATIC_CATEGORY}`,
+      label: t('category.auto'),
+      ...(skill.categorySource !== 'explicit' ? { icon: <IconCheckOutlineRegular size={14} /> } : {}),
+    },
+    ...categoryChoices([...categories, skill.category]).map((category): MenuEntry => ({
+      id: `category:${category}`,
+      label: categoryTitle(category, t),
+      ...(skill.categorySource === 'explicit' && category === skill.category
+        ? { icon: <IconCheckOutlineRegular size={14} /> }
+        : {}),
+    })),
+  ]
+  const menuItems: MenuEntry[] = [
+    { id: 'export', label: t('action.export'), icon: <IconDownloadOutlineRegular size={14} /> },
+    { id: 'category', label: t('list.category'), submenu: categoryItems },
+  ]
 
   return <article className={css.skillCard} data-dsh-part="skill-row"
     data-disabled={!skill.modelInvocable || undefined}
@@ -269,11 +288,10 @@ function SkillRow({ skill, t, cwd, categories, onChanged, onEdit }: {
           disabled={busy || reviewing} onClick={onReview}>
           {reviewing ? t('review.actionBusy') : t('review.action')}
         </Button> : null}
-        <Button size="sm" variant="ghost" icon={<IconDownloadOutlineRegular size={14} />} disabled={busy || reviewing}
-          onClick={onDownload}>{t('action.export')}</Button>
         {skill.writable ? <Button size="sm" variant="ghost" icon={<IconEditOutlineRegular size={14} />} disabled={busy || reviewing}
           onClick={onEditClick}>{t('action.edit')}</Button> : null}
-        {skill.writable ? <Menu open={menuOpen} onClose={closeMenu}
+        <Menu open={menuOpen} onClose={closeMenu} items={menuItems} onSelect={onMenuSelect}
+          submenuBackLabel={t('action.more')}
           align="end" portal compact autoFocus anchor={<Tooltip label={t('action.more')} portal><span>
             <Button size="sm" variant="ghost" className={css.moreButton} aria-label={t('action.more')}
               aria-haspopup="menu" aria-expanded={menuOpen} disabled={busy || reviewing}
@@ -281,11 +299,11 @@ function SkillRow({ skill, t, cwd, categories, onChanged, onEdit }: {
               <IconEllipsisOutlineRegular size={15} />
             </Button>
           </span></Tooltip>}>
-          <MenuItemButton danger icon={<IconTrashOutlineRegular size={14} />} disabled={busy || reviewing}
+          {skill.writable ? <MenuItemButton danger icon={<IconTrashOutlineRegular size={14} />} disabled={busy || reviewing}
             onSelect={selectDelete}>
             {confirmDelete ? t('action.confirmDelete') : t('action.delete')}
-          </MenuItemButton>
-        </Menu> : null}
+          </MenuItemButton> : null}
+        </Menu>
       </span>}
     </footer>
   </article>
