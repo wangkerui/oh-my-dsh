@@ -194,3 +194,17 @@ it('classifies a shared user .agents skill under DSH_AGENTS_HOME', async () => {
   })).status).toBe(200)
   expect(await readFile(path, 'utf8')).toContain('category: data')
 })
+
+it('keeps the existing category when local checks block a card review', async () => {
+  const directory = join(cwd, '.agents', 'skills', 'blocked-skill')
+  const path = join(directory, 'SKILL.md')
+  await mkdir(directory, { recursive: true })
+  await writeFile(path, '---\nname: blocked-skill\ndescription: Blocked\ncategory: data\n---\n\n# Blocked\n')
+  await writeFile(join(directory, '.env'), 'TOKEN=secret\n')
+  const reviewed = await call('/api/lepal-skill-explorer/review-skill', { name: 'blocked-skill', path, cwd })
+  expect(reviewed).toMatchObject({ status: 200, body: { ok: true, approved: false } })
+  expect(reviewed.body.review).toMatchObject({ verdict: 'block', reviewSource: 'local' })
+  const source = await readFile(path, 'utf8')
+  expect(source).toContain('category: data')
+  expect(source).toContain('disable-model-invocation: true')
+})

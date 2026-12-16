@@ -16,6 +16,7 @@
     "src/category-catalog.ts",
     "src/create-generate.ts",
     "src/import-review.ts",
+    "src/local-review.ts",
     "src/reviews.ts"
   ],
   "references": [

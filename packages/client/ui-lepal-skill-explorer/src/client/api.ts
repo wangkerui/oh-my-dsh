@@ -406,6 +406,7 @@ export interface ReviewedImportCandidate {
   readonly residualRisk: string
   readonly category: string
   readonly categorySource: 'fixed' | 'llm' | 'other'
+  readonly reviewSource?: 'ai' | 'local'
 }
 
 /** Polled state of one Host review task. */

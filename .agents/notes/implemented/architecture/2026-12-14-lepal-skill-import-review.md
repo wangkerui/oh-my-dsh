@@ -16,7 +16,7 @@ A local import starts an asynchronous Host task. The task:
 
 1. Decodes and validates the archive once with the same bounded parser used by import.
 2. Parses every `SKILL.md` candidate and keeps the original source payload in memory.
-3. Reviews each candidate with the bundled `skill-reviewer` instructions and bounded file text through the current default model. An explicit `provider`/`model` pair in plugin configuration can override the route.
+3. Runs deterministic Host-side checks over every candidate file before calling the model: credential files, executable or macro-enabled payloads, nested archives, secrets, dangerous command patterns, dynamic execution, and scriptable SVG assets. High-risk findings block the candidate without a model call. Otherwise bounded reviewable text and code go to the current default model with the bundled `skill-reviewer` instructions; an explicit `provider`/`model` pair in plugin configuration can override the route. Omitted reviewable text adds a coverage finding.
 4. Requests one JSON object containing the verdict, findings, residual risk, and a category selected from the fixed catalog (`meta`, `office`, `content`, `data`, `research`, `development`, `collaboration`, `automation`, `other`).
 5. Applies fixed name rules after the model result: `skill-` becomes meta, `office` becomes office. A catalog category is used only when no fixed rule applies; any other model value becomes `other`.
 6. Exposes start, status, cancel, and reviewed-import routes. The import route consumes the retained source and user-confirmed categories, never a second browser upload.
@@ -24,7 +24,7 @@ A local import starts an asynchronous Host task. The task:
 8. Persists the bounded review status, findings, and a content digest in `$DSH_HOME/skill-explorer/reviews.json`. The enable route rejects an unapproved or content-changed skill. The skill card can start another review; it writes the returned category, updates the digest, and automatically enables the skill on a passing verdict.
 9. Ignores only the managed `category` and `disable-model-invocation` frontmatter keys in the digest, so recategorizing or toggling does not invalidate a review. Editing uses a staged review; an unapproved or skipped edit forces the skill disabled.
 
-Review limits are plugin configuration fields. If text bytes, file count, or individual file size exceed a limit, the task retains the file inventory but forces `needs-human-review`. Pending review sources and partial output are memory-only and expire after the configured TTL; cancelling or letting a task expire removes the retained source. Completed imports retain only the bounded durable review record.
+Review input limits are plugin configuration fields. The model receives reviewable text and code within those limits; omitted files remain covered by the local checks, and omitted reviewable text adds a coverage warning instead of forcing `needs-human-review`. A local or model high-risk finding, a model verdict of `needs-human-review`, or a failed review still leaves the skill disabled. There is no separate manual review override. Pending review sources and partial output are memory-only and expire after the configured TTL; cancelling or letting a task expire removes the retained source. Completed imports retain only the bounded durable review record.
 
 An import writes the source first, then writes any explicit reviewed categories into the new skill's frontmatter. A failed category write rolls the target back. The original archive and review are consumed only after a successful import.
 
@@ -34,14 +34,18 @@ An import writes the source first, then writes any explicit reviewed categories 
 - **Review and import in one long request.** Rejected because the UI cannot show progress or cancel a slow provider call, and a timeout after writing would make the outcome ambiguous.
 - **Let the model classify before the fixed rules.** Rejected because `skill-*` and `office*` are deterministic product rules; the model may still suggest a category for those names, but the Host discards it.
 - **Block import on a failed review.** Rejected because an unavailable model or a deliberate skip must not trap the user's files; the safe compromise is import with enforcement disabled until a later review passes.
+- **Force `needs-human-review` whenever the model context omits a file.** Rejected because an asset-heavy skill could then never complete its review; full local coverage plus a bounded model review supplies the completion path without adding a user-facing mode.
+- **Add a separate local or manual review option.** Rejected because the single AI review entry must stay simple for non-technical users; the local pass is an internal preflight, not a new workflow.
 - **Persist AI categories freely.** Rejected because an unbounded model vocabulary would fragment the library; only the fixed catalog is accepted and everything else maps to `other`.
 
 ## Consequences
 
 The panel has a real progress and retry state, and the Host owns every safety decision. The source archive stays in memory until import or expiry, which bounds privacy exposure but means a restart loses an in-flight review. The per-skill record survives restart, and the enable check reads the current content digest rather than trusting the browser.
 
+The local pass adds deterministic findings to the same result and stops high-risk candidates before model setup. The model input now prioritizes reviewable text and code and does not send inert asset files; the local checks cover those assets by type and metadata. A review record does not distinguish a local block from a model block in its durable status.
+
 These review calls are product operations outside a conversation Session, so their prompts and results are **not** written to a Session log; the durable per-skill record and the job snapshot are the review records. Legacy skills without a review record keep their previous enable behavior. ClawPartner batch review reuses this flow and is recorded separately. The local model route, review limits, and TTL are configuration rather than hidden constants.
 
 ## Verification
 
-Covered by fake-adapter review tests for classification precedence, fixed-catalog fallback, bounded-file escalation, malformed output, cancellation, and installed-skill review; Host route tests for skipped-import disablement, enable denial, digest invalidation, and approved enablement; client wizard and card tests; and an assembled Web scenario that reviews a local archive, edits the category, and commits the import. `build:artifacts`, `build:check`, localization, translation-pairing, package dependency, and client package checks cover the integration surfaces.
+Covered by deterministic local-check tests for clean bundles, credential and executable payloads, macro documents, dangerous commands, secrets, SVG scripts, and nested archives; fake-adapter review tests for local short-circuiting, text-first model input, coverage warnings, classification precedence, fixed-catalog fallback, malformed output, cancellation, and installed-skill review; Host route tests for skipped-import disablement, enable denial, digest invalidation, and approved enablement; client wizard and card tests; and an assembled Web scenario that reviews a local archive, edits the category, and commits the import. `build:artifacts`, `build:check`, localization, translation-pairing, package dependency, and client package checks cover the integration surfaces.

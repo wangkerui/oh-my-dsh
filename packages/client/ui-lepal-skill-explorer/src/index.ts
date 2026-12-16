@@ -1118,7 +1118,9 @@ function routes(
             digest,
             reviewedAt: new Date().toISOString(),
           })
-          await setSkillCategory({ cwd: workdir, path: target, category: review.category })
+          if (review.reviewSource !== 'local') {
+            await setSkillCategory({ cwd: workdir, path: target, category: review.category })
+          }
           await setSkillEnabled({ cwd: workdir, path: target, enabled: approved })
           json(res, 200, { ok: true, approved, review })
         } catch (error) { json(res, 400, { error: error instanceof Error ? error.message : 'AI review failed' }) }

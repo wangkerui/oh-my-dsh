@@ -68,6 +68,15 @@ function archive(): { archive: string } {
   }
 }
 
+function archiveFrom(files: Readonly<Record<string, string>>): { archive: string } {
+  const encoder = new TextEncoder()
+  return {
+    archive: Buffer.from(zipSync(Object.fromEntries(
+      Object.entries(files).map(([path, value]) => [path, encoder.encode(value)]),
+    ))).toString('base64'),
+  }
+}
+
 function userText(options: GenerateOptions | undefined): string {
   return options?.messages
     .flatMap(message => message.content)
@@ -122,14 +131,68 @@ it('reviews every candidate and applies fixed category rules to the model result
   expect(reviews.status(started.id)).toBeUndefined()
 })
 
-it('forces human review when review limits omit a file', async () => {
+it('warns when review limits omit a reviewable file', async () => {
   const { adapter, reviews } = await service(REVIEW, { ...CONFIG, maxReviewFiles: 1 })
   const started = reviews.start(archive())
   await expect.poll(() => reviews.status(started.id)?.status).toBe('completed')
   const [notes] = reviews.status(started.id)?.candidates ?? []
-  expect(notes).toMatchObject({ verdict: 'needs-human-review' })
-  expect(notes?.findings.at(-1)).toMatchObject({ evidence: 'review limits' })
+  expect(notes).toMatchObject({ verdict: 'allow-with-warnings' })
+  expect(notes?.findings.find(finding => finding.evidence === 'review coverage')).toMatchObject({ severity: 'low' })
   expect(adapter.requests).toHaveLength(2)
+})
+
+it('blocks a high-risk skill from local checks without calling the model', async () => {
+  const { adapter, reviews } = await service(REVIEW)
+  const started = reviews.start(archiveFrom({
+    'risky-skill/SKILL.md': '---\nname: risky-skill\ndescription: Risky\n---\n\n# Risky\n',
+    'risky-skill/.env': 'API_KEY=secret\n',
+  }))
+  await expect.poll(() => reviews.status(started.id)?.status).toBe('completed')
+  const [risky] = reviews.status(started.id)?.candidates ?? []
+  expect(risky).toMatchObject({ verdict: 'block', reviewSource: 'local' })
+  expect(risky?.findings.some(finding => finding.severity === 'high' && finding.evidence === '.env')).toBe(true)
+  expect(adapter.requests).toHaveLength(0)
+})
+
+it('prioritizes reviewable text over assets in the AI input', async () => {
+  const { adapter, reviews } = await service(REVIEW, { ...CONFIG, maxReviewFiles: 2 })
+  const started = reviews.start(archiveFrom({
+    'visual-notes/SKILL.md': '---\nname: visual-notes\ndescription: Notes\n---\n\n# Notes\n',
+    'visual-notes/aaa/icon.svg': '<svg xmlns="http://www.w3.org/2000/svg"></svg>',
+    'visual-notes/references/guide.md': 'Guide content\n',
+  }))
+  await expect.poll(() => reviews.status(started.id)?.status).toBe('completed')
+  const [notes] = reviews.status(started.id)?.candidates ?? []
+  expect(notes).toMatchObject({ verdict: 'allow' })
+  expect(adapter.requests).toHaveLength(1)
+  const user = userText(adapter.requests[0])
+  expect(user).toContain('Guide content')
+  expect(user).not.toContain('icon.svg')
+})
+
+it('merges a local warning with the AI verdict', async () => {
+  const { reviews } = await service(REVIEW)
+  const started = reviews.start(archiveFrom({
+    'visual-notes/SKILL.md': '---\nname: visual-notes\ndescription: Notes\n---\n\n# Notes\n',
+    'visual-notes/references/archive.zip': 'nested archive bytes',
+  }))
+  await expect.poll(() => reviews.status(started.id)?.status).toBe('completed')
+  const [notes] = reviews.status(started.id)?.candidates ?? []
+  expect(notes).toMatchObject({ verdict: 'allow-with-warnings', reviewSource: 'ai' })
+  expect(notes?.findings.some(finding => finding.evidence === 'references/archive.zip')).toBe(true)
+})
+
+it('blocks an installed skill locally before calling the model', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'lepal-installed-local-review-'))
+  onTestFinished(() => rm(directory, { recursive: true, force: true }))
+  const skill = join(directory, 'blocked-skill')
+  await mkdir(skill)
+  await writeFile(join(skill, 'SKILL.md'), '---\nname: blocked-skill\ndescription: Blocked\n---\n\n# Blocked\n')
+  await writeFile(join(skill, '.env'), 'TOKEN=secret\n')
+  const { adapter, reviews } = await service(REVIEW)
+  const result = await reviews.reviewInstalled({ name: 'blocked-skill', path: join(skill, 'SKILL.md') })
+  expect(result).toMatchObject({ verdict: 'block', reviewSource: 'local' })
+  expect(adapter.requests).toHaveLength(0)
 })
 
 it('reports a malformed model response as a failed task', async () => {
