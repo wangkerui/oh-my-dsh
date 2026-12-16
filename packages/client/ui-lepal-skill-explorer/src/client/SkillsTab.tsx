@@ -87,7 +87,7 @@ function reviewLabel(review: SkillReview, t: Translate): string {
 /** Badge tone for one persisted review result. */
 function reviewTone(review: SkillReview): 'success' | 'warning' | 'danger' | 'info' {
   if (review.status === 'approved') return review.verdict === 'allow-with-warnings' ? 'warning' : 'success'
-  if (review.status === 'rejected') return 'danger'
+  if (review.status === 'rejected' || review.status === 'error') return 'danger'
   return 'info'
 }
 

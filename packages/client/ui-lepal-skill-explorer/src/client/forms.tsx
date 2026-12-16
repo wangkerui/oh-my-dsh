@@ -130,10 +130,11 @@ export function GuidedFormHeading({ t, title, intro, guideLabel, steps, current,
 }
 
 /** Final confirmation shown after a successful create, edit, or import. */
-export function ResultStep({ t, result, details, onDone }: {
+export function ResultStep({ t, result, details, onBack, onDone }: {
   readonly t: Translate
   readonly result: WriteResult
   readonly details: React.ReactNode
+  readonly onBack: () => void
   readonly onDone: () => void
 }) {
   const view = writeResultView(t, result)
@@ -151,6 +152,7 @@ export function ResultStep({ t, result, details, onDone }: {
     </div>
     <div className={css.formActions}>
       <span className={css.actionSpacer} />
+      <Button type="button" variant="outline" onClick={onBack}>{t('form.previous')}</Button>
       <Button type="button" variant="primary" onClick={onDone}>{t('result.backToList')}</Button>
     </div>
   </div>
@@ -266,11 +268,15 @@ function useReviewTask(t: Translate) {
     })
   }
 
-  const clearReview = (): void => {
-    if (review !== undefined) discardReview(review.id)
+  const forgetReview = (): void => {
     setReview(undefined)
     setReviewError('')
     setCategoryValues({})
+  }
+
+  const clearReview = (): void => {
+    if (review !== undefined) discardReview(review.id)
+    forgetReview()
   }
 
   const startReview = async (operation: () => Promise<ImportReviewSnapshot>): Promise<ImportReviewSnapshot | undefined> => {
@@ -291,6 +297,7 @@ function useReviewTask(t: Translate) {
     categoryValues,
     setCategoryValues,
     clearReview,
+    forgetReview,
     startReview,
   }
 }
@@ -332,7 +339,7 @@ export function CreateTab({ t, cwd: initialCwd, workspaces, userRoot, onWorkspac
   const [error, setError] = useState('')
   const [result, setResult] = useState<WriteResult>()
   const [failedAction, setFailedAction] = useState<'save' | 'skip'>('save')
-  const { review, reviewError, categoryValues, setCategoryValues, clearReview, startReview } = useReviewTask(t)
+  const { review, reviewError, categoryValues, setCategoryValues, clearReview, forgetReview, startReview } = useReviewTask(t)
   const startSequence = useRef(0)
   const jobRef = useRef<string | undefined>(undefined)
   const steps = [t('form.step.describe'), t('form.step.generate'), t('form.step.confirm'), t('form.step.review')]
@@ -641,12 +648,20 @@ export function CreateTab({ t, cwd: initialCwd, workspaces, userRoot, onWorkspac
   const onRetryReview = useCallback((): void => { void beginReview() }, [beginReview])
   const onPrevious = useCallback((): void => { selectStep(step - 1) }, [selectStep, step])
   const onSubmit = useCallback((event: SyntheticEvent): void => { void submit(event) }, [submit])
+  const backFromResult = useCallback((): void => {
+    forgetReview()
+    setResult(undefined)
+    setSkipConfirm(false)
+    setError('')
+    setFailedAction('save')
+    setStep(current => Math.max(0, current - 1))
+  }, [forgetReview])
 
   if (result !== undefined) return <ResultStep t={t} result={result}
     details={<>
       <ReviewRow label={t('form.name')} value={result.outcomes[0]?.name ?? name} />
       <ReviewRow label={t('form.destination')} value={destination} />
-    </>} onDone={finish} />
+    </>} onBack={backFromResult} onDone={finish} />
 
   return <form className={css.form} onSubmit={onSubmit}>
     <div className={css.formScroll}>
@@ -785,7 +800,7 @@ export function EditTab({ t, cwd, skill, onSaved, onCancel }: EditProps) {
   const [error, setError] = useState('')
   const [result, setResult] = useState<WriteResult>()
   const [failedAction, setFailedAction] = useState<'save' | 'skip'>('save')
-  const { review, reviewError, categoryValues, setCategoryValues, clearReview, startReview } = useReviewTask(t)
+  const { review, reviewError, categoryValues, setCategoryValues, clearReview, forgetReview, startReview } = useReviewTask(t)
   const steps = [t('form.step.basic'), t('form.step.instructions'), t('form.step.review')]
 
   const input = () => ({
@@ -895,12 +910,20 @@ export function EditTab({ t, cwd, skill, onSaved, onCancel }: EditProps) {
   const onDone = useCallback((): void => {
     if (result !== undefined) onSaved(result)
   }, [onSaved, result])
+  const backFromResult = useCallback((): void => {
+    forgetReview()
+    setResult(undefined)
+    setSkipConfirm(false)
+    setError('')
+    setFailedAction('save')
+    setStep(current => Math.max(0, current - 1))
+  }, [forgetReview])
 
   if (result !== undefined) return <ResultStep t={t} result={result}
     details={<>
       <ReviewRow label={t('form.name')} value={skill.name} />
       <ReviewRow label={t('panel.file')} value={skill.path} />
-    </>} onDone={onDone} />
+    </>} onBack={backFromResult} onDone={onDone} />
 
   return <form className={css.form} onSubmit={onSubmit}>
     <div className={css.formScroll}>
@@ -1142,7 +1165,7 @@ export function ImportTab({ t, cwd: initialCwd, workspaces, userRoot, onWorkspac
   const [result, setResult] = useState<WriteResult>()
   const [failedAction, setFailedAction] = useState<'commit' | 'skip'>('commit')
   const directory = useRef<HTMLInputElement>(null)
-  const { review, reviewError, categoryValues, setCategoryValues, clearReview, startReview } = useReviewTask(t)
+  const { review, reviewError, categoryValues, setCategoryValues, clearReview, forgetReview, startReview } = useReviewTask(t)
   const steps = [t('form.step.source'), t('form.step.location'), t('form.step.review')]
 
   const beginReview = async (): Promise<void> => {
@@ -1309,13 +1332,21 @@ export function ImportTab({ t, cwd: initialCwd, workspaces, userRoot, onWorkspac
     backToSource()
     onSaved(written)
   }, [backToSource, onSaved, result])
+  const backFromResult = useCallback((): void => {
+    forgetReview()
+    setResult(undefined)
+    setSkipConfirm(false)
+    setError('')
+    setFailedAction('commit')
+    setStep(current => Math.max(0, current - 1))
+  }, [forgetReview])
 
   if (result !== undefined) return <ResultStep t={t} result={result}
     details={<>
       <ReviewRow label={t('form.importSource')} value={sourceLabel} />
       <ReviewRow label={t('form.destination')}
         value={root === 'user' ? userRoot : projectSkillRoot(selectedWorkspace(workspaces, cwd))} />
-    </>} onDone={finish} />
+    </>} onBack={backFromResult} onDone={finish} />
 
   return <form className={css.form} onSubmit={onSubmit}>
     <div className={css.formScroll}>

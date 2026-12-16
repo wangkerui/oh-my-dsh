@@ -227,6 +227,7 @@ it('lists and imports ClawPartner skills in the assembled panel at desktop and n
   }
   await panel.getByRole('button', { name: 'Import', exact: true }).click()
   await panel.getByText('2 imported, 0 skipped', { exact: true }).waitFor()
+  await panel.getByRole('button', { name: 'Back', exact: true }).waitFor()
   for (const [width, colorScheme] of [[1440, 'light'], [390, 'dark']] as const) {
     await page.setViewportSize({ width, height: 900 })
     await page.emulateMedia({ colorScheme })

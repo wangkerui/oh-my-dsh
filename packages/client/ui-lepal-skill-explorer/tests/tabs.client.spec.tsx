@@ -134,6 +134,58 @@ it('keeps the write result visible when the automatic refresh fails', async () =
   expect(screen.getByText('list unavailable')).toBeTruthy()
 })
 
+it('returns from a write result to the previous step and starts a fresh review', async () => {
+  let reviewStarts = 0
+  let commits = 0
+  const fetch = vi.fn(async (input: string) => {
+    if (input.includes('/list')) return Response.json({
+      cwd: '/workspace', userRoot: '/home/user/.lepal/skills', complete: true,
+      workspaces: [{ id: 'ws', title: 'Workspace', path: '/workspace', projectRoot: '/workspace' }],
+      groups: [],
+    })
+    if (input.includes('/create/review/start')) {
+      reviewStarts += 1
+      return Response.json({
+        id: `create-review-${reviewStarts}`, status: 'completed', completed: 1, total: 1,
+        candidates: [{
+          name: 'new-skill', description: 'A new skill', files: ['SKILL.md'],
+          verdict: 'allow', summary: 'No findings.', findings: [], residualRisk: '',
+          category: 'data', categorySource: 'llm',
+        }],
+      })
+    }
+    if (input.includes('/import/review/commit')) {
+      commits += 1
+      return Response.json({
+        ok: true, imported: 1, skipped: 0, outcomes: [{ name: 'new-skill', status: 'imported' }],
+      })
+    }
+    return Response.json({ ok: true })
+  })
+  vi.stubGlobal('fetch', fetch)
+  render(<SkillExplorerPanel t={t} />)
+  await screen.findByText('list.empty')
+  fireEvent.click(screen.getByRole('button', { name: 'action.create' }))
+  fireEvent.click(screen.getByRole('button', { name: 'form.fillManually' }))
+  fireEvent.change(screen.getByLabelText('form.name'), { target: { value: 'new-skill' } })
+  fireEvent.change(screen.getByLabelText('form.description'), { target: { value: 'A new skill' } })
+  fireEvent.change(screen.getByLabelText('form.content'), { target: { value: '# New skill\n' } })
+  fireEvent.click(screen.getByRole('button', { name: 'form.next' }))
+  fireEvent.click(screen.getByRole('button', { name: 'form.next' }))
+  await screen.findByLabelText('form.reviewCategory new-skill')
+  fireEvent.click(screen.getByRole('button', { name: 'action.create' }))
+  await screen.findByRole('heading', { name: 'result.title' })
+  fireEvent.click(screen.getByRole('button', { name: 'form.previous' }))
+  expect(screen.queryByRole('heading', { name: 'result.title' })).toBeNull()
+  expect(screen.getByRole('heading', { name: 'form.step.confirm' })).toBeTruthy()
+  expect(reviewStarts).toBe(1)
+  expect(commits).toBe(1)
+  fireEvent.click(screen.getByRole('button', { name: 'form.next' }))
+  await screen.findByLabelText('form.reviewCategory new-skill')
+  expect(reviewStarts).toBe(2)
+  expect(commits).toBe(1)
+})
+
 it('opens the ClawPartner page and imports the selected skill', async () => {
   const fetch = vi.fn(async (input: string) => {
     if (input.includes('/clawpartner/list')) return Response.json({

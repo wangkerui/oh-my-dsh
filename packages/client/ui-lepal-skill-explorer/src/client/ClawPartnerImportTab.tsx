@@ -365,12 +365,21 @@ export function ClawPartnerImportTab({ t, active, cwd, workspaces, userRoot, onW
     setStep(0)
     onSaved(written)
   }, [onSaved, resetReview, result])
+  const backFromResult = useCallback((): void => {
+    setReview(undefined)
+    setReviewError('')
+    setCategoryValues({})
+    setSkipConfirm(false)
+    setResult(undefined)
+    setError('')
+    setStep(current => Math.max(0, current - 1))
+  }, [])
 
   if (result !== undefined) return <ResultStep t={t} result={result}
     details={<>
       <ReviewRow label={t('clawpartner.step.select')} value={selectedSkills.map(skill => skill.name).join(', ')} />
       <ReviewRow label={t('form.destination')} value={root === 'user' ? userRoot : cwd ?? ''} />
-    </>} onDone={finish} />
+    </>} onBack={backFromResult} onDone={finish} />
 
   return <form className={css.form} aria-busy={loading || busy || review?.status === 'running'} onSubmit={onSubmit}>
     <div className={css.formScroll}>
