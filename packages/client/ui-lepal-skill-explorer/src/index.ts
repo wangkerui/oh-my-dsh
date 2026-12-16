@@ -14,6 +14,7 @@ import type { HostConnectionHandle } from '@deepseek-ai/dsh-client-connection'
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-agent-default-model'
 import type { ReasoningEffortId } from '@deepseek-ai/dsh-llm'
+import { MAX_SKILL_BUNDLE_BYTES } from './bundle-limits.ts'
 import { normalizeAiCategory } from './category-catalog.ts'
 import { fixedCategory, normalizeCategory, SkillCategoryOverrides } from './categories.ts'
 import { collectSkills, readExplorerSkill } from './collect.ts'
@@ -87,6 +88,7 @@ const CLAWPARTNER_READ_PATH = '/api/lepal-skill-explorer/clawpartner/read'
 const CLAWPARTNER_REVIEW_START_PATH = '/api/lepal-skill-explorer/clawpartner/review/start'
 const CLAWPARTNER_SKIP_PATH = '/api/lepal-skill-explorer/clawpartner/skip'
 const SKILL_BODY_URL = new URL('../skills/skill-creator/SKILL.md', import.meta.url)
+const MAX_REQUEST_BODY_BYTES = MAX_SKILL_BUNDLE_BYTES * 3 / 2
 const RESOURCE_BASE = {
   kind: 'directory',
   path: fileURLToPath(new URL('../skills/skill-creator/', import.meta.url)),
@@ -220,7 +222,7 @@ async function jsonBody(req: IncomingMessage): Promise<Record<string, unknown>> 
   for await (const chunk of req) {
     const bytes = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)
     size += bytes.byteLength
-    if (size > 12 * 1024 * 1024) throw new SkillFileError('request body is too large')
+    if (size > MAX_REQUEST_BODY_BYTES) throw new SkillFileError('request body is too large')
     chunks.push(bytes)
   }
   let value: unknown

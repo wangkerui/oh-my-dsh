@@ -2,6 +2,7 @@
 /** Create and import tabs are wired to the mutation routes. */
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
+import { ReviewCandidate } from '../src/client/forms.tsx'
 import { SkillExplorerPanel } from '../src/client/panel.tsx'
 
 const t = (key: string): string => key
@@ -373,4 +374,14 @@ it('shows a review failure through the shared result notice and retries it', asy
   fireEvent.click(screen.getByRole('button', { name: 'form.reviewRetry' }))
   await screen.findByText('form.reviewApproved')
   expect(starts).toBe(2)
+})
+
+it('limits the reviewed file list shown for a large bundle', () => {
+  const files = Array.from({ length: 205 }, (_, index) => `file-${index}.txt`)
+  render(<ReviewCandidate t={t} candidate={{
+    name: 'large-skill', description: 'Large bundle', files, verdict: 'allow',
+    summary: 'No findings.', findings: [], residualRisk: '', category: 'data', categorySource: 'llm',
+  }} categories={['data']} selected="data" disabled={false} onCategory={vi.fn()} />)
+  expect(screen.getAllByText(/^file-\d+\.txt$/u)).toHaveLength(200)
+  expect(screen.getByText('form.reviewFilesTruncated')).toBeTruthy()
 })

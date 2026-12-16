@@ -228,6 +228,7 @@ export function ImportTargetFields({ t, root, cwd, workspaces, userRoot, disable
 const SKILL_NAME_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u
 const DEFAULT_CREATE_CONTENT = '# New skill\n\n## Workflow\n\n1. '
 const GENERATION_STAGES = ['analyzing', 'generating', 'validating'] as const
+const REVIEW_FILE_ROWS = 200
 
 /** Shared review job state, polling, classification choices, and cleanup. */
 function useReviewTask(t: Translate) {
@@ -1008,6 +1009,7 @@ export function ReviewCandidate({ t, candidate, categories, selected, disabled, 
   readonly disabled: boolean
   readonly onCategory: (category: string) => void
 }) {
+  const visibleFiles = candidate.files.slice(0, REVIEW_FILE_ROWS)
   return <article className={css.reviewCandidate}>
     <header className={css.reviewCandidateHeader}>
       <div className={css.skillHeading}>
@@ -1032,7 +1034,10 @@ export function ReviewCandidate({ t, candidate, categories, selected, disabled, 
     </label>
     <details className={css.reviewDisclosure}>
       <summary>{t('form.reviewFiles')} · {candidate.files.length}</summary>
-      <ul className={css.reviewFileList}>{candidate.files.map(file => <li key={file}>{file}</li>)}</ul>
+      <ul className={css.reviewFileList}>{visibleFiles.map(file => <li key={file}>{file}</li>)}</ul>
+      {candidate.files.length > visibleFiles.length
+        ? <p className={css.fieldHint}>{t('form.reviewFilesTruncated')}</p>
+        : null}
     </details>
     <details className={css.reviewDisclosure} open={candidate.findings.length > 0}>
       <summary>{t('form.reviewFindings')} · {candidate.findings.length}</summary>

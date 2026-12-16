@@ -84,6 +84,7 @@ AI 分类只能返回固定目录中的 id：`meta`、`office`、`content`、`da
 
 本包有意只允许写入它扫描的四个根：项目和用户的 `.dsh/skills`，以及项目和用户的 `.agents/skills`。Harness 根由 `$DSH_HOME` 解析（默认 `~/.lepal`），共享 agent 根由 `$DSH_AGENTS_HOME` 解析（默认 `~/.agents`）。分类、编辑、评审、启用和删除都接受同一组根，因此被标记为可写的条目不会在写入时失败。
 
+- **归档大小限制** — 导出、评审或导入单个技能包时，超过 20,000 个条目、64 MB 未压缩大小或 32 MB 压缩大小会被拒绝。
 - **Provider 提供的 skill 只读** — bundled 和 provider-file 条目不提供编辑、删除或启用控件。
 - **Registry 加本地根** — 列表合并 Host registry 与这四个扫描根；自定义 provider 根只使用 registry 路径，并保持只读。
 - **导入只创建** — 归档和 ClawPartner 导入都会跳过已存在的名称；UI 报告原因，永不覆盖。

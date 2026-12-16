@@ -84,6 +84,7 @@ Both bundled names and descriptions enter the skill catalog whenever the package
 
 The package deliberately limits writes to the four roots it scans: project and user `.dsh/skills`, plus project and user `.agents/skills`. Harness roots resolve from `$DSH_HOME` (default `~/.lepal`); shared agent roots resolve from `$DSH_AGENTS_HOME` (default `~/.agents`). Category edits, edits, reviews, enablement, and deletion all accept those same roots, so a row listed as writable never fails its write.
 
+- **Archive bounds** — exporting, reviewing, or importing one skill bundle rejects more than 20,000 entries, 64 MB unpacked, or 32 MB compressed.
 - **Provider-owned skills are read-only** — bundled and provider-file entries do not offer edit, delete, or enable controls.
 - **Registry plus local roots** — the list merges the Host registry with the four scanned roots; custom provider roots use the registry path only and remain read-only.
 - **Import is create-only** — archive and ClawPartner imports skip existing names; the UI reports the reason and never overwrites.

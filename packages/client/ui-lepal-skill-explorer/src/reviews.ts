@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto'
 import { mkdir, readFile, readdir, stat } from 'node:fs/promises'
 import { basename, dirname, join, resolve } from 'node:path'
 import { writeFileAtomic } from '@deepseek-ai/dsh-atomic-write'
+import { MAX_SKILL_BUNDLE_BYTES, MAX_SKILL_BUNDLE_ENTRIES } from './bundle-limits.ts'
 import type { ImportReviewFinding, ImportReviewVerdict } from './import-review.ts'
 import { dshHomePath } from './skill-roots.ts'
 
@@ -38,8 +39,6 @@ export interface SkillReviewReader {
 
 const VERSION = 1
 const MAX_FINDINGS = 30
-const MAX_REVIEW_FILES = 300
-const MAX_REVIEW_BYTES = 24 * 1024 * 1024
 const REVIEW_STATUSES = new Set<SkillReviewStatus>(['approved', 'rejected', 'error', 'skipped', 'pending'])
 const REVIEW_VERDICTS = new Set<ImportReviewVerdict>(['allow', 'allow-with-warnings', 'block', 'needs-human-review'])
 
@@ -261,7 +260,7 @@ export async function digestSkillAt(skillFile: string): Promise<string> {
       if (!entry.isFile()) continue
       const bytes = await readFile(absolute)
       total += bytes.byteLength
-      if (files.length + 1 > MAX_REVIEW_FILES || total > MAX_REVIEW_BYTES) {
+      if (files.length + 1 > MAX_SKILL_BUNDLE_ENTRIES || total > MAX_SKILL_BUNDLE_BYTES) {
         throw new Error('skill is too large to review')
       }
       files.push({ path, bytes })
