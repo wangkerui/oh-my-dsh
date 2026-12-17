@@ -1,7 +1,7 @@
 /** Read-only browser client for the LePal Skill Explorer routes. */
 
 /** One skill row returned by the host. */
-export type SkillCategorySource = 'fixed' | 'explicit' | 'llm' | 'other' | 'unclassified'
+export type SkillCategorySource = 'explicit' | 'llm' | 'other' | 'unclassified'
 
 /** One skill projected to the card library. */
 export interface SkillEntry {
@@ -174,9 +174,9 @@ export interface SkillDraftInput {
   readonly category: string
 }
 
-/** Generated skill draft with category provenance. */
+/** Generated skill draft with its category source. */
 export interface SkillDraft extends SkillDraftInput {
-  readonly categorySource: 'fixed' | 'llm' | 'other'
+  readonly categorySource: 'llm' | 'other'
 }
 
 /** Input for one initial generation or refinement job. */
@@ -367,7 +367,7 @@ export function setSkillEnabled(name: string, path: string, enabled: boolean, cw
 /**
  * Set or clear one skill's usage category.
  * @param name - resolved skill name.
- * @param category - explicit category, or null to restore automatic classification.
+ * @param category - explicit category, or null to clear it.
  * @param cwd - Workspace that disambiguates a project skill.
  * @returns the accepted category value.
  */
@@ -407,7 +407,7 @@ export interface ReviewedImportCandidate {
   readonly findings: readonly ImportReviewFinding[]
   readonly residualRisk: string
   readonly category: string
-  readonly categorySource: 'fixed' | 'llm' | 'other'
+  readonly categorySource: 'llm' | 'other'
   readonly reviewSource?: 'ai' | 'local'
 }
 

@@ -27,7 +27,6 @@ import {
   type SkillEntry, type SkillGroup, type SkillList, type WorkspaceItem,
 } from './api.ts'
 import {
-  AUTOMATIC_CATEGORY,
   categoryChoices,
   categoryTitle,
 } from './categories.ts'
@@ -37,7 +36,6 @@ import css from './panel.module.css'
 
 type Translate = (key: SkillExplorerKey) => string
 type Status = 'all' | 'enabled' | 'disabled'
-type Mark = 'readonly'
 
 interface Props {
   readonly t: Translate
@@ -187,7 +185,7 @@ function SkillRow({ skill, t, cwd, categories, onChanged, onEdit }: {
     setBusy(true)
     setError('')
     try {
-      await setSkillCategory(skill.name, value === AUTOMATIC_CATEGORY ? null : value, cwd)
+      await setSkillCategory(skill.name, value, cwd)
       onChanged()
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : t('form.error'))
@@ -240,15 +238,10 @@ function SkillRow({ skill, t, cwd, categories, onChanged, onEdit }: {
   </div>
 
   const categoryItems: MenuEntry[] = [
-    {
-      id: `category:${AUTOMATIC_CATEGORY}`,
-      label: t('category.auto'),
-      ...(skill.categorySource !== 'explicit' ? { icon: <IconCheckOutlineRegular size={14} /> } : {}),
-    },
     ...categoryChoices([...categories, skill.category]).map((category): MenuEntry => ({
       id: `category:${category}`,
       label: categoryTitle(category, t),
-      ...(skill.categorySource === 'explicit' && category === skill.category
+      ...(category === skill.category
         ? { icon: <IconCheckOutlineRegular size={14} /> }
         : {}),
     })),
@@ -331,7 +324,7 @@ export function SkillsTab({ t, cwd, all, workspaces, onEdit, onWorkspace, onLoad
   const [query, setQuery] = useState('')
   const [levels, setLevels] = useState<readonly string[]>([])
   const [status, setStatus] = useState<Status>('all')
-  const [marks, setMarks] = useState<readonly Mark[]>([])
+  const [showReadonly, setShowReadonly] = useState(false)
   const [filtersOpen, setFiltersOpen] = useState(false)
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set())
   const [loading, setLoading] = useState(true)
@@ -402,7 +395,7 @@ export function SkillsTab({ t, cwd, all, workspaces, onEdit, onWorkspace, onLoad
   const sourceHasSkills = (group: SkillGroup): boolean => group.skills.some((skill) => {
     if (status === 'enabled' && !skill.modelInvocable) return false
     if (status === 'disabled' && skill.modelInvocable) return false
-    if (marks.includes('readonly') && skill.writable) return false
+    if (!showReadonly && !skill.writable) return false
     return true
   })
   const needle = query.trim().toLowerCase()
@@ -412,7 +405,7 @@ export function SkillsTab({ t, cwd, all, workspaces, onEdit, onWorkspace, onLoad
       ...group,
       skills: group.skills
         .filter(skill => status === 'all' || (status === 'enabled' ? skill.modelInvocable : !skill.modelInvocable))
-        .filter(skill => !marks.includes('readonly') || !skill.writable)
+        .filter(skill => showReadonly || skill.writable)
         .map(skill => ({ skill, rank: matches(skill, needle) }))
         .filter((entry): entry is { skill: SkillEntry; rank: 0 | 1 } => entry.rank !== undefined)
         .sort((left, right) => left.rank - right.rank || left.skill.name.localeCompare(right.skill.name))
@@ -420,9 +413,11 @@ export function SkillsTab({ t, cwd, all, workspaces, onEdit, onWorkspace, onLoad
     }))
     .filter(group => group.skills.length > 0)
   const count = visible.reduce((total, group) => total + group.skills.length, 0)
-  const facetCount = levels.length + (status === 'all' ? 0 : 1) + marks.length
-  const narrowed = needle !== '' || levels.length > 0 || status !== 'all' || marks.length > 0
+  const facetCount = levels.length + (status === 'all' ? 0 : 1) + (showReadonly ? 1 : 0)
+  const narrowed = needle !== '' || levels.length > 0 || status !== 'all'
   const empty = needle !== '' ? t('list.emptyQuery').replace('{query}', query.trim()) : t('list.empty')
+  const hiddenReadonly = (list?.groups ?? []).some(group => group.skills.some(skill => !skill.writable))
+  const onlyReadonlyHidden = count === 0 && !showReadonly && !narrowed && hiddenReadonly
   const categories = categoryChoices((list?.groups ?? []).map(group => group.key))
   const noticeView = notice === undefined ? undefined : writeResultView(t, notice)
 
@@ -440,7 +435,7 @@ export function SkillsTab({ t, cwd, all, workspaces, onEdit, onWorkspace, onLoad
   const clear = (): void => {
     setLevels([])
     setStatus('all')
-    setMarks([])
+    setShowReadonly(false)
     setQuery('')
   }
 
@@ -479,9 +474,9 @@ export function SkillsTab({ t, cwd, all, workspaces, onEdit, onWorkspace, onLoad
           onClick={() => { setStatus(value) }}>{t(`filter.status.${value}`)}</button>)}
       </div>
       <div className={css.facetRow}><span className={css.facetLabel}>{t('filter.mark')}</span>
-        <button type="button" className={css.facetChip} aria-pressed={marks.includes('readonly')}
-          data-active={marks.includes('readonly') ? '' : undefined}
-          onClick={() => { setMarks(current => current.includes('readonly') ? [] : ['readonly']) }}>
+        <button type="button" className={css.facetChip} aria-pressed={showReadonly}
+          data-active={showReadonly ? '' : undefined}
+          onClick={() => { setShowReadonly(value => !value) }}>
           {t('filter.mark.readonly')}
         </button>
         {facetCount > 0 ? <button type="button" className={css.linkButton} onClick={clear}>{t('filter.clear')}</button> : null}
@@ -495,7 +490,7 @@ export function SkillsTab({ t, cwd, all, workspaces, onEdit, onWorkspace, onLoad
       {categories.map((category) => {
         const count = list.groups
           .filter(group => group.key === category)
-          .reduce((total, group) => total + group.skills.length, 0)
+          .reduce((total, group) => total + group.skills.filter(skill => showReadonly || skill.writable).length, 0)
         if (count === 0 && !levels.includes(category)) return null
         return <button key={category} type="button" className={css.categoryChip}
           aria-pressed={levels.includes(category)} data-category={category} data-count={count}
@@ -513,7 +508,7 @@ export function SkillsTab({ t, cwd, all, workspaces, onEdit, onWorkspace, onLoad
     {list === undefined && !loading && error === '' ? <p className={css.empty}>{t('panel.error')}</p> : null}
     {list !== undefined && count === 0 ? <div className={css.emptyState}>
       <span className={css.emptyIcon} aria-hidden="true"><IconSkillOutlineMedium size={24} /></span>
-      <p className={css.empty}>{narrowed ? empty : t('list.empty')}</p>
+      <p className={css.empty}>{narrowed ? empty : onlyReadonlyHidden ? t('list.emptyReadonly') : t('list.empty')}</p>
     </div> : null}
     {count > 0 ? <div className={css.list} data-dsh-part="skill-list">
       {visible.map((group) => {

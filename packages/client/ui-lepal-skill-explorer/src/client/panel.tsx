@@ -7,7 +7,7 @@ import {
   IconUploadOutlineRegular,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { readSkill, type SkillDetail, type SkillEntry, type SkillList, type WorkspaceItem } from './api.ts'
-import { categoryChoices, META_CATEGORY, OFFICE_CATEGORY, UNCLASSIFIED_CATEGORY } from './categories.ts'
+import { categoryChoices, OFFICE_CATEGORY, UNCLASSIFIED_CATEGORY } from './categories.ts'
 import { ClawPartnerImportTab } from './ClawPartnerImportTab.tsx'
 import type { WriteResult } from './feedback.tsx'
 import { CreateTab, EditTab, ImportTab } from './forms.tsx'
@@ -28,7 +28,7 @@ export function SkillExplorerPanel({ t }: { t: Translate }) {
   const [workspace, setWorkspace] = useState<string | undefined>()
   const [editCwd, setEditCwd] = useState<string>()
   const [userRoot, setUserRoot] = useState('')
-  const [categories, setCategories] = useState<readonly string[]>([META_CATEGORY, OFFICE_CATEGORY, UNCLASSIFIED_CATEGORY])
+  const [categories, setCategories] = useState<readonly string[]>([OFFICE_CATEGORY, UNCLASSIFIED_CATEGORY])
   const [notice, setNotice] = useState<WriteResult>()
   const [refreshKey, setRefreshKey] = useState(0)
 

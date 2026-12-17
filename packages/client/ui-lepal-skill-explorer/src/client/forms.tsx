@@ -17,7 +17,7 @@ import {
   type ReviewedImportCandidate, type SkillDetail, type SkillDraft,
   type SkillDraftInput, type WorkspaceItem,
 } from './api.ts'
-import { aiCategoryChoices, AUTOMATIC_CATEGORY, categorySourceLabel, categoryTitle } from './categories.ts'
+import { aiCategoryChoices, categorySourceLabel, categoryTitle } from './categories.ts'
 import {
   ResultNotice,
   writeResultFromEdit,
@@ -310,7 +310,7 @@ export function CreateTab({ t, cwd: initialCwd, workspaces, userRoot, onWorkspac
   const [name, setName] = useState('')
   const [description, setDescription] = useState('')
   const [whenToUse, setWhenToUse] = useState('')
-  const [category, setCategory] = useState(AUTOMATIC_CATEGORY)
+  const [category, setCategory] = useState('')
   const [content, setContent] = useState(DEFAULT_CREATE_CONTENT)
   const [mode, setMode] = useState<'manual' | 'generate'>('manual')
   const [draftOrigin, setDraftOrigin] = useState<'manual' | 'skill-creator'>('manual')
@@ -473,7 +473,7 @@ export function CreateTab({ t, cwd: initialCwd, workspaces, userRoot, onWorkspac
       description: description.trim(),
       ...(whenToUse.trim() === '' ? {} : { whenToUse: whenToUse.trim() }),
       content,
-      category: category === AUTOMATIC_CATEGORY ? 'other' : category,
+      category: category === '' ? 'other' : category,
     }
     await startJob({ draft, instruction: instruction.trim() }, 'refine', instruction.trim())
   }
@@ -507,7 +507,7 @@ export function CreateTab({ t, cwd: initialCwd, workspaces, userRoot, onWorkspac
     setName('')
     setDescription('')
     setWhenToUse('')
-    setCategory(AUTOMATIC_CATEGORY)
+    setCategory('')
     setContent(DEFAULT_CREATE_CONTENT)
     setMode('manual')
     setDraftOrigin('manual')
@@ -530,7 +530,7 @@ export function CreateTab({ t, cwd: initialCwd, workspaces, userRoot, onWorkspac
     name: name.trim(),
     description: description.trim(),
     ...(whenToUse.trim() === '' ? {} : { whenToUse: whenToUse.trim() }),
-    ...(category === AUTOMATIC_CATEGORY ? {} : { category }),
+    ...(category === '' ? {} : { category }),
     content,
   })
 
@@ -583,7 +583,6 @@ export function CreateTab({ t, cwd: initialCwd, workspaces, userRoot, onWorkspac
     if (review.status === 'running' || busy) return
     const categories = Object.fromEntries(review.candidates.flatMap((candidate) => {
       const selected = categoryValues[candidate.name] ?? candidate.category
-      if (candidate.categorySource === 'fixed' && selected === candidate.category) return []
       return [[candidate.name, selected]]
     }))
     setBusy(true)
@@ -861,7 +860,6 @@ export function EditTab({ t, cwd, skill, onSaved, onCancel }: EditProps) {
     if (review.status === 'running' || busy) return
     const categories = Object.fromEntries(review.candidates.flatMap((candidate) => {
       const selected = categoryValues[candidate.name] ?? candidate.category
-      if (candidate.categorySource === 'fixed' && selected === candidate.category) return []
       return [[candidate.name, selected]]
     }))
     setBusy(true)
@@ -1362,7 +1360,6 @@ export function ImportTab({ t, cwd: initialCwd, workspaces, userRoot, onWorkspac
     if (review.status === 'cancelled') { await performSkipImport(); return }
     const imported = Object.fromEntries(review.candidates.flatMap((candidate) => {
       const selected = categoryValues[candidate.name] ?? candidate.category
-      if (candidate.categorySource === 'fixed' && selected === candidate.category) return []
       return [[candidate.name, selected]]
     }))
     setBusy(true)

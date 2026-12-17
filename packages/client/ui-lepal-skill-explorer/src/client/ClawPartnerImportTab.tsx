@@ -294,7 +294,6 @@ export function ClawPartnerImportTab({ t, active, cwd, workspaces, userRoot, onW
     if (review.status === 'cancelled') { await performSkipImport(); return }
     const imported = Object.fromEntries(review.candidates.flatMap((candidate) => {
       const selected = categoryValues[candidate.name] ?? candidate.category
-      if (candidate.categorySource === 'fixed' && selected === candidate.category) return []
       return [[candidate.name, selected]]
     }))
     setBusy(true)

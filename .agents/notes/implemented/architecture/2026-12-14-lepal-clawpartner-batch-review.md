@@ -6,13 +6,13 @@ English | [中文](2026-12-14-lepal-clawpartner-batch-review.zh.md)
 
 ## Problem
 
-ClawPartner import selected candidates in the browser and posted one candidate per request. That older route wrote directly to the skill root, so a selected batch bypassed the review status, fixed category catalog, and enable gate introduced for local imports. It also could not show one progress state or one review result for a batch.
+ClawPartner import selected candidates in the browser and posted one candidate per request. That older route wrote directly to the skill root, so a selected batch bypassed the review status, built-in category catalog, and enable gate introduced for local imports. It also could not show one progress state or one review result for a batch.
 
 ## Decision
 
 The ClawPartner page now uses the same three-step order as local import: select and preview, choose destination, then optional final AI review. The Host, not the browser, rescans the selected names and paths and merges their bounded archives into one source keyed by skill name. Duplicate names, stale paths, empty selections, and oversized bundles fail before a review task starts.
 
-The merged source is handed to the existing Host review service. The browser polls the existing review status and cancel routes, sees one candidate per selected skill, edits categories from the fixed catalog, and commits through the existing reviewed-import route. A destination is chosen before the review; the reviewed source snapshot, not a second upload, is what the commit route imports.
+The merged source is handed to the existing Host review service. The browser polls the existing review status and cancel routes, sees one candidate per selected skill, edits categories from the built-in catalog, and commits through the existing reviewed-import route. A destination is chosen before the review; the reviewed source snapshot, not a second upload, is what the commit route imports.
 
 The ClawPartner skip route builds the same selected source and imports it through the shared skipped-import path. It writes every imported skill as skipped and forces it disabled. The old direct `/clawpartner/import` route and client helper are removed so no alternate route can bypass the gate. A passing review (`allow` or `allow-with-warnings`) leaves the imported skill enableable; any other verdict, model failure, or skip leaves it disabled until the card review passes.
 

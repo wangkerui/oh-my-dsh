@@ -1,4 +1,4 @@
-/** Skill usage classification, fixed name rules, and read-only overrides. */
+/** Skill usage classification and read-only overrides. */
 
 import { mkdir, readFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
@@ -7,20 +7,15 @@ import { AI_CLASSIFICATION_IDS } from './category-catalog.ts'
 import { dshHomePath } from './skill-roots.ts'
 
 export {
-  META_CATEGORY,
   OFFICE_CATEGORY,
   OTHER_CATEGORY,
   UNCLASSIFIED_CATEGORY,
 } from './category-catalog.ts'
 
-import {
-  META_CATEGORY,
-  OFFICE_CATEGORY,
-  UNCLASSIFIED_CATEGORY,
-} from './category-catalog.ts'
+import { UNCLASSIFIED_CATEGORY } from './category-catalog.ts'
 
 /** Where the displayed category came from. */
-export type SkillCategorySource = 'fixed' | 'explicit' | 'unclassified'
+export type SkillCategorySource = 'explicit' | 'unclassified'
 
 /** One resolved category. */
 export interface ResolvedCategory {
@@ -37,18 +32,6 @@ const VERSION = 1
 const MAX_CATEGORY_LENGTH = 64
 
 /**
- * Fixed usage categories derived from a skill name.
- * @param name - resolved skill name.
- * @returns the fixed category, or undefined for an ordinary name.
- */
-export function fixedCategory(name: string): string | undefined {
-  const normalized = name.toLowerCase()
-  if (normalized.startsWith('skill-') || normalized === 'personalized-pages' || normalized === 'official-plugins') return META_CATEGORY
-  if (normalized.startsWith('office')) return OFFICE_CATEGORY
-  return undefined
-}
-
-/**
  * Validate and trim one explicit category label.
  * @param value - category label entered by a user or returned by classification.
  * @returns the trimmed label.
@@ -63,22 +46,19 @@ export function normalizeCategory(value: string): string {
 }
 
 /**
- * Resolve one skill's category; an explicit choice outranks the fixed name rule.
- * @param name - resolved skill name.
+ * Resolve one skill's category from explicit metadata or a read-only override.
  * @param explicit - category stored in the skill's frontmatter.
  * @param override - category stored for a read-only provider skill.
- * @returns the accepted category and its provenance.
+ * @returns the accepted category and its source.
  */
-export function resolveCategory(name: string, explicit?: string, override?: string): ResolvedCategory {
+export function resolveCategory(explicit?: string, override?: string): ResolvedCategory {
   if (override !== undefined) return { category: normalizeCategory(override), categorySource: 'explicit' }
   if (explicit !== undefined && explicit.trim() !== '') return { category: normalizeCategory(explicit), categorySource: 'explicit' }
-  const fixed = fixedCategory(name)
-  if (fixed !== undefined) return { category: fixed, categorySource: 'fixed' }
   return { category: UNCLASSIFIED_CATEGORY, categorySource: 'unclassified' }
 }
 
 /**
- * Rank the fixed AI categories before custom labels and the legacy unclassified bucket.
+ * Rank the built-in categories before custom labels and the legacy unclassified bucket.
  * @param category - category key.
  * @returns sort rank.
  */
@@ -121,7 +101,7 @@ export class SkillCategoryOverrides implements CategoryOverrideReader {
   /**
    * Set or clear one read-only skill's category.
    * @param name - resolved skill name.
-   * @param category - explicit category, or null to return to automatic classification.
+   * @param category - explicit category, or null to clear it.
    */
   set(name: string, category: string | null): Promise<void> {
     return this.serialize(async () => {

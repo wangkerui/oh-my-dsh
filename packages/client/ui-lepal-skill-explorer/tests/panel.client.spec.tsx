@@ -26,9 +26,9 @@ it('lists grouped skills, filters by search, and reads a skill body', async () =
     if (input.includes('/list')) {
       return Response.json({
         cwd: '/workspace', userRoot: '/home/user/.lepal/skills', workspaces: [{ id: 'ws', title: 'Workspace', path: '/workspace', projectRoot: '/workspace' }], complete: true, groups: [{
-          key: 'meta', title: 'meta', skills: [{
+          key: 'data', title: 'data', skills: [{
             name: 'skill-creator', description: 'Create and improve skills', source: 'bundled', path: '/skills/skill-creator/SKILL.md',
-            category: 'meta', categorySource: 'fixed', modelInvocable: true, userInvocable: true, writable: false,
+            category: 'data', categorySource: 'explicit', modelInvocable: true, userInvocable: true, writable: false,
           }],
         }, {
           key: 'unclassified', title: 'unclassified', skills: [{
@@ -42,8 +42,13 @@ it('lists grouped skills, filters by search, and reads a skill body', async () =
   }))
 
   render(<SkillExplorerPanel t={t} />)
-  await waitFor(() => { expect(screen.getByText('skill-creator')).toBeTruthy() })
+  await waitFor(() => { expect(screen.getByText('project-helper')).toBeTruthy() })
+  expect(screen.queryByText('skill-creator')).toBeNull()
   expect(screen.getByText('project-helper')).toBeTruthy()
+
+  fireEvent.click(screen.getByRole('button', { name: 'filter.toggle' }))
+  fireEvent.click(screen.getByRole('button', { name: 'filter.mark.readonly' }))
+  await waitFor(() => { expect(screen.getByText('skill-creator')).toBeTruthy() })
 
   fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'creator' } })
   expect(screen.queryByText('project-helper')).toBeNull()
@@ -76,6 +81,27 @@ it('keeps details hidden until the info control is activated', async () => {
   expect(within(card).queryByText('/workspace/.dsh/skills/project-helper/SKILL.md')).toBeNull()
 })
 
+it('hides read-only skills by default and reveals them through the Show filter', async () => {
+  vi.stubGlobal('fetch', vi.fn(async () => Response.json({
+    cwd: '/workspace', userRoot: '/home/user/.lepal/skills', complete: true,
+    workspaces: [{ id: 'ws', title: 'Workspace', path: '/workspace', projectRoot: '/workspace' }],
+    groups: [{ key: 'unclassified', title: 'unclassified', skills: [{
+      name: 'bundled-skill', description: 'Bundled', source: 'bundled',
+      category: 'unclassified', categorySource: 'unclassified',
+      modelInvocable: true, userInvocable: true, writable: false,
+    }] }],
+  })))
+  render(<SkillExplorerPanel t={t} />)
+  await screen.findByText('list.emptyReadonly')
+  expect(screen.queryByText('bundled-skill')).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'filter.toggle' }))
+  fireEvent.click(screen.getByRole('button', { name: 'filter.mark.readonly' }))
+  expect(await screen.findByText('bundled-skill')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'filter.clear' }))
+  await screen.findByText('list.emptyReadonly')
+  expect(screen.queryByText('bundled-skill')).toBeNull()
+})
+
 it('changes a card category through the Host and regroups it', async () => {
   let category = 'unclassified'
   let categorySource = 'unclassified'
@@ -106,21 +132,21 @@ it('changes a card category through the Host and regroups it', async () => {
   if (card === null) throw new Error('skill card missing')
   fireEvent.click(within(card).getByRole('button', { name: 'action.more' }))
   fireEvent.click(screen.getByRole('menuitem', { name: 'list.category' }))
-  fireEvent.click(screen.getByRole('menuitem', { name: 'category.meta' }))
+  fireEvent.click(screen.getByRole('menuitem', { name: 'category.data' }))
   await waitFor(() => {
     expect(fetch).toHaveBeenCalledWith('api/lepal-skill-explorer/set-category', expect.any(Object))
   })
   const call = fetch.mock.calls.find(([input]) => input === 'api/lepal-skill-explorer/set-category')
   const body = call?.[1]?.body
   if (typeof body !== 'string') throw new Error('expected JSON body')
-  expect(JSON.parse(body)).toMatchObject({ name: 'project-helper', category: 'meta' })
+  expect(JSON.parse(body)).toMatchObject({ name: 'project-helper', category: 'data' })
   await waitFor(() => {
-    expect(document.querySelector('[data-category="meta"][data-count="1"]')).not.toBeNull()
+    expect(document.querySelector('[data-category="data"][data-count="1"]')).not.toBeNull()
   })
   const regrouped = (await screen.findByText('project-helper')).closest('article')
   if (regrouped === null) throw new Error('regrouped skill card missing')
   fireEvent.click(within(regrouped).getByRole('button', { name: 'Details' }))
-  expect(within(regrouped).queryByText('category.meta')).toBeNull()
+  expect(within(regrouped).queryByText('category.data')).toBeNull()
   expect(within(regrouped).queryByText('category.source.explicit')).toBeNull()
   expect(within(regrouped).getByText('/workspace/.dsh/skills/project-helper/SKILL.md')).toBeTruthy()
 })
