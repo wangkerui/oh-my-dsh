@@ -47,7 +47,7 @@ LePal 读作 /ˈlə pæl/（LUH-pal）。启动页主标题内联展示该音标
 
 上游产品分析和会话反馈遥测在 Desktop 与 Web composition 中默认关闭，`lepal` CLI 启动器也默认关闭。实现和配置仍保留在源码中，供后续接入 LePal 自有收集端。
 
-三个 LePal 专属 Client 包随 LePal 应用分发。
+`packages/client/ui-lepal-*` 下的 LePal 专属 Client 包随 LePal 应用分发。
 
 ## 文档与合并策略
 
@@ -74,19 +74,35 @@ Windows 命令在 Windows 环境执行。如果打包主机无法访问 GitHub�
 
 ## 文档导航
 
+### 产品行为与变更
+
+- [LEPAL_CHANGELOG.md](LEPAL_CHANGELOG.md) — 各版本的用户可感知变更。
+- [LEPAL_DESKTOP_STARTUP.zh.md](LEPAL_DESKTOP_STARTUP.zh.md) — 每次启动的启动页、文案与进入工作区。
+- [LEPAL_PLUGIN_EXCEPTIONS.zh.md](LEPAL_PLUGIN_EXCEPTIONS.zh.md) — 默认启用的可选插件、隐藏的官方连接器目录和内置内部插件索引。
+
+### 开发与发布
+
+- [LEPAL_BUILD_CHECK.zh.md](LEPAL_BUILD_CHECK.zh.md) — `build:check` 的检查范围、内存限制和本地验证命令。
+- [LEPAL_DESKTOP_WORKTREE_CACHE.zh.md](LEPAL_DESKTOP_WORKTREE_CACHE.zh.md) — 复用主工作根的 Electron 与 Desktop pnpm 缓存。
+- [LEPAL_MACOS_PACKAGING_ENVIRONMENT.zh.md](LEPAL_MACOS_PACKAGING_ENVIRONMENT.zh.md) — C++ 头文件、Electron 归档与主运行时缓存的 macOS 主机绕过方法。
+- [LEPAL_UPSTREAM_MERGE.zh.md](LEPAL_UPSTREAM_MERGE.zh.md) — 解决上游合并冲突、验证与 PR 交付。
+
+### 计划与验收记录
+
 - [LEPAL_P0_PLAN.md](LEPAL_P0_PLAN.md) — 已确认决策、实施边界、命令与验收。
 - [LEPAL_P1_PLAN.md](LEPAL_P1_PLAN.md) — 已实施的 P1 范围、验收状态与延后事项。
 - [LEPAL_P0_DEFECTS.md](LEPAL_P0_DEFECTS.md) — 验收中发现的 P0 缺陷及处理结论。
 - [LEPAL_P1_IDENTITY_LEGAL_PLAN.md](LEPAL_P1_IDENTITY_LEGAL_PLAN.md) — P1 产品身份与法律归属方案。
+
+### 法律与隐私
+
 - [LEPAL_LEGAL.zh.md](LEPAL_LEGAL.zh.md) — 许可、归属、商标与分发边界。
 - [LEPAL_PRIVACY.zh.md](LEPAL_PRIVACY.zh.md) — 本地数据、模型请求、遥测默认值与反馈入口。
 - [NOTICE](../NOTICE) 与 [LEPAL_THIRD_PARTY_NOTICES.md](LEPAL_THIRD_PARTY_NOTICES.md) — fork 归属和 LePal 专属第三方声明。
+
+### 升级指南与决策
+
 - [LePal 命令指南](../docs/upgrade-guide/v0.2.2-rc.5/lepal-cli-command/guide.zh.md) — 将脚本从 `dsh` 迁移到 `lepal`。
 - [LePal home 指南](../docs/upgrade-guide/v0.2.2-rc.5/lepal-home-directory/guide.zh.md) — 手工把数据迁移到 `~/.lepal`。
 - [LePal Desktop 身份指南](../docs/upgrade-guide/v0.2.2-rc.5/lepal-desktop-identity/guide.zh.md) — 与官方 DeepSeek Harness 共存。
-- [LEPAL_DESKTOP_STARTUP.zh.md](LEPAL_DESKTOP_STARTUP.zh.md) — 每次启动的启动页、文案与进入工作区。
-- [LEPAL_DESKTOP_WORKTREE_CACHE.zh.md](LEPAL_DESKTOP_WORKTREE_CACHE.zh.md) — 复用主工作根的 Electron 与 Desktop pnpm 缓存。
-- [LEPAL_MACOS_PACKAGING_ENVIRONMENT.zh.md](LEPAL_MACOS_PACKAGING_ENVIRONMENT.zh.md) — C++ 头文件、Electron 归档与主运行时缓存的 macOS 主机绕过方法。
-- [LEPAL_UPSTREAM_MERGE.zh.md](LEPAL_UPSTREAM_MERGE.zh.md) — 解决上游合并冲突、验证与 PR 交付。
-- [LEPAL_PLUGIN_EXCEPTIONS.zh.md](LEPAL_PLUGIN_EXCEPTIONS.zh.md) — 默认启用的可选插件、隐藏的官方连接器目录和内置内部插件索引。
 - [LePal P0 Agent Note](../.agents/notes/implemented/architecture/2026-11-29-lepal-p0-independent-brand.zh.md) — 理由与备选方案。

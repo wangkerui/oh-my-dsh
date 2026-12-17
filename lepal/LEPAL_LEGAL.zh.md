@@ -42,7 +42,7 @@ LePal 名称、`apps/desktop/resources/` 和 `packages/client/ui-lepal-brand` �
 
 ## 分发
 
-LePal Desktop 在应用资源的 `legal/` 目录中附带根许可和 NOTICE，并在 `legal/lepal/` 中附带 LePal 法律和隐私说明。三个 LePal 专属包随 LePal 应用分发。
+LePal Desktop 在应用资源的 `legal/` 目录中附带根许可和 NOTICE，并在 `legal/lepal/` 中附带 LePal 法律和隐私说明。`packages/client/ui-lepal-*` 下的 LePal 专属包随 LePal 应用分发。
 
 ## 数据流向
 

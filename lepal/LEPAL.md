@@ -47,7 +47,7 @@ The model identity is LePal: the system prompt and the runtime-context lines nam
 
 Upstream product analytics and session feedback telemetry are disabled by default in the Desktop and Web composition and by the `lepal` CLI launcher. Their implementations and configuration remain in the tree for a future LePal-owned collector.
 
-The three LePal-specific client packages ship inside the LePal application.
+The LePal-specific client packages under `packages/client/ui-lepal-*` ship inside the LePal application.
 
 ## Documentation and merge policy
 
@@ -74,19 +74,35 @@ Run the Windows command on Windows. If the packaging host cannot reach GitHub bu
 
 ## Documentation map
 
+### Product behavior and changes
+
+- [LEPAL_CHANGELOG.md](LEPAL_CHANGELOG.md) — user-visible changes by release.
+- [LEPAL_DESKTOP_STARTUP.md](LEPAL_DESKTOP_STARTUP.md) — the per-launch startup page, its copy, and workspace entry.
+- [LEPAL_PLUGIN_EXCEPTIONS.md](LEPAL_PLUGIN_EXCEPTIONS.md) — default-enabled optional plugins, the hidden official connectors catalog, and the built-in internal plugin index.
+
+### Development and release
+
+- [LEPAL_BUILD_CHECK.md](LEPAL_BUILD_CHECK.md) — what `build:check` checks, memory limits, and local verification commands.
+- [LEPAL_DESKTOP_WORKTREE_CACHE.md](LEPAL_DESKTOP_WORKTREE_CACHE.md) — reusing the main worktree's Electron and Desktop pnpm caches.
+- [LEPAL_MACOS_PACKAGING_ENVIRONMENT.md](LEPAL_MACOS_PACKAGING_ENVIRONMENT.md) — macOS host workarounds for C++ headers, Electron archives, and primary-runtime caches.
+- [LEPAL_UPSTREAM_MERGE.md](LEPAL_UPSTREAM_MERGE.md) — resolving upstream merge conflicts, validation, and PR handoff.
+
+### Plans and acceptance records
+
 - [LEPAL_P0_PLAN.md](LEPAL_P0_PLAN.md) — accepted decisions, implementation boundary, commands, and acceptance.
 - [LEPAL_P1_PLAN.md](LEPAL_P1_PLAN.md) — implemented P1 product scope, verification state, and deferred work.
 - [LEPAL_P0_DEFECTS.md](LEPAL_P0_DEFECTS.md) — P0 defects found during acceptance and their handling decisions.
 - [LEPAL_P1_IDENTITY_LEGAL_PLAN.md](LEPAL_P1_IDENTITY_LEGAL_PLAN.md) — P1 product identity and legal-attribution plan.
+
+### Legal and privacy
+
 - [LEPAL_LEGAL.md](LEPAL_LEGAL.md) — licensing, attribution, trademarks, and distribution boundaries.
 - [LEPAL_PRIVACY.md](LEPAL_PRIVACY.md) — local data, model requests, telemetry defaults, and feedback entry.
 - [NOTICE](../NOTICE) and [LEPAL_THIRD_PARTY_NOTICES.md](LEPAL_THIRD_PARTY_NOTICES.md) — fork attribution and LePal-specific third-party notices.
+
+### Upgrade guides and decisions
+
 - [LePal command guide](../docs/upgrade-guide/v0.2.2-rc.5/lepal-cli-command/guide.md) — migrating scripts from `dsh` to `lepal`.
 - [LePal home guide](../docs/upgrade-guide/v0.2.2-rc.5/lepal-home-directory/guide.md) — moving data to `~/.lepal` manually.
 - [LePal Desktop identity guide](../docs/upgrade-guide/v0.2.2-rc.5/lepal-desktop-identity/guide.md) — coexistence with official DeepSeek Harness.
-- [LEPAL_DESKTOP_STARTUP.md](LEPAL_DESKTOP_STARTUP.md) — the per-launch startup page, its copy, and workspace entry.
-- [LEPAL_DESKTOP_WORKTREE_CACHE.md](LEPAL_DESKTOP_WORKTREE_CACHE.md) — reusing the main worktree's Electron and Desktop pnpm caches.
-- [LEPAL_MACOS_PACKAGING_ENVIRONMENT.md](LEPAL_MACOS_PACKAGING_ENVIRONMENT.md) — macOS host workarounds for C++ headers, Electron archives, and primary-runtime caches.
-- [LEPAL_UPSTREAM_MERGE.md](LEPAL_UPSTREAM_MERGE.md) — resolving upstream merge conflicts, validation, and PR handoff.
-- [LEPAL_PLUGIN_EXCEPTIONS.md](LEPAL_PLUGIN_EXCEPTIONS.md) — default-enabled optional plugins, the hidden official connectors catalog, and the built-in internal plugin index.
 - [LePal P0 Agent Note](../.agents/notes/implemented/architecture/2026-11-29-lepal-p0-independent-brand.md) — rationale and alternatives.
