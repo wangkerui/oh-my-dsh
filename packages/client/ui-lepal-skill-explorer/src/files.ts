@@ -5,13 +5,11 @@ import { basename, dirname, join, resolve } from 'node:path'
 import { writeFileAtomic } from '@deepseek-ai/dsh-atomic-write'
 import { unzipSync, zipSync } from 'fflate'
 import { parse as parseYaml, stringify as stringifyYaml } from 'yaml'
+import { MAX_SKILL_ARCHIVE_BYTES, MAX_SKILL_BUNDLE_BYTES, MAX_SKILL_BUNDLE_ENTRIES } from './bundle-limits.ts'
 import { normalizeCategory } from './categories.ts'
 import { isWritableSkillPath, skillRoots, type SkillRootName } from './skill-roots.ts'
 
 const NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u
-const MAX_ARCHIVE_BYTES = 8 * 1024 * 1024
-const MAX_UNPACKED_BYTES = 24 * 1024 * 1024
-const MAX_ENTRIES = 300
 
 /** Error with a stable message safe for the panel. */
 export class SkillFileError extends Error {}
@@ -282,8 +280,8 @@ export async function exportSkillArchive(input: { readonly name: string; readonl
     const bytes = await readFile(file)
     total += bytes.byteLength
     count += 1
-    if (total > MAX_UNPACKED_BYTES) throw new SkillFileError('skill is too large to export')
-    if (count > MAX_ENTRIES) throw new SkillFileError('skill has too many files to export')
+    if (total > MAX_SKILL_BUNDLE_BYTES) throw new SkillFileError('skill is too large to export')
+    if (count > MAX_SKILL_BUNDLE_ENTRIES) throw new SkillFileError('skill has too many files to export')
     files[`${input.name}/${relativePath}`] = bytes
   }
   const walk = async (directory: string, relativeDirectory: string): Promise<void> => {
@@ -306,7 +304,9 @@ export async function exportSkillArchive(input: { readonly name: string; readonl
     }
     await walk(bundle, '')
   }
-  return zipSync(files, { level: 6 })
+  const archive = zipSync(files, { level: 6 })
+  if (archive.byteLength > MAX_SKILL_ARCHIVE_BYTES) throw new SkillFileError('skill is too large to export')
+  return archive
 }
 
 /** Aggregate result shared by archive and ClawPartner imports. */
@@ -332,7 +332,7 @@ export function readImportSource(input: ImportSourceInput): Record<string, Uint8
   if (input.archive !== undefined && input.files !== undefined) throw new SkillFileError('choose one import source')
   let files: Record<string, Uint8Array>
   if (input.archive !== undefined) {
-    if (input.archive.length > MAX_ARCHIVE_BYTES * 2) throw new SkillFileError('archive is too large')
+    if (input.archive.length > Math.ceil(MAX_SKILL_ARCHIVE_BYTES / 3) * 4) throw new SkillFileError('archive is too large')
     try {
       files = unzipSync(new Uint8Array(Buffer.from(input.archive, 'base64')))
     } catch { throw new SkillFileError('invalid zip archive') }
@@ -343,14 +343,14 @@ export function readImportSource(input: ImportSourceInput): Record<string, Uint8
     }
   }
   const entries = Object.entries(files)
-  if (entries.length > MAX_ENTRIES) throw new SkillFileError('archive has too many files')
+  if (entries.length > MAX_SKILL_BUNDLE_ENTRIES) throw new SkillFileError('archive has too many files')
   let unpacked = 0
   for (const [name, bytes] of entries) {
     if (name.includes('\\') || name.startsWith('/') || name.split('/').includes('..')) {
       throw new SkillFileError('archive contains an unsafe path')
     }
     unpacked += bytes.byteLength
-    if (unpacked > MAX_UNPACKED_BYTES) throw new SkillFileError('archive expands beyond the limit')
+    if (unpacked > MAX_SKILL_BUNDLE_BYTES) throw new SkillFileError('archive expands beyond the limit')
   }
   if (!Object.keys(files).some(name => name === 'SKILL.md' || name.endsWith('/SKILL.md'))) {
     throw new SkillFileError('archive contains no SKILL.md')

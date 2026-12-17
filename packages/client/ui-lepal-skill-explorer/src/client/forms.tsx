@@ -13,11 +13,18 @@ import {
   getCreateGeneration, getImportReview, importReviewedSkills, importSkippedSkills,
   startCreateGeneration, startCreateReview, startImportReview, startUpdateReview,
   updateReviewedSkill, updateSkippedSkill,
-  type CreateGenerationInput, type CreateGenerationSnapshot, type ImportResult, type ImportReviewSnapshot,
+  type CreateGenerationInput, type CreateGenerationSnapshot, type ImportReviewSnapshot,
   type ReviewedImportCandidate, type SkillDetail, type SkillDraft,
   type SkillDraftInput, type WorkspaceItem,
 } from './api.ts'
 import { aiCategoryChoices, AUTOMATIC_CATEGORY, categorySourceLabel, categoryTitle } from './categories.ts'
+import {
+  ResultNotice,
+  writeResultFromEdit,
+  writeResultFromImport,
+  writeResultView,
+  type WriteResult,
+} from './feedback.tsx'
 import type { SkillExplorerKey } from './locales.ts'
 import css from './panel.module.css'
 
@@ -30,7 +37,7 @@ interface FormProps {
   readonly userRoot: string
   readonly categories: readonly string[]
   readonly onWorkspace: (path: string) => void
-  readonly onSaved: () => void
+  readonly onSaved: (result: WriteResult) => void
   readonly onCancel: () => void
 }
 
@@ -40,6 +47,7 @@ interface ImportProps {
   readonly workspaces: readonly WorkspaceItem[]
   readonly userRoot: string
   readonly onWorkspace: (path: string) => void
+  readonly onSaved: (result: WriteResult) => void
   readonly onCancel: () => void
 }
 
@@ -101,7 +109,7 @@ export function WizardSteps({ label, steps, current, onSelect }: {
 }
 
 /** The common form heading, back action, and stepper. */
-export function GuidedFormHeading({ t, title, intro, guideLabel, steps, current, onSelect, onCancel }: {
+export function GuidedFormHeading({ t, title, intro, guideLabel, steps, current, onSelect, onCancel, backDisabled }: {
   readonly t: Translate
   readonly title: string
   readonly intro: string
@@ -110,13 +118,43 @@ export function GuidedFormHeading({ t, title, intro, guideLabel, steps, current,
   readonly current: number
   readonly onSelect: (step: number) => void
   readonly onCancel: () => void
+  readonly backDisabled?: boolean | undefined
 }) {
   return <div className={css.formHeading}>
-    <Button size="sm" variant="ghost" className={css.backButton}
+    <Button size="sm" variant="ghost" className={css.backButton} disabled={backDisabled}
       icon={<IconChevronLeftOutlineRegular size={14} />} onClick={onCancel}>{t('panel.back')}</Button>
     <h3 className={css.formTitle}>{title}</h3>
     <p className={css.formIntro}>{intro}</p>
     <WizardSteps label={guideLabel} steps={steps} current={current} onSelect={onSelect} />
+  </div>
+}
+
+/** Final confirmation shown after a successful create, edit, or import. */
+export function ResultStep({ t, result, details, onBack, onDone }: {
+  readonly t: Translate
+  readonly result: WriteResult
+  readonly details: React.ReactNode
+  readonly onBack: () => void
+  readonly onDone: () => void
+}) {
+  const view = writeResultView(t, result)
+  return <div className={css.form}>
+    <div className={css.formScroll}>
+      <div className={css.formHeading}>
+        <Button size="sm" variant="ghost" className={css.backButton}
+          icon={<IconChevronLeftOutlineRegular size={14} />} onClick={onDone}>{t('panel.back')}</Button>
+        <h3 className={css.formTitle}>{t('result.title')}</h3>
+      </div>
+      <section className={css.formCard}>
+        <ResultNotice tone={view.tone} title={view.title} description={view.description} items={view.items} />
+        <dl className={css.review}>{details}</dl>
+      </section>
+    </div>
+    <div className={css.formActions}>
+      <span className={css.actionSpacer} />
+      <Button type="button" variant="outline" onClick={onBack}>{t('form.previous')}</Button>
+      <Button type="button" variant="primary" onClick={onDone}>{t('result.backToList')}</Button>
+    </div>
   </div>
 }
 
@@ -190,6 +228,8 @@ export function ImportTargetFields({ t, root, cwd, workspaces, userRoot, disable
 const SKILL_NAME_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u
 const DEFAULT_CREATE_CONTENT = '# New skill\n\n## Workflow\n\n1. '
 const GENERATION_STAGES = ['analyzing', 'generating', 'validating'] as const
+const REVIEW_FILE_ROWS = 200
+const REVIEW_POLL_MS = 250
 
 /** Shared review job state, polling, classification choices, and cleanup. */
 function useReviewTask(t: Translate) {
@@ -217,7 +257,7 @@ function useReviewTask(t: Translate) {
           error: reason instanceof Error ? reason.message : t('form.reviewFailed'),
         })
       })
-    }, 600)
+    }, REVIEW_POLL_MS)
     return () => {
       cancelled = true
       clearTimeout(timer)
@@ -230,11 +270,15 @@ function useReviewTask(t: Translate) {
     })
   }
 
-  const clearReview = (): void => {
-    if (review !== undefined) discardReview(review.id)
+  const forgetReview = (): void => {
     setReview(undefined)
     setReviewError('')
     setCategoryValues({})
+  }
+
+  const clearReview = (): void => {
+    if (review !== undefined) discardReview(review.id)
+    forgetReview()
   }
 
   const startReview = async (operation: () => Promise<ImportReviewSnapshot>): Promise<ImportReviewSnapshot | undefined> => {
@@ -255,6 +299,7 @@ function useReviewTask(t: Translate) {
     categoryValues,
     setCategoryValues,
     clearReview,
+    forgetReview,
     startReview,
   }
 }
@@ -294,7 +339,9 @@ export function CreateTab({ t, cwd: initialCwd, workspaces, userRoot, onWorkspac
   const [skipConfirm, setSkipConfirm] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const { review, reviewError, categoryValues, setCategoryValues, clearReview, startReview } = useReviewTask(t)
+  const [result, setResult] = useState<WriteResult>()
+  const [failedAction, setFailedAction] = useState<'save' | 'skip'>('save')
+  const { review, reviewError, categoryValues, setCategoryValues, clearReview, forgetReview, startReview } = useReviewTask(t)
   const startSequence = useRef(0)
   const jobRef = useRef<string | undefined>(undefined)
   const steps = [t('form.step.describe'), t('form.step.generate'), t('form.step.confirm'), t('form.step.review')]
@@ -480,6 +527,8 @@ export function CreateTab({ t, cwd: initialCwd, workspaces, userRoot, onWorkspac
     setSkipConfirm(false)
     clearReview()
     setError('')
+    setFailedAction('save')
+    setResult(undefined)
   }
 
   const createInput = () => ({
@@ -504,10 +553,12 @@ export function CreateTab({ t, cwd: initialCwd, workspaces, userRoot, onWorkspac
     } finally { setBusy(false) }
   }
 
-  const finish = (): void => {
+  const finish = useCallback((): void => {
+    const written = result
+    if (written === undefined) return
     resetForm()
-    onSaved()
-  }
+    onSaved(written)
+  }, [onSaved, resetForm, result])
 
   const performSkip = async (): Promise<void> => {
     if (busy) return
@@ -516,9 +567,9 @@ export function CreateTab({ t, cwd: initialCwd, workspaces, userRoot, onWorkspac
     setBusy(true)
     setError('')
     try {
-      await createSkippedSkill(createInput())
-      finish()
+      setResult(writeResultFromImport('create', await createSkippedSkill(createInput()), undefined))
     } catch (reason) {
+      setFailedAction('skip')
       setError(reason instanceof Error ? reason.message : t('form.error'))
     } finally { setBusy(false) }
   }
@@ -539,12 +590,17 @@ export function CreateTab({ t, cwd: initialCwd, workspaces, userRoot, onWorkspac
     setBusy(true)
     setError('')
     try {
-      await importReviewedSkills(review.id, root, cwd, categories)
-      finish()
+      setResult(writeResultFromImport('create', await importReviewedSkills(review.id, root, cwd, categories), review))
     } catch (reason) {
+      setFailedAction('save')
       setError(reason instanceof Error ? reason.message : t('form.error'))
     } finally { setBusy(false) }
   }
+
+  const retryWrite = useCallback((): void => {
+    if (failedAction === 'skip') void performSkip()
+    else void save()
+  }, [failedAction, performSkip, save])
 
   const submit = useCallback(async (event: SyntheticEvent): Promise<void> => {
     event.preventDefault()
@@ -594,11 +650,26 @@ export function CreateTab({ t, cwd: initialCwd, workspaces, userRoot, onWorkspac
   const onRetryReview = useCallback((): void => { void beginReview() }, [beginReview])
   const onPrevious = useCallback((): void => { selectStep(step - 1) }, [selectStep, step])
   const onSubmit = useCallback((event: SyntheticEvent): void => { void submit(event) }, [submit])
+  const backFromResult = useCallback((): void => {
+    forgetReview()
+    setResult(undefined)
+    setSkipConfirm(false)
+    setError('')
+    setFailedAction('save')
+    setStep(current => Math.max(0, current - 1))
+  }, [forgetReview])
+
+  if (result !== undefined) return <ResultStep t={t} result={result}
+    details={<>
+      <ReviewRow label={t('form.name')} value={result.outcomes[0]?.name ?? name} />
+      <ReviewRow label={t('form.destination')} value={destination} />
+    </>} onBack={backFromResult} onDone={finish} />
 
   return <form className={css.form} onSubmit={onSubmit}>
     <div className={css.formScroll}>
       <GuidedFormHeading t={t} title={t('form.createTitle')} intro={t('form.createIntro')}
-        guideLabel={t('form.steps.create')} steps={steps} current={step} onSelect={selectStep} onCancel={close} />
+        guideLabel={t('form.steps.create')} steps={steps} current={step} onSelect={selectStep}
+        onCancel={close} backDisabled={busy} />
       <section className={css.formCard}>
         <h4 className={css.formSectionTitle}>{steps[step]}</h4>
         <p className={css.formSectionHint}>
@@ -611,7 +682,7 @@ export function CreateTab({ t, cwd: initialCwd, workspaces, userRoot, onWorkspac
         {step === 0 ? <>
           <Field label={t('form.createPrompt')} hint={t('form.createPromptHint')}>
             <textarea value={prompt} rows={6} placeholder={t('form.createPromptPlaceholder')}
-              onChange={onPromptChange} />
+              disabled={working} onChange={onPromptChange} />
           </Field>
         </> : step === 1 ? <>
           {progressVisible ? <div className={css.reviewProgress} role="status" aria-live="polite">
@@ -633,26 +704,26 @@ export function CreateTab({ t, cwd: initialCwd, workspaces, userRoot, onWorkspac
               <Button type="button" size="sm" variant="outline" disabled={working}
                 onClick={retryGeneration}>{t('form.retryGenerate')}</Button>
             </div>}
-            {generation?.status === 'completed' ? <p className={css.banner} data-kind="success" role="status">
-              {t('form.generationReady')}
-            </p> : null}
+            {generation?.status === 'completed'
+              ? <ResultNotice tone="success" title={t('form.generationReady')} />
+              : null}
             <div className={css.cardTags}>
               <Tag tone="info">{draftOrigin === 'skill-creator' ? t('form.generatedDraft') : t('form.manualDraft')}</Tag>
             </div>
             <Field label={t('form.name')} hint={t('form.nameHint')}>
               <input value={name} placeholder={t('form.namePlaceholder')} required pattern="[a-z0-9]+(?:-[a-z0-9]+)*"
-                onChange={onNameChange} />
+                disabled={busy} onChange={onNameChange} />
             </Field>
             <Field label={t('form.description')} hint={t('form.descriptionHint')}>
               <textarea value={description} placeholder={t('form.descriptionPlaceholder')} required rows={3}
-                onChange={onDescriptionChange} />
+                disabled={busy} onChange={onDescriptionChange} />
             </Field>
             <Field label={t('form.when')} hint={t('form.whenHint')}>
-              <textarea value={whenToUse} rows={3} onChange={onWhenChange} />
+              <textarea value={whenToUse} rows={3} disabled={busy} onChange={onWhenChange} />
             </Field>
             <Field label={t('form.content')} hint={t('form.contentHint')}>
               <textarea className={css.codeEditor} value={content} required rows={12}
-                onChange={onContentChange} />
+                disabled={busy} onChange={onContentChange} />
             </Field>
             {mode === 'generate' ? <section className={css.refineSection}>
               <Field label={t('form.refineInstruction')} hint={t('form.refineHint')}>
@@ -675,7 +746,7 @@ export function CreateTab({ t, cwd: initialCwd, workspaces, userRoot, onWorkspac
             <ReviewRow label={t('form.destination')} value={destination} />
           </dl>
         </> : <ReviewStep t={t} review={review} reviewError={reviewError} starting={busy} busy={busy}
-          committed={false} skipConfirm={skipConfirm} action="save" categoryValues={categoryValues}
+          skipConfirm={skipConfirm} action="save" categoryValues={categoryValues}
           onCategory={onReviewCategory}
           onRetry={onRetryReview} onSkip={requestSkip}
           details={<>
@@ -683,7 +754,9 @@ export function CreateTab({ t, cwd: initialCwd, workspaces, userRoot, onWorkspac
             <ReviewRow label={t('form.destination')} value={destination} />
           </>} />}
       </section>
-      {error === '' ? null : <p className={css.error} role="alert">{error}</p>}
+      {error === '' ? null : <ResultNotice tone="error" title={t('form.error')} description={error}
+        action={<Button type="button" size="sm" variant="outline" disabled={busy}
+          onClick={retryWrite}>{t('result.retry')}</Button>} />}
     </div>
     <div className={css.formActions}>
       <Button variant="ghost" disabled={busy} onClick={close}>{t('form.cancel')}</Button>
@@ -714,7 +787,7 @@ interface EditProps {
   readonly t: Translate
   readonly cwd?: string | undefined
   readonly skill: SkillDetail
-  readonly onSaved: () => void
+  readonly onSaved: (result: WriteResult) => void
   readonly onCancel: () => void
 }
 
@@ -727,7 +800,9 @@ export function EditTab({ t, cwd, skill, onSaved, onCancel }: EditProps) {
   const [skipConfirm, setSkipConfirm] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const { review, reviewError, categoryValues, setCategoryValues, clearReview, startReview } = useReviewTask(t)
+  const [result, setResult] = useState<WriteResult>()
+  const [failedAction, setFailedAction] = useState<'save' | 'skip'>('save')
+  const { review, reviewError, categoryValues, setCategoryValues, clearReview, forgetReview, startReview } = useReviewTask(t)
   const steps = [t('form.step.basic'), t('form.step.instructions'), t('form.step.review')]
 
   const input = () => ({
@@ -758,8 +833,9 @@ export function EditTab({ t, cwd, skill, onSaved, onCancel }: EditProps) {
     setError('')
     try {
       await updateSkippedSkill(input())
-      onSaved()
+      setResult(writeResultFromEdit(skill.name, false, undefined))
     } catch (reason) {
+      setFailedAction('skip')
       setError(reason instanceof Error ? reason.message : t('form.error'))
     } finally { setBusy(false) }
   }
@@ -780,16 +856,22 @@ export function EditTab({ t, cwd, skill, onSaved, onCancel }: EditProps) {
     setBusy(true)
     setError('')
     try {
-      await updateReviewedSkill(review.id, {
+      const updated = await updateReviewedSkill(review.id, {
         name: skill.name,
         path: skill.path,
         ...(cwd === undefined ? {} : { cwd }),
       }, categories)
-      onSaved()
+      setResult(writeResultFromEdit(skill.name, updated.approved, review))
     } catch (reason) {
+      setFailedAction('save')
       setError(reason instanceof Error ? reason.message : t('form.error'))
     } finally { setBusy(false) }
   }
+
+  const retryWrite = useCallback((): void => {
+    if (failedAction === 'skip') void performSkip()
+    else void save()
+  }, [failedAction, performSkip, save])
 
   const selectStep = useCallback((next: number): void => {
     if (next < step) {
@@ -827,11 +909,29 @@ export function EditTab({ t, cwd, skill, onSaved, onCancel }: EditProps) {
   const onRetryReview = useCallback((): void => { void beginReview() }, [beginReview])
   const onPrevious = useCallback((): void => { selectStep(step - 1) }, [selectStep, step])
   const onSubmit = useCallback((event: SyntheticEvent): void => { void submit(event) }, [submit])
+  const onDone = useCallback((): void => {
+    if (result !== undefined) onSaved(result)
+  }, [onSaved, result])
+  const backFromResult = useCallback((): void => {
+    forgetReview()
+    setResult(undefined)
+    setSkipConfirm(false)
+    setError('')
+    setFailedAction('save')
+    setStep(current => Math.max(0, current - 1))
+  }, [forgetReview])
+
+  if (result !== undefined) return <ResultStep t={t} result={result}
+    details={<>
+      <ReviewRow label={t('form.name')} value={skill.name} />
+      <ReviewRow label={t('panel.file')} value={skill.path} />
+    </>} onBack={backFromResult} onDone={onDone} />
 
   return <form className={css.form} onSubmit={onSubmit}>
     <div className={css.formScroll}>
       <GuidedFormHeading t={t} title={t('form.editTitle')} intro={t('form.editIntro')}
-        guideLabel={t('form.steps.edit')} steps={steps} current={step} onSelect={selectStep} onCancel={close} />
+        guideLabel={t('form.steps.edit')} steps={steps} current={step} onSelect={selectStep}
+        onCancel={close} backDisabled={busy} />
       <section className={css.formCard}>
         <h4 className={css.formSectionTitle}>{steps[step]}</h4>
         <p className={css.formSectionHint}>{step === 0
@@ -840,21 +940,21 @@ export function EditTab({ t, cwd, skill, onSaved, onCancel }: EditProps) {
         {step === 0 ? <>
           <Field label={t('form.name')}><input value={skill.name} readOnly /></Field>
           <Field label={t('form.description')} hint={t('form.descriptionHint')}>
-            <textarea value={description} required rows={3} onChange={onDescriptionChange} />
+            <textarea value={description} required rows={3} disabled={busy} onChange={onDescriptionChange} />
           </Field>
           <Field label={t('form.when')} hint={t('form.whenHint')}>
-            <textarea value={whenToUse} rows={3} onChange={onWhenChange} />
+            <textarea value={whenToUse} rows={3} disabled={busy} onChange={onWhenChange} />
           </Field>
         </> : step === 1 ? <>
           <Field label={t('form.content')} hint={t('form.contentHint')}>
             <textarea className={css.codeEditor} value={content} required rows={14}
-              onChange={onContentChange} />
+              disabled={busy} onChange={onContentChange} />
           </Field>
           <dl className={css.review}>
             <ReviewRow label={t('panel.file')} value={skill.path} />
           </dl>
         </> : <ReviewStep t={t} review={review} reviewError={reviewError} starting={busy} busy={busy}
-          committed={false} skipConfirm={skipConfirm} action="save" categoryValues={categoryValues}
+          skipConfirm={skipConfirm} action="save" categoryValues={categoryValues}
           onCategory={onReviewCategory}
           onRetry={onRetryReview} onSkip={requestSkip}
           details={<>
@@ -862,7 +962,9 @@ export function EditTab({ t, cwd, skill, onSaved, onCancel }: EditProps) {
             <ReviewRow label={t('panel.file')} value={skill.path} />
           </>} />}
       </section>
-      {error === '' ? null : <p className={css.error} role="alert">{error}</p>}
+      {error === '' ? null : <ResultNotice tone="error" title={t('form.error')} description={error}
+        action={<Button type="button" size="sm" variant="outline" disabled={busy}
+          onClick={retryWrite}>{t('result.retry')}</Button>} />}
     </div>
     <div className={css.formActions}>
       <Button variant="ghost" disabled={busy} onClick={close}>{t('form.cancel')}</Button>
@@ -899,6 +1001,46 @@ function severityTone(severity: ReviewedImportCandidate['findings'][number]['sev
   }
 }
 
+const REVIEW_RULE_KEYS: Readonly<Record<string, SkillExplorerKey>> = {
+  aiReview: 'review.rule.aiReview',
+  localCheck: 'review.rule.localCheck',
+  credentialFile: 'review.rule.credentialFile',
+  executablePayload: 'review.rule.executablePayload',
+  macroDocument: 'review.rule.macroDocument',
+  nestedArchive: 'review.rule.nestedArchive',
+  downloadExecute: 'review.rule.downloadExecute',
+  destructiveCommand: 'review.rule.destructiveCommand',
+  dynamicExecution: 'review.rule.dynamicExecution',
+  secretMaterial: 'review.rule.secretMaterial',
+  svgScript: 'review.rule.svgScript',
+  localFindingsLimit: 'review.rule.localFindingsLimit',
+  reviewCoverage: 'review.rule.reviewCoverage',
+}
+
+function reviewFindingSource(finding: ReviewedImportCandidate['findings'][number]): 'local' | 'ai' {
+  return finding.source ?? 'ai'
+}
+
+function reviewRuleSummary(finding: ReviewedImportCandidate['findings'][number], t: Translate): string {
+  const source = reviewFindingSource(finding)
+  const raw = finding.rule ?? (source === 'ai' ? 'aiReview' : 'localCheck')
+  const key = REVIEW_RULE_KEYS[raw]
+  return key === undefined ? raw : t(key)
+}
+
+/** One-line current file and check type for a running review job. */
+export function ReviewActivityLine({ t, activity }: {
+  readonly t: Translate
+  readonly activity: ImportReviewSnapshot['activity']
+}) {
+  if (activity === undefined) return null
+  const kind = t(activity.kind === 'local' ? 'review.activity.local' : 'review.activity.ai')
+  return <p className={css.reviewActivity} data-dsh-part="review-activity" title={activity.file}>
+    <span className={css.reviewActivityKind} data-kind={activity.kind}>{kind}</span>
+    <code className={css.reviewActivityFile}>{activity.file}</code>
+  </p>
+}
+
 /** One reviewed candidate with its editable category and findings. */
 export function ReviewCandidate({ t, candidate, categories, selected, disabled, onCategory }: {
   readonly t: Translate
@@ -908,6 +1050,7 @@ export function ReviewCandidate({ t, candidate, categories, selected, disabled, 
   readonly disabled: boolean
   readonly onCategory: (category: string) => void
 }) {
+  const visibleFiles = candidate.files.slice(0, REVIEW_FILE_ROWS)
   return <article className={css.reviewCandidate}>
     <header className={css.reviewCandidateHeader}>
       <div className={css.skillHeading}>
@@ -932,21 +1075,34 @@ export function ReviewCandidate({ t, candidate, categories, selected, disabled, 
     </label>
     <details className={css.reviewDisclosure}>
       <summary>{t('form.reviewFiles')} · {candidate.files.length}</summary>
-      <ul className={css.reviewFileList}>{candidate.files.map(file => <li key={file}>{file}</li>)}</ul>
+      <ul className={css.reviewFileList}>{visibleFiles.map(file => <li key={file}>{file}</li>)}</ul>
+      {candidate.files.length > visibleFiles.length
+        ? <p className={css.fieldHint}>{t('form.reviewFilesTruncated')}</p>
+        : null}
     </details>
     <details className={css.reviewDisclosure} open={candidate.findings.length > 0}>
       <summary>{t('form.reviewFindings')} · {candidate.findings.length}</summary>
       {candidate.findings.length === 0
         ? <p className={css.reviewEmpty}>{t('form.reviewNoFindings')}</p>
-        : <ul className={css.reviewFindings}>{candidate.findings.map((finding, index) => <li key={`${finding.evidence}-${index}`}>
-          <div className={css.reviewFindingHead}>
-            <Tag tone={severityTone(finding.severity)}>{t(`review.severity.${finding.severity}`)}</Tag>
-            <code>{finding.evidence}</code>
-          </div>
-          <p>{finding.finding}</p>
-          {finding.impact === '' ? null : <p className={css.reviewFindingMeta}>{finding.impact}</p>}
-          {finding.fix === '' ? null : <p className={css.reviewFindingFix}>{finding.fix}</p>}
-        </li>)}</ul>}
+        : <ul className={css.reviewFindings}>{candidate.findings.map((finding, index) => {
+          const source = reviewFindingSource(finding)
+          return <li key={`${finding.evidence}-${index}`}>
+            <div className={css.reviewFindingHead}>
+              <Tag tone={severityTone(finding.severity)}>{t(`review.severity.${finding.severity}`)}</Tag>
+              <Tag tone={source === 'local' ? 'neutral' : 'info'}>
+                {t(source === 'local' ? 'review.source.local' : 'review.source.ai')}
+              </Tag>
+              <code>{finding.evidence}</code>
+            </div>
+            <p className={css.reviewFindingRule}>
+              <span className={css.reviewFindingRuleLabel}>{t('review.ruleLabel')}</span>
+              <span>{reviewRuleSummary(finding, t)}</span>
+            </p>
+            <p>{finding.finding}</p>
+            {finding.impact === '' ? null : <p className={css.reviewFindingMeta}>{finding.impact}</p>}
+            {finding.fix === '' ? null : <p className={css.reviewFindingFix}>{finding.fix}</p>}
+          </li>
+        })}</ul>}
     </details>
     {candidate.residualRisk === '' ? null
       : <p className={css.reviewResidual}><strong>{t('form.reviewResidualRisk')}:</strong> {candidate.residualRisk}</p>}
@@ -970,14 +1126,13 @@ export function ReviewCandidateItem({ t, candidate, categories, selected, disabl
 }
 
 /** Shared final review step for create, edit, and import. */
-function ReviewStep({ t, review, reviewError, starting, busy, committed, skipConfirm, action, details,
+function ReviewStep({ t, review, reviewError, starting, busy, skipConfirm, action, details,
   categoryValues, onCategory, onRetry, onSkip }: {
   readonly t: Translate
   readonly review: ImportReviewSnapshot | undefined
   readonly reviewError: string
   readonly starting: boolean
   readonly busy: boolean
-  readonly committed: boolean
   readonly skipConfirm: boolean
   readonly action: 'import' | 'save'
   readonly details: React.ReactNode
@@ -988,7 +1143,16 @@ function ReviewStep({ t, review, reviewError, starting, busy, committed, skipCon
 }) {
   const approved = reviewAllApproved(review)
   const failed = reviewError !== '' || review?.status === 'failed' || review?.status === 'cancelled'
+  const warnings = review?.candidates.some(candidate => candidate.verdict === 'allow-with-warnings') ?? false
   const showSkip = review === undefined || review.status === 'running' || failed
+  let completedTone: 'success' | 'warning' = 'warning'
+  let completedTitle = t('review.status.rejected')
+  let completedDescription = t(action === 'import' ? 'form.reviewCannotEnable' : 'form.reviewCannotEnableSave')
+  if (approved) {
+    completedTone = warnings ? 'warning' : 'success'
+    completedTitle = t(warnings ? 'review.status.approvedWarnings' : 'review.status.approved')
+    completedDescription = t(action === 'import' ? 'form.reviewApproved' : 'form.reviewApprovedSave')
+  }
   return <>
     {starting && review === undefined && reviewError === '' ? <div className={css.reviewProgress} role="status" aria-live="polite">
       <span className={css.reviewSpinner} aria-hidden="true" />
@@ -1002,33 +1166,35 @@ function ReviewStep({ t, review, reviewError, starting, busy, committed, skipCon
       <div>
         <p className={css.reviewProgressTitle}>{t('form.reviewing')}</p>
         <p className={css.formSectionHint}>{t('form.reviewingHint')}</p>
+        <ReviewActivityLine t={t} activity={review.activity} />
         <progress aria-label={t('form.reviewing')} max={review.total} value={review.completed} />
         <p className={css.reviewProgressCount}>{t('form.reviewProgress')
           .replace('{completed}', String(review.completed))
           .replace('{total}', String(review.total))}</p>
       </div>
     </div> : null}
-    {failed ? <div className={css.reviewError} role="alert">
-      <p>{t('form.reviewFailed')}</p>
-      {reviewError === '' && review?.error === undefined ? null : <p className={css.reviewErrorDetail}>{reviewError || review?.error}</p>}
-      <Button type="button" size="sm" variant="outline" disabled={busy} onClick={onRetry}>{t('form.reviewRetry')}</Button>
-    </div> : null}
+    {failed ? <ResultNotice tone="error" title={t('review.status.error')}
+      description={reviewError || review?.error || t('form.reviewFailed')}
+      action={<Button type="button" size="sm" variant="outline" disabled={busy}
+        onClick={onRetry}>{t('form.reviewRetry')}</Button>} /> : null}
     {review?.status === 'completed' ? <>
-      {approved
-        ? <p className={css.banner} data-kind="success" role="status">{t(action === 'import' ? 'form.reviewApproved' : 'form.reviewApprovedSave')}</p>
-        : <p className={css.banner} data-kind="warning" role="alert">{t(action === 'import' ? 'form.reviewCannotEnable' : 'form.reviewCannotEnableSave')}</p>}
+      <ResultNotice
+        tone={completedTone}
+        title={completedTitle}
+        description={completedDescription}
+        role={approved && !warnings ? 'status' : 'alert'} />
       <div className={css.reviewCandidates}>{review.candidates.map(candidate => <ReviewCandidateItem key={candidate.name}
         t={t} candidate={candidate} categories={aiCategoryChoices()}
         selected={categoryValues[candidate.name] ?? candidate.category}
-        disabled={busy || committed}
+        disabled={busy}
         onCategory={onCategory} />)}</div>
     </> : null}
     <dl className={css.review}>{details}</dl>
-    {showSkip && !committed ? <div className={css.reviewSkip}>
+    {showSkip ? <div className={css.reviewSkip}>
       <p>{skipConfirm
         ? t(action === 'import' ? 'form.reviewSkipConfirmHint' : 'form.reviewSkipConfirmHintSave')
         : t(action === 'import' ? 'form.reviewSkipHint' : 'form.reviewSkipHintSave')}</p>
-      <Button type="button" variant="outline" size="sm" disabled={busy || committed} onClick={onSkip}>
+      <Button type="button" variant="outline" size="sm" disabled={busy} onClick={onSkip}>
         {skipConfirm
           ? t(action === 'import' ? 'form.reviewSkipConfirm' : 'form.reviewSkipConfirmSave')
           : t(action === 'import' ? 'form.reviewSkip' : 'form.reviewSkipSave')}
@@ -1037,8 +1203,8 @@ function ReviewStep({ t, review, reviewError, starting, busy, committed, skipCon
   </>
 }
 
-/** Import a zip or directory through Host review and keep its result report visible. */
-export function ImportTab({ t, cwd: initialCwd, workspaces, userRoot, onWorkspace, onCancel }: ImportProps) {
+/** Import a zip or directory through Host review and confirm its final enable state. */
+export function ImportTab({ t, cwd: initialCwd, workspaces, userRoot, onWorkspace, onSaved, onCancel }: ImportProps) {
   const [step, setStep] = useState(0)
   const [cwd, setCwd] = useState(initialCwd)
   const [root, setRoot] = useState<'user' | 'project'>('user')
@@ -1050,41 +1216,36 @@ export function ImportTab({ t, cwd: initialCwd, workspaces, userRoot, onWorkspac
   const [mode, setMode] = useState<'zip' | 'directory'>('zip')
   const [source, setSource] = useState<{ archive: string } | { files: Record<string, string> }>()
   const [sourceLabel, setSourceLabel] = useState('')
-  const [report, setReport] = useState<ImportResult>()
-  const [committed, setCommitted] = useState(false)
   const [skipConfirm, setSkipConfirm] = useState(false)
-  const [lastUnapproved, setLastUnapproved] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [result, setResult] = useState<WriteResult>()
+  const [failedAction, setFailedAction] = useState<'commit' | 'skip'>('commit')
   const directory = useRef<HTMLInputElement>(null)
-  const { review, reviewError, categoryValues, setCategoryValues, clearReview, startReview } = useReviewTask(t)
+  const { review, reviewError, categoryValues, setCategoryValues, clearReview, forgetReview, startReview } = useReviewTask(t)
   const steps = [t('form.step.source'), t('form.step.location'), t('form.step.review')]
 
   const beginReview = async (): Promise<void> => {
     if (source === undefined || busy) return
     setBusy(true)
-    setReport(undefined)
-    setCommitted(false)
     setSkipConfirm(false)
-    setLastUnapproved(false)
+    setResult(undefined)
     try { await startReview(() => startImportReview(source)) } finally { setBusy(false) }
   }
 
   const backToSource = (): void => {
     clearReview()
-    setReport(undefined)
-    setCommitted(false)
     setSkipConfirm(false)
-    setLastUnapproved(false)
+    setResult(undefined)
+    setError('')
     setStep(0)
   }
 
   const backToLocation = (): void => {
     clearReview()
-    setReport(undefined)
-    setCommitted(false)
     setSkipConfirm(false)
-    setLastUnapproved(false)
+    setResult(undefined)
+    setError('')
     setStep(1)
   }
 
@@ -1109,10 +1270,8 @@ export function ImportTab({ t, cwd: initialCwd, workspaces, userRoot, onWorkspac
     setMode(next)
     setSource(undefined)
     setSourceLabel('')
-    setReport(undefined)
-    setCommitted(false)
     setSkipConfirm(false)
-    setLastUnapproved(false)
+    setResult(undefined)
     setError('')
   }, [clearReview])
 
@@ -1120,10 +1279,9 @@ export function ImportTab({ t, cwd: initialCwd, workspaces, userRoot, onWorkspac
     if (file === undefined) return
     setSource({ archive: bytesToBase64(new Uint8Array(await file.arrayBuffer())) })
     setSourceLabel(file.name)
-    setReport(undefined)
-    setCommitted(false)
     setSkipConfirm(false)
-    setLastUnapproved(false)
+    setResult(undefined)
+    setError('')
   }
 
   const readDirectory = async (files: FileList | null): Promise<void> => {
@@ -1136,23 +1294,21 @@ export function ImportTab({ t, cwd: initialCwd, workspaces, userRoot, onWorkspac
     const first = [...files][0]
     setSource({ files: selected })
     setSourceLabel(first === undefined ? t('form.chooseDirectory') : first.webkitRelativePath.split('/')[0] ?? first.name)
-    setReport(undefined)
-    setCommitted(false)
     setSkipConfirm(false)
-    setLastUnapproved(false)
+    setResult(undefined)
+    setError('')
   }
 
   const performSkipImport = async (): Promise<void> => {
-    if (source === undefined || busy || committed) return
+    if (source === undefined || busy) return
     clearReview()
     setSkipConfirm(false)
     setBusy(true)
     setError('')
-    setLastUnapproved(true)
     try {
-      setReport(await importSkippedSkills(root, cwd, source))
-      setCommitted(true)
+      setResult(writeResultFromImport('import', await importSkippedSkills(root, cwd, source), undefined))
     } catch (reason) {
+      setFailedAction('skip')
       setError(reason instanceof Error ? reason.message : t('form.error'))
     } finally { setBusy(false) }
   }
@@ -1163,10 +1319,9 @@ export function ImportTab({ t, cwd: initialCwd, workspaces, userRoot, onWorkspac
   }, [performSkipImport, skipConfirm])
 
   const commitReviewed = async (): Promise<void> => {
-    if (review === undefined || busy || committed) return
+    if (review === undefined || busy) return
     if (review.status === 'running') return
     if (review.status === 'cancelled') { await performSkipImport(); return }
-    const allApproved = reviewAllApproved(review)
     const imported = Object.fromEntries(review.candidates.flatMap((candidate) => {
       const selected = categoryValues[candidate.name] ?? candidate.category
       if (candidate.categorySource === 'fixed' && selected === candidate.category) return []
@@ -1174,14 +1329,18 @@ export function ImportTab({ t, cwd: initialCwd, workspaces, userRoot, onWorkspac
     }))
     setBusy(true)
     setError('')
-    setLastUnapproved(!allApproved)
     try {
-      setReport(await importReviewedSkills(review.id, root, cwd, imported))
-      setCommitted(true)
+      setResult(writeResultFromImport('import', await importReviewedSkills(review.id, root, cwd, imported), review))
     } catch (reason) {
+      setFailedAction('commit')
       setError(reason instanceof Error ? reason.message : t('form.error'))
     } finally { setBusy(false) }
   }
+
+  const retryWrite = useCallback((): void => {
+    if (failedAction === 'skip') void performSkipImport()
+    else void commitReviewed()
+  }, [commitReviewed, failedAction, performSkipImport])
 
   const submit = useCallback(async (event: SyntheticEvent): Promise<void> => {
     event.preventDefault()
@@ -1224,11 +1383,33 @@ export function ImportTab({ t, cwd: initialCwd, workspaces, userRoot, onWorkspac
     else setStep(step - 1)
   }, [backToLocation, step])
   const onSubmit = useCallback((event: SyntheticEvent): void => { void submit(event) }, [submit])
+  const finish = useCallback((): void => {
+    const written = result
+    if (written === undefined) return
+    backToSource()
+    onSaved(written)
+  }, [backToSource, onSaved, result])
+  const backFromResult = useCallback((): void => {
+    forgetReview()
+    setResult(undefined)
+    setSkipConfirm(false)
+    setError('')
+    setFailedAction('commit')
+    setStep(current => Math.max(0, current - 1))
+  }, [forgetReview])
+
+  if (result !== undefined) return <ResultStep t={t} result={result}
+    details={<>
+      <ReviewRow label={t('form.importSource')} value={sourceLabel} />
+      <ReviewRow label={t('form.destination')}
+        value={root === 'user' ? userRoot : projectSkillRoot(selectedWorkspace(workspaces, cwd))} />
+    </>} onBack={backFromResult} onDone={finish} />
 
   return <form className={css.form} onSubmit={onSubmit}>
     <div className={css.formScroll}>
       <GuidedFormHeading t={t} title={t('form.importTitle')} intro={t('form.importIntro')}
-        guideLabel={t('form.steps.import')} steps={steps} current={step} onSelect={clickStep} onCancel={close} />
+        guideLabel={t('form.steps.import')} steps={steps} current={step} onSelect={clickStep}
+        onCancel={close} backDisabled={busy} />
       <section className={css.formCard}>
         <h4 className={css.formSectionTitle}>{steps[step]}</h4>
         <p className={css.formSectionHint}>
@@ -1251,7 +1432,7 @@ export function ImportTab({ t, cwd: initialCwd, workspaces, userRoot, onWorkspac
                     </span>
                   </span>
                   <input className={css.fileInput} aria-label={t('form.chooseZip')} type="file" accept=".zip,application/zip"
-                    onChange={onZipChange} />
+                    disabled={busy} onChange={onZipChange} />
                 </span>
               </Field>
             </div>
@@ -1266,12 +1447,12 @@ export function ImportTab({ t, cwd: initialCwd, workspaces, userRoot, onWorkspac
                     </span>
                   </span>
                   <input ref={directory} className={css.fileInput} aria-label={t('form.chooseDirectory')} type="file" multiple
-                    onChange={onDirectoryChange} />
+                    disabled={busy} onChange={onDirectoryChange} />
                 </span>
               </Field>
             </div>}
         </> : step === 2 ? <ReviewStep t={t} review={review} reviewError={reviewError} starting={busy} busy={busy}
-          committed={committed} skipConfirm={skipConfirm} action="import" categoryValues={categoryValues}
+          skipConfirm={skipConfirm} action="import" categoryValues={categoryValues}
           onCategory={onReviewCategory}
           onRetry={onRetryReview} onSkip={requestSkipImport}
           details={<>
@@ -1286,26 +1467,19 @@ export function ImportTab({ t, cwd: initialCwd, workspaces, userRoot, onWorkspac
           </dl>
         </>}
       </section>
-      {error === '' ? null : <p className={css.error} role="alert">{error}</p>}
-      {report === undefined ? null : <section className={css.report}>
-        <h3>{t('form.report')}</h3>
-        <p>{t('form.imported').replace('{count}', String(report.imported))} · {t('form.skipped').replace('{count}', String(report.skipped))}</p>
-        {lastUnapproved ? <p className={css.banner} data-kind="warning" role="status">{t('form.reportUnapproved')}</p> : null}
-        <ul>{report.outcomes.map(outcome => <li key={`${outcome.name}-${outcome.status}`}>
-          {outcome.name}: {outcome.status}{outcome.reason === undefined ? '' : ` (${outcome.reason})`}
-        </li>)}</ul>
-      </section>}
+      {error === '' ? null : <ResultNotice tone="error" title={t('form.error')} description={error}
+        action={<Button type="button" size="sm" variant="outline" disabled={busy}
+          onClick={retryWrite}>{t('result.retry')}</Button>} />}
     </div>
     <div className={css.formActions}>
-      <Button variant="ghost" onClick={close}>{t('form.cancel')}</Button>
+      <Button variant="ghost" disabled={busy} onClick={close}>{t('form.cancel')}</Button>
       <span className={css.actionSpacer} />
       {step === 0 ? null : <Button variant="outline" disabled={busy} onClick={onPrevious}>
         {t('form.previous')}
       </Button>}
       <Button type="submit" variant="primary" disabled={busy
         || (step === 0 && source === undefined)
-        || (step === 2 && review?.status === 'running')
-        || (step === 2 && committed)}>
+        || (step === 2 && review?.status === 'running')}>
         {step < 2
           ? t('form.next')
           : review?.status === 'running'

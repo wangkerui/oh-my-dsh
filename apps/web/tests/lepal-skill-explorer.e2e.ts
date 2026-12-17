@@ -61,6 +61,36 @@ it('lists and imports ClawPartner skills in the assembled panel at desktop and n
   let updateReviewBody: unknown
   let updateCommitBody: unknown
   let reviewedCategories: Record<string, string> = {}
+  let importReviewPhase: 'local' | 'ai-skill' | 'ai-reference' | 'done' = 'local'
+  const completedImportReview = {
+    id: 'review-e2e', status: 'completed', completed: 1, total: 1, candidates: [{
+      name: 'reviewed-skill',
+      description: 'A reviewed import',
+      files: ['SKILL.md', 'references/guide.md'],
+      verdict: 'allow-with-warnings',
+      summary: 'One informational finding.',
+      findings: [{
+        severity: 'info',
+        evidence: 'SKILL.md:4',
+        finding: 'Example finding',
+        impact: 'No material impact.',
+        fix: 'Clarify the instruction.',
+        source: 'ai',
+        rule: 'aiReview',
+      }, {
+        severity: 'medium',
+        evidence: 'references/guide.md',
+        finding: 'Local rule example',
+        impact: 'Example local impact.',
+        fix: 'Example local fix.',
+        source: 'local',
+        rule: 'secretMaterial',
+      }],
+      residualRisk: 'Static review only.',
+      category: 'data',
+      categorySource: 'llm',
+    }],
+  }
   await page.route('**/api/lepal-skill-explorer/clawpartner/read**', async (route) => {
     const url = new URL(route.request().url())
     const candidate = candidates.find(skill => skill.name === url.searchParams.get('name'))
@@ -142,23 +172,22 @@ it('lists and imports ClawPartner skills in the assembled panel at desktop and n
   })
   await page.route('**/api/lepal-skill-explorer/import/review/start', async (route) => {
     await route.fulfill({ json: {
-      id: 'review-e2e', status: 'completed', completed: 1, total: 1, candidates: [{
-        name: 'reviewed-skill',
-        description: 'A reviewed import',
-        files: ['SKILL.md', 'references/guide.md'],
-        verdict: 'allow-with-warnings',
-        summary: 'One informational finding.',
-        findings: [{
-          severity: 'info',
-          evidence: 'SKILL.md:4',
-          finding: 'Example finding',
-          impact: 'No material impact.',
-          fix: 'Clarify the instruction.',
-        }],
-        residualRisk: 'Static review only.',
-        category: 'data',
-        categorySource: 'llm',
-      }],
+      id: 'review-e2e', status: 'running', completed: 0, total: 1, candidates: [],
+      activity: { file: 'templates/icon.svg', kind: 'local' },
+    } })
+  })
+  await page.route('**/api/lepal-skill-explorer/import/review/status**', async (route) => {
+    if (importReviewPhase === 'done') {
+      await route.fulfill({ json: completedImportReview })
+      return
+    }
+    let activity: { file: string; kind: 'local' | 'ai' }
+    if (importReviewPhase === 'local') activity = { file: 'templates/icon.svg', kind: 'local' }
+    else if (importReviewPhase === 'ai-skill') activity = { file: 'SKILL.md', kind: 'ai' }
+    else activity = { file: 'references/guide.md', kind: 'ai' }
+    await route.fulfill({ json: {
+      id: 'review-e2e', status: 'running', completed: 0, total: 1, candidates: [],
+      activity,
     } })
   })
   await page.route('**/api/lepal-skill-explorer/import/review/commit', async (route) => {
@@ -226,7 +255,24 @@ it('lists and imports ClawPartner skills in the assembled panel at desktop and n
     }
   }
   await panel.getByRole('button', { name: 'Import', exact: true }).click()
-  await panel.getByText('2 imported · 0 skipped', { exact: true }).waitFor()
+  await panel.getByText('2 imported, 0 skipped', { exact: true }).waitFor()
+  await panel.getByRole('button', { name: 'Back', exact: true }).waitFor()
+  for (const [width, colorScheme] of [[1440, 'light'], [390, 'dark']] as const) {
+    await page.setViewportSize({ width, height: 900 })
+    await page.emulateMedia({ colorScheme })
+    await expect.poll(() => page.evaluate(() => document.body.hasAttribute('data-ds-dark-theme'))).toBe(colorScheme === 'dark')
+    await expect.poll(() => panel.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true)
+    if (webSnapshotMode() === 'refresh') {
+      const directory = fileURLToPath(new URL('../../../.artifacts/screenshots/lepal-clawpartner', import.meta.url))
+      await page.screenshot({ path: join(directory, `import-result-${width}-${colorScheme}.png`), animations: 'disabled' })
+    }
+  }
+  await panel.getByRole('button', { name: 'Back to skill list', exact: true }).click()
+  await panel.getByRole('button', { name: 'Dismiss result', exact: true }).waitFor()
+  if (webSnapshotMode() === 'refresh') {
+    const directory = fileURLToPath(new URL('../../../.artifacts/screenshots/lepal-clawpartner', import.meta.url))
+    await page.screenshot({ path: join(directory, 'import-notice-390-dark.png'), animations: 'disabled' })
+  }
   const workspaceCwd = join(scaffold.workspaceCwd, 'workspace')
   expect(clawStart).toMatchObject({
     selections: [
@@ -262,7 +308,6 @@ it('lists and imports ClawPartner skills in the assembled panel at desktop and n
       },
     },
   }))
-  await panel.getByRole('button', { name: 'Back to skills', exact: true }).click()
   await panel.getByRole('button', { name: 'Refresh', exact: true }).click()
   const editableRow = panel.locator('[data-dsh-part="skill-row"]').filter({ hasText: 'editable-skill' })
   await editableRow.waitFor()
@@ -297,6 +342,8 @@ it('lists and imports ClawPartner skills in the assembled panel at desktop and n
   await editForm.getByRole('button', { name: 'Save', exact: true }).click()
   await expect.poll(() => updateReviewBody).toMatchObject({ name: 'editable-skill', description: 'Editable skill' })
   await expect.poll(() => updateCommitBody).toMatchObject({ id: 'update-review-e2e', name: 'editable-skill' })
+  await panel.getByText('Skill saved and enabled', { exact: true }).waitFor()
+  await panel.getByRole('button', { name: 'Back to skill list', exact: true }).click()
   await editableRow.waitFor()
   await editableRow.getByText('Editable skill', { exact: true }).waitFor()
   expect(await editableRow.getByText(createdBody.path, { exact: true }).count()).toBe(0)
@@ -398,6 +445,8 @@ it('lists and imports ClawPartner skills in the assembled panel at desktop and n
   await panel.getByRole('button', { name: 'Create skill', exact: true }).click()
   await expect.poll(() => createReviewBody).toMatchObject({ name: 'responsive-skill', category: 'other' })
   await expect.poll(() => createCommitBody).toMatchObject({ id: 'create-review-e2e', categories: { 'responsive-skill': 'other' } })
+  await panel.getByText('Skill created and enabled', { exact: true }).waitFor()
+  await panel.getByRole('button', { name: 'Back to skill list', exact: true }).click()
   await panel.getByRole('button', { name: 'Import local skills', exact: true }).click()
   await expect.poll(() => panel.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true)
   if (webSnapshotMode() === 'refresh') {
@@ -411,9 +460,38 @@ it('lists and imports ClawPartner skills in the assembled panel at desktop and n
   })
   await panel.getByRole('button', { name: 'Continue', exact: true }).click()
   await panel.getByRole('button', { name: 'Continue', exact: true }).click()
+  const reviewActivity = panel.locator('[data-dsh-part="review-activity"]')
+  await reviewActivity.filter({ hasText: 'templates/icon.svg' }).waitFor()
+  if (webSnapshotMode() === 'refresh') {
+    const directory = fileURLToPath(new URL('../../../.artifacts/screenshots/lepal-clawpartner', import.meta.url))
+    await page.screenshot({ path: join(directory, 'import-progress-local-390-dark.png'), animations: 'disabled' })
+  }
+  importReviewPhase = 'ai-skill'
+  await reviewActivity.filter({ hasText: 'SKILL.md' }).waitFor()
+  if (webSnapshotMode() === 'refresh') {
+    const directory = fileURLToPath(new URL('../../../.artifacts/screenshots/lepal-clawpartner', import.meta.url))
+    await page.screenshot({ path: join(directory, 'import-progress-ai-390-dark.png'), animations: 'disabled' })
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.emulateMedia({ colorScheme: 'light' })
+    await expect.poll(() => page.evaluate(() => document.body.hasAttribute('data-ds-dark-theme'))).toBe(false)
+    await page.screenshot({ path: join(directory, 'import-progress-ai-1440-light.png'), animations: 'disabled' })
+    await page.setViewportSize({ width: 390, height: 900 })
+    await page.emulateMedia({ colorScheme: 'dark' })
+    await expect.poll(() => page.evaluate(() => document.body.hasAttribute('data-ds-dark-theme'))).toBe(true)
+  }
+  importReviewPhase = 'ai-reference'
+  await reviewActivity.filter({ hasText: 'references/guide.md' }).waitFor()
+  if (webSnapshotMode() === 'refresh') {
+    const directory = fileURLToPath(new URL('../../../.artifacts/screenshots/lepal-clawpartner', import.meta.url))
+    await page.screenshot({ path: join(directory, 'import-progress-ai-reference-390-dark.png'), animations: 'disabled' })
+  }
+  importReviewPhase = 'done'
   await panel.getByText('reviewed-skill', { exact: true }).waitFor()
   expect(await panel.getByLabel('Purpose category reviewed-skill', { exact: true }).inputValue()).toBe('data')
   expect(await panel.getByText('Example finding', { exact: true }).isVisible()).toBe(true)
+  expect(await panel.getByText('Local rule example', { exact: true }).isVisible()).toBe(true)
+  expect(await panel.getByText('AI semantic review', { exact: true }).isVisible()).toBe(true)
+  expect(await panel.getByText('Secret material', { exact: true }).isVisible()).toBe(true)
   for (const [width, colorScheme] of [[1440, 'light'], [390, 'dark']] as const) {
     await page.setViewportSize({ width, height: 900 })
     await page.emulateMedia({ colorScheme })
@@ -424,9 +502,17 @@ it('lists and imports ClawPartner skills in the assembled panel at desktop and n
       await page.screenshot({ path: join(directory, `import-review-${width}-${colorScheme}.png`), animations: 'disabled' })
     }
   }
+  await panel.getByText('Local rule example', { exact: true }).scrollIntoViewIfNeeded()
+  if (webSnapshotMode() === 'refresh') {
+    const directory = fileURLToPath(new URL('../../../.artifacts/screenshots/lepal-clawpartner', import.meta.url))
+    await page.screenshot({ path: join(directory, 'import-review-findings-390-dark.png'), animations: 'disabled' })
+  }
   await panel.getByLabel('Purpose category reviewed-skill', { exact: true }).selectOption('meta')
   await panel.getByRole('button', { name: 'Import', exact: true }).click()
-  await panel.getByText('reviewed-skill: imported', { exact: true }).waitFor()
+  await panel.getByText('1 imported, 0 skipped', { exact: true }).waitFor()
+  expect(await panel.getByText('Enabled', { exact: true }).isVisible()).toBe(true)
+  await panel.getByRole('button', { name: 'Back to skill list', exact: true }).click()
+  await panel.getByRole('button', { name: 'Dismiss result', exact: true }).waitFor()
   expect(reviewedCategories).toEqual({ 'reviewed-skill': 'meta' })
   expect(tripwire.pageErrors).toEqual([])
   await page.close()

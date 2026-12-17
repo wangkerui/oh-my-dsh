@@ -1,6 +1,6 @@
 /** Write routes enforce admitted requests, fresh scan paths, and non-destructive imports. */
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Context } from '@deepseek-ai/cordis'
@@ -8,7 +8,7 @@ import SkillRegistry from '@deepseek-ai/dsh-skill'
 import { unzipSync, zipSync } from 'fflate'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import * as SkillExplorer from '../src/index.ts'
-import { parseSkillSource, importSkills } from '../src/files.ts'
+import { parseSkillSource, importSkills, readImportSource } from '../src/files.ts'
 import { digestSkillAt, SkillReviewStates } from '../src/reviews.ts'
 
 interface CapturedRoute {
@@ -99,6 +99,22 @@ describe('LePal Skill Explorer write routes', () => {
     const archive = unzipSync(new Uint8Array(exported.body))
     expect(archive['skill-creator/LICENSE.txt']).toBeDefined()
     expect(archive['skill-creator/NOTICE']).toBeDefined()
+  })
+
+  it('exports, reads, and digests a skill bundle with more than 300 files and 24 MB', async () => {
+    const directory = join(cwd, '.dsh', 'skills', 'large-skill')
+    await mkdir(join(directory, 'assets'), { recursive: true })
+    await writeFile(join(directory, 'SKILL.md'), '---\nname: large-skill\ndescription: Large bundle\n---\n\n# Large\n')
+    const files = Array.from({ length: 350 }, (_, index) => `file-${index}.txt`)
+    await Promise.all(files.map(file => writeFile(join(directory, 'assets', file), 'x')))
+    await writeFile(join(directory, 'assets', 'large.bin'), Buffer.alloc(25 * 1024 * 1024))
+
+    const exported = await callBinary(`/api/lepal-skill-explorer/export?name=large-skill&cwd=${encodeURIComponent(cwd)}`)
+    expect(exported.status).toBe(200)
+    const archive = unzipSync(new Uint8Array(exported.body))
+    expect(Object.keys(archive)).toHaveLength(352)
+    expect(Object.keys(readImportSource({ archive: exported.body.toString('base64') }))).toHaveLength(352)
+    await expect(digestSkillAt(join(directory, 'SKILL.md'))).resolves.toMatch(/^[0-9a-f]{64}$/)
   })
 
   it('creates, edits, toggles, and trashes a project skill', async () => {

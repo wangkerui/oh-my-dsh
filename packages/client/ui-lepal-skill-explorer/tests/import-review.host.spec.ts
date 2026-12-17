@@ -19,10 +19,13 @@ const CONFIG: ImportReviewConfig = {
   maxOutputTokens: 1_024,
 }
 
+type ReviewResponse = string | ((call: number) => string)
+
 class ReviewAdapter extends LlmAdapter {
   readonly requests: GenerateOptions[] = []
+  private calls = 0
 
-  constructor(private readonly response: string | (() => string), private readonly hang = false) {
+  constructor(private readonly response: ReviewResponse, private readonly hang: boolean | number = false) {
     super()
   }
 
@@ -31,8 +34,9 @@ class ReviewAdapter extends LlmAdapter {
   }
 
   override async * stream(options: GenerateOptions): AsyncIterable<StreamChunk> {
+    this.calls += 1
     this.requests.push(options)
-    if (this.hang) {
+    if (this.hang === true || (typeof this.hang === 'number' && this.calls >= this.hang)) {
       await new Promise<never>((_resolve, reject) => {
         const signal = options.signal
         if (signal === undefined) throw new Error('expected review signal')
@@ -44,7 +48,7 @@ class ReviewAdapter extends LlmAdapter {
       })
     }
     yield { type: 'block-start', index: 0, blockType: 'text' }
-    yield { type: 'text-delta', index: 0, text: typeof this.response === 'function' ? this.response() : this.response }
+    yield { type: 'text-delta', index: 0, text: typeof this.response === 'function' ? this.response(this.calls) : this.response }
     yield { type: 'finish', reason: { kind: 'stop' } }
   }
 }
@@ -68,6 +72,15 @@ function archive(): { archive: string } {
   }
 }
 
+function archiveFrom(files: Readonly<Record<string, string>>): { archive: string } {
+  const encoder = new TextEncoder()
+  return {
+    archive: Buffer.from(zipSync(Object.fromEntries(
+      Object.entries(files).map(([path, value]) => [path, encoder.encode(value)]),
+    ))).toString('base64'),
+  }
+}
+
 function userText(options: GenerateOptions | undefined): string {
   return options?.messages
     .flatMap(message => message.content)
@@ -75,7 +88,16 @@ function userText(options: GenerateOptions | undefined): string {
     .join('\n') ?? ''
 }
 
-async function service(response: string | (() => string), config: ImportReviewConfig = CONFIG, hang = false): Promise<{
+interface UserPayload {
+  readonly coverage: Record<string, unknown>
+  readonly candidate: { readonly files: readonly Record<string, unknown>[] }
+}
+
+function userPayload(options: GenerateOptions | undefined): UserPayload {
+  return JSON.parse(userText(options)) as UserPayload
+}
+
+async function service(response: ReviewResponse, config: ImportReviewConfig = CONFIG, hang: boolean | number = false): Promise<{
   ctx: Context
   adapter: ReviewAdapter
   reviews: ImportReviewService
@@ -114,22 +136,233 @@ it('reviews every candidate and applies fixed category rules to the model result
   ])
   expect(adapter.requests).toHaveLength(2)
   expect(adapter.requests[0]?.system).toContain('Use the bundled skill-reviewer rules.')
-  expect(userText(adapter.requests[0])).toContain('Guide content')
+  expect(userText(adapter.requests[0])).not.toContain('Guide content')
+  expect(userText(adapter.requests[0])).toContain('"localPassedFiles":1')
   expect(userText(adapter.requests[1])).toContain('"fixedCategory":"meta"')
+  expect(userPayload(adapter.requests[0]).candidate.files.map(file => file.path)).toEqual(['SKILL.md'])
+  expect(userPayload(adapter.requests[1]).candidate.files.map(file => file.path)).toEqual(['SKILL.md'])
   expect(adapter.requests[0]?.purpose).toBe('skill-explorer-review')
   expect(reviews.take(started.id).source).toEqual(source)
   reviews.discard(started.id)
   expect(reviews.status(started.id)).toBeUndefined()
 })
 
-it('forces human review when review limits omit a file', async () => {
+it('sends only SKILL.md to AI when other files pass local checks', async () => {
   const { adapter, reviews } = await service(REVIEW, { ...CONFIG, maxReviewFiles: 1 })
   const started = reviews.start(archive())
   await expect.poll(() => reviews.status(started.id)?.status).toBe('completed')
   const [notes] = reviews.status(started.id)?.candidates ?? []
-  expect(notes).toMatchObject({ verdict: 'needs-human-review' })
-  expect(notes?.findings.at(-1)).toMatchObject({ evidence: 'review limits' })
+  expect(notes).toMatchObject({ verdict: 'allow' })
   expect(adapter.requests).toHaveLength(2)
+  expect(userText(adapter.requests[0])).not.toContain('Guide content')
+})
+
+it('adds a coverage finding when review limits omit a flagged file', async () => {
+  const { adapter, reviews } = await service(REVIEW, { ...CONFIG, maxReviewFiles: 1 })
+  const started = reviews.start(archiveFrom({
+    'visual-notes/SKILL.md': '---\nname: visual-notes\ndescription: Notes\n---\n\n# Notes\n',
+    'visual-notes/scripts/run.py': 'eval(payload)\n',
+  }))
+  await expect.poll(() => reviews.status(started.id)?.status).toBe('completed')
+  const [notes] = reviews.status(started.id)?.candidates ?? []
+  expect(notes).toMatchObject({ verdict: 'allow-with-warnings' })
+  expect(notes?.findings.find(finding => finding.rule === 'reviewCoverage')).toMatchObject({
+    severity: 'low',
+    source: 'local',
+  })
+  expect(adapter.requests).toHaveLength(1)
+  expect(userPayload(adapter.requests[0]).candidate.files.map(file => file.path)).toEqual(['SKILL.md'])
+})
+
+it('blocks a high-risk skill from local checks without calling the model', async () => {
+  const { adapter, reviews } = await service(REVIEW)
+  const started = reviews.start(archiveFrom({
+    'risky-skill/SKILL.md': '---\nname: risky-skill\ndescription: Risky\n---\n\n# Risky\n',
+    'risky-skill/.env': 'API_KEY=secret\n',
+  }))
+  await expect.poll(() => reviews.status(started.id)?.status).toBe('completed')
+  const [risky] = reviews.status(started.id)?.candidates ?? []
+  expect(risky).toMatchObject({ verdict: 'block', reviewSource: 'local' })
+  expect(risky?.findings.some(finding => finding.severity === 'high' && finding.evidence === '.env')).toBe(true)
+  expect(adapter.requests).toHaveLength(0)
+})
+
+it('sends locally flagged files to AI but not clean files', async () => {
+  const { adapter, reviews } = await service(REVIEW)
+  const started = reviews.start(archiveFrom({
+    'visual-notes/SKILL.md': '---\nname: visual-notes\ndescription: Notes\n---\n\n# Notes\n',
+    'visual-notes/aaa/icon.svg': '<svg xmlns="http://www.w3.org/2000/svg"></svg>',
+    'visual-notes/references/guide.md': 'Clean guide content\n',
+    'visual-notes/scripts/run.py': 'eval(payload)\n',
+  }))
+  await expect.poll(() => reviews.status(started.id)?.status).toBe('completed')
+  const [notes] = reviews.status(started.id)?.candidates ?? []
+  expect(notes).toMatchObject({ verdict: 'allow-with-warnings' })
+  expect(adapter.requests).toHaveLength(2)
+  const payloads = adapter.requests.map(request => userPayload(request))
+  expect(payloads.map(payload => payload.candidate.files.map(file => file.path))).toEqual([
+    ['SKILL.md'],
+    ['scripts/run.py'],
+  ])
+  expect(payloads[0]?.coverage).toMatchObject({
+    aiReviewFiles: 2,
+    localPassedFiles: 2,
+    reviewedTextFiles: 2,
+    omittedTextFiles: 0,
+  })
+  expect(JSON.stringify(payloads[0])).not.toContain('eval(payload)')
+  expect(JSON.stringify(payloads[1])).toContain('eval(payload)')
+  expect(JSON.stringify(payloads)).not.toContain('Clean guide content')
+  expect(JSON.stringify(payloads)).not.toContain('icon.svg')
+  expect(notes?.findings.find(finding => finding.evidence === 'scripts/run.py')).toMatchObject({
+    source: 'local',
+    rule: 'dynamicExecution',
+  })
+})
+
+it('merges a local warning with the AI verdict', async () => {
+  const { adapter, reviews } = await service(REVIEW)
+  const started = reviews.start(archiveFrom({
+    'visual-notes/SKILL.md': '---\nname: visual-notes\ndescription: Notes\n---\n\n# Notes\n',
+    'visual-notes/references/archive.zip': 'nested archive bytes',
+  }))
+  await expect.poll(() => reviews.status(started.id)?.status).toBe('completed')
+  const [notes] = reviews.status(started.id)?.candidates ?? []
+  expect(notes).toMatchObject({ verdict: 'allow-with-warnings', reviewSource: 'ai' })
+  expect(adapter.requests).toHaveLength(2)
+  expect(userPayload(adapter.requests[1]).candidate.files).toMatchObject([{
+    path: 'references/archive.zip',
+    binary: true,
+  }])
+  expect(notes?.findings.find(finding => finding.evidence === 'references/archive.zip')).toMatchObject({
+    source: 'local',
+    rule: 'nestedArchive',
+  })
+})
+
+it('marks AI findings with the AI source and rule summary', async () => {
+  const { reviews } = await service(JSON.stringify({
+    verdict: 'allow',
+    summary: 'Reviewed.',
+    findings: [{
+      severity: 'low',
+      evidence: 'SKILL.md:1',
+      finding: 'AI advice',
+      impact: 'Minor impact',
+      fix: 'Apply the advice.',
+    }],
+    residualRisk: '',
+    category: 'data',
+  }))
+  const started = reviews.start(archiveFrom({
+    'visual-notes/SKILL.md': '---\nname: visual-notes\ndescription: Notes\n---\n\n# Notes\n',
+  }))
+  await expect.poll(() => reviews.status(started.id)?.status).toBe('completed')
+  const [notes] = reviews.status(started.id)?.candidates ?? []
+  expect(notes?.findings.find(finding => finding.finding === 'AI advice')).toMatchObject({
+    source: 'ai',
+    rule: 'aiReview',
+  })
+})
+
+it('merges per-file AI verdicts and keeps the SKILL.md classification', async () => {
+  const { adapter, reviews } = await service(call => call === 1
+    ? JSON.stringify({
+      verdict: 'allow',
+      summary: 'Instructions look fine.',
+      findings: [],
+      residualRisk: 'Instructions only.',
+      category: 'data',
+    })
+    : JSON.stringify({
+      verdict: 'block',
+      summary: 'Script runs untrusted code.',
+      findings: [{
+        severity: 'high',
+        evidence: 'line 1',
+        finding: 'AI block',
+        impact: 'Code can run.',
+        fix: 'Remove the dynamic execution.',
+      }],
+      residualRisk: 'Runtime behavior was not executed.',
+      category: 'meta',
+    }))
+  const started = reviews.start(archiveFrom({
+    'visual-notes/SKILL.md': '---\nname: visual-notes\ndescription: Notes\n---\n\n# Notes\n',
+    'visual-notes/scripts/run.py': 'eval(payload)\n',
+  }))
+  await expect.poll(() => reviews.status(started.id)?.status).toBe('completed')
+  const [notes] = reviews.status(started.id)?.candidates ?? []
+  expect(notes).toMatchObject({
+    verdict: 'block',
+    summary: 'scripts/run.py: Script runs untrusted code.',
+    residualRisk: 'scripts/run.py: Runtime behavior was not executed.',
+    category: 'data',
+    categorySource: 'llm',
+    reviewSource: 'ai',
+  })
+  expect(adapter.requests).toHaveLength(2)
+  expect(notes?.findings.find(finding => finding.finding === 'AI block')).toMatchObject({
+    evidence: 'scripts/run.py: line 1',
+    source: 'ai',
+  })
+  expect(notes?.findings.some(finding => finding.source === 'local' && finding.rule === 'dynamicExecution')).toBe(true)
+})
+
+it('requires SKILL.md content to fit the AI review limits', async () => {
+  const { adapter, reviews } = await service(REVIEW, { ...CONFIG, maxFileBytes: 32 })
+  const started = reviews.start(archiveFrom({
+    'visual-notes/SKILL.md': '---\nname: visual-notes\ndescription: Notes\n---\n\n# Notes\n' + 'x'.repeat(100),
+  }))
+  await expect.poll(() => reviews.status(started.id)?.status).toBe('completed')
+  const [notes] = reviews.status(started.id)?.candidates ?? []
+  expect(notes).toMatchObject({ verdict: 'needs-human-review', reviewSource: 'local' })
+  expect(notes?.findings.find(finding => finding.rule === 'reviewCoverage')).toMatchObject({
+    severity: 'high',
+    source: 'local',
+  })
+  expect(adapter.requests).toHaveLength(0)
+})
+
+it('reports the active AI review file while the model call is running', async () => {
+  const { reviews } = await service(REVIEW, CONFIG, true)
+  const started = reviews.start(archiveFrom({
+    'visual-notes/SKILL.md': '---\nname: visual-notes\ndescription: Notes\n---\n\n# Notes\n',
+    'visual-notes/scripts/run.py': 'eval(payload)\n',
+  }))
+  await expect.poll(() => reviews.status(started.id)?.activity).toEqual({
+    file: 'SKILL.md',
+    kind: 'ai',
+  })
+  expect(reviews.cancel(started.id)).toBe(true)
+})
+
+it('advances the AI review activity after each single-file review', async () => {
+  const { adapter, reviews } = await service(REVIEW, CONFIG, 2)
+  const started = reviews.start(archiveFrom({
+    'visual-notes/SKILL.md': '---\nname: visual-notes\ndescription: Notes\n---\n\n# Notes\n',
+    'visual-notes/scripts/run.py': 'eval(payload)\n',
+  }))
+  await expect.poll(() => reviews.status(started.id)?.activity).toEqual({
+    file: 'scripts/run.py',
+    kind: 'ai',
+  })
+  expect(adapter.requests).toHaveLength(2)
+  expect(userPayload(adapter.requests[1]).candidate.files.map(file => file.path)).toEqual(['scripts/run.py'])
+  expect(reviews.cancel(started.id)).toBe(true)
+})
+
+it('blocks an installed skill locally before calling the model', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'lepal-installed-local-review-'))
+  onTestFinished(() => rm(directory, { recursive: true, force: true }))
+  const skill = join(directory, 'blocked-skill')
+  await mkdir(skill)
+  await writeFile(join(skill, 'SKILL.md'), '---\nname: blocked-skill\ndescription: Blocked\n---\n\n# Blocked\n')
+  await writeFile(join(skill, '.env'), 'TOKEN=secret\n')
+  const { adapter, reviews } = await service(REVIEW)
+  const result = await reviews.reviewInstalled({ name: 'blocked-skill', path: join(skill, 'SKILL.md') })
+  expect(result).toMatchObject({ verdict: 'block', reviewSource: 'local' })
+  expect(adapter.requests).toHaveLength(0)
 })
 
 it('reports a malformed model response as a failed task', async () => {

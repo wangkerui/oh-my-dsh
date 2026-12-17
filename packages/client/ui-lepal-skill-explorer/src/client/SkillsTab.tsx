@@ -31,6 +31,7 @@ import {
   categoryChoices,
   categoryTitle,
 } from './categories.ts'
+import { ResultNotice, writeResultView, type WriteResult } from './feedback.tsx'
 import type { SkillExplorerKey } from './locales.ts'
 import css from './panel.module.css'
 
@@ -46,6 +47,9 @@ interface Props {
   readonly onEdit: (skill: SkillEntry) => void
   readonly onWorkspace: (workspace: string) => void
   readonly onLoaded: (list: SkillList) => void
+  readonly notice: WriteResult | undefined
+  readonly onDismissNotice: () => void
+  readonly refreshKey: number
 }
 
 const SKELETON_CARDS = [0, 1, 2, 3] as const
@@ -83,7 +87,7 @@ function reviewLabel(review: SkillReview, t: Translate): string {
 /** Badge tone for one persisted review result. */
 function reviewTone(review: SkillReview): 'success' | 'warning' | 'danger' | 'info' {
   if (review.status === 'approved') return review.verdict === 'allow-with-warnings' ? 'warning' : 'success'
-  if (review.status === 'rejected') return 'danger'
+  if (review.status === 'rejected' || review.status === 'error') return 'danger'
   return 'info'
 }
 
@@ -322,7 +326,7 @@ function LoadingCards({ label }: { readonly label: string }) {
 }
 
 /** The skills tab body. */
-export function SkillsTab({ t, cwd, all, workspaces, onEdit, onWorkspace, onLoaded }: Props) {
+export function SkillsTab({ t, cwd, all, workspaces, onEdit, onWorkspace, onLoaded, notice, onDismissNotice, refreshKey }: Props) {
   const [list, setList] = useState<SkillList>()
   const [query, setQuery] = useState('')
   const [levels, setLevels] = useState<readonly string[]>([])
@@ -392,7 +396,7 @@ export function SkillsTab({ t, cwd, all, workspaces, onEdit, onWorkspace, onLoad
   }
 
   const workspaceKey = workspaces.map(workspace => `${workspace.path}\u0000${workspace.title}`).join('\n')
-  useEffect(() => { void load() }, [cwd, all, workspaceKey])
+  useEffect(() => { void load() }, [cwd, all, workspaceKey, refreshKey])
 
   const sourceSelected = (key: string): boolean => levels.length === 0 || levels.includes(key)
   const sourceHasSkills = (group: SkillGroup): boolean => group.skills.some((skill) => {
@@ -420,6 +424,7 @@ export function SkillsTab({ t, cwd, all, workspaces, onEdit, onWorkspace, onLoad
   const narrowed = needle !== '' || levels.length > 0 || status !== 'all' || marks.length > 0
   const empty = needle !== '' ? t('list.emptyQuery').replace('{query}', query.trim()) : t('list.empty')
   const categories = categoryChoices((list?.groups ?? []).map(group => group.key))
+  const noticeView = notice === undefined ? undefined : writeResultView(t, notice)
 
   const toggleLevel = (key: string): void => {
     setLevels(current => current.includes(key) ? current.filter(value => value !== key) : [...current, key])
@@ -440,6 +445,9 @@ export function SkillsTab({ t, cwd, all, workspaces, onEdit, onWorkspace, onLoad
   }
 
   return <div className={css.fillBody}>
+    {noticeView === undefined ? null : <ResultNotice tone={noticeView.tone} title={noticeView.title}
+      description={noticeView.description} items={noticeView.items}
+      onDismiss={onDismissNotice} dismissLabel={t('result.dismiss')} />}
     <div className={css.toolbar}>
       <Input className={css.search ?? ''} icon={<IconSearchOutlineRegular size={16} />} type="search" value={query} spellCheck={false}
         aria-label={t('panel.search')} placeholder={t('panel.search')} onChange={onQueryChange}
@@ -458,8 +466,10 @@ export function SkillsTab({ t, cwd, all, workspaces, onEdit, onWorkspace, onLoad
         {t('filter.toggle')}{facetCount > 0 ? ` (${facetCount})` : ''}
       </Button>
       <span className={css.toolbarSpacer} />
-      {loading ? null : <Button size="sm" variant="ghost" className={css.toolbarButton}
-        icon={<IconRefreshOutlineRegular size={14} />} onClick={refresh}>{t('refresh')}</Button>}
+      {loading && list === undefined ? null : <Button size="sm" variant="ghost" className={css.toolbarButton}
+        icon={<IconRefreshOutlineRegular size={14} />} disabled={loading} onClick={refresh}>
+        {loading ? t('list.refreshing') : t('refresh')}
+      </Button>}
       <span className={css.count}>{t('panel.count').replace('{count}', String(count))}</span>
     </div>
     {filtersOpen ? <div className={css.facetBar}>
@@ -495,9 +505,12 @@ export function SkillsTab({ t, cwd, all, workspaces, onEdit, onWorkspace, onLoad
         </button>
       })}
     </div>}
-    {error === '' ? null : <p className={css.banner} data-kind="error" role="alert">{error}</p>}
+    {error === '' ? null : <ResultNotice tone="error"
+      title={notice === undefined ? t('list.refreshFailed') : t('result.refreshFailed')}
+      description={error}
+      action={<Button size="sm" variant="outline" disabled={loading} onClick={refresh}>{t('refresh')}</Button>} />}
     {list === undefined && loading ? <div className={css.list}><LoadingCards label={t('panel.loading')} /></div> : null}
-    {list === undefined && !loading ? <p className={css.empty}>{t('panel.error')}</p> : null}
+    {list === undefined && !loading && error === '' ? <p className={css.empty}>{t('panel.error')}</p> : null}
     {list !== undefined && count === 0 ? <div className={css.emptyState}>
       <span className={css.emptyIcon} aria-hidden="true"><IconSkillOutlineMedium size={24} /></span>
       <p className={css.empty}>{narrowed ? empty : t('list.empty')}</p>

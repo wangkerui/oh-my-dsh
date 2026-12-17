@@ -151,3 +151,25 @@ it('moves delete and its confirmation into the more menu', async () => {
   fireEvent.click(screen.getByRole('menuitem', { name: 'action.confirmDelete' }))
   await waitFor(() => { expect(fetch).toHaveBeenCalledWith('api/lepal-skill-explorer/delete', expect.objectContaining({ method: 'POST' })) })
 })
+
+it('styles failed and rejected review badges as errors', async () => {
+  vi.stubGlobal('fetch', vi.fn(async () => Response.json({
+    cwd: '/workspace', userRoot: '/home/user/.lepal/skills', complete: true,
+    workspaces: [{ id: 'ws', title: 'Workspace', path: '/workspace', projectRoot: '/workspace' }],
+    groups: [{ key: 'unclassified', title: 'unclassified', skills: [{
+      name: 'errored-skill', description: 'Errored', source: 'project-dsh',
+      path: '/workspace/.dsh/skills/errored-skill/SKILL.md', category: 'unclassified', categorySource: 'unclassified',
+      modelInvocable: false, userInvocable: true, writable: true,
+      review: { status: 'error', reviewedAt: '2026-12-16T00:00:00.000Z', message: 'model failed' },
+    }, {
+      name: 'rejected-skill', description: 'Rejected', source: 'project-dsh',
+      path: '/workspace/.dsh/skills/rejected-skill/SKILL.md', category: 'unclassified', categorySource: 'unclassified',
+      modelInvocable: false, userInvocable: true, writable: true,
+      review: { status: 'rejected', reviewedAt: '2026-12-16T00:00:00.000Z', verdict: 'block', summary: 'Blocked' },
+    }] }],
+  })))
+  render(<SkillExplorerPanel t={t} />)
+  await screen.findByText('errored-skill')
+  expect(screen.getByText('review.status.error').getAttribute('data-tone')).toBe('danger')
+  expect(screen.getByText('review.status.rejected').getAttribute('data-tone')).toBe('danger')
+})

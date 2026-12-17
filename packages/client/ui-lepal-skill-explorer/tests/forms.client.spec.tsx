@@ -2,6 +2,7 @@
 /** Create and import tabs are wired to the mutation routes. */
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
+import { ReviewActivityLine, ReviewCandidate } from '../src/client/forms.tsx'
 import { SkillExplorerPanel } from '../src/client/panel.tsx'
 
 const t = (key: string): string => key
@@ -91,6 +92,7 @@ it('reviews an edited skill and confirms its category before saving', async () =
   await screen.findByLabelText('form.reviewCategory editable-skill')
   fireEvent.click(screen.getByRole('button', { name: 'form.save' }))
   await waitFor(() => { expect(fetch).toHaveBeenCalledWith('api/lepal-skill-explorer/update/review/commit', expect.objectContaining({ method: 'POST' })) })
+  await screen.findByText('result.saved.enabled')
   expect(commitBody).toMatchObject({
     id: 'edit-review', name: 'editable-skill', path: '/workspace/.dsh/skills/editable-skill/SKILL.md',
     categories: { 'editable-skill': 'automation' },
@@ -179,7 +181,7 @@ it('restores zip file selection after switching from directory mode', async () =
   expect(picker.getAttribute('accept')).toBe('.zip,application/zip')
 })
 
-it('keeps the guided import page active and shows the report after importing', async () => {
+it('shows the shared result confirmation after importing', async () => {
   const fetch = vi.fn(async (input: string) => input.includes('/list')
     ? Response.json({
       cwd: '/workspace', userRoot: '/home/user/.lepal/skills', complete: true, groups: [],
@@ -205,8 +207,9 @@ it('keeps the guided import page active and shows the report after importing', a
   fireEvent.click(screen.getByRole('button', { name: 'form.next' }))
   await screen.findByText('imported-skill')
   fireEvent.click(screen.getByRole('button', { name: 'form.import' }))
-  await screen.findByText('imported-skill: imported')
-  expect(screen.getByRole('heading', { name: 'form.importTitle' })).toBeTruthy()
+  await screen.findByText('result.imported.counts')
+  expect(screen.getByText('result.outcome.enabled')).toBeTruthy()
+  expect(screen.getByRole('heading', { name: 'result.title' })).toBeTruthy()
   expect(fetch).toHaveBeenCalledWith('api/lepal-skill-explorer/import/review/commit', expect.objectContaining({ method: 'POST' }))
 })
 
@@ -239,10 +242,11 @@ it('polls a running review and renders its findings', async () => {
     verdict: 'allow-with-warnings', summary: 'One advisory finding.',
     findings: [{
       severity: 'info', evidence: 'SKILL.md:4', finding: 'Finding detail',
-      impact: 'Low impact', fix: 'Clarify the instruction',
+      impact: 'Low impact', fix: 'Clarify the instruction', source: 'ai', rule: 'aiReview',
     }],
     residualRisk: 'Static review only.', category: 'data', categorySource: 'llm',
   }
+  let polls = 0
   const fetch = vi.fn(async (input: string) => {
     if (input.includes('/list')) return Response.json({
       cwd: '/workspace', userRoot: '/home/user/.lepal/skills', complete: true, groups: [],
@@ -250,7 +254,15 @@ it('polls a running review and renders its findings', async () => {
     })
     if (input.includes('/review/start')) return Response.json({
       id: 'review-poll', status: 'running', completed: 0, total: 1, candidates: [],
+      activity: { file: 'scripts/run.py', kind: 'local' },
     })
+    if (input.includes('/review/status')) {
+      polls += 1
+      if (polls === 1) return Response.json({
+        id: 'review-poll', status: 'running', completed: 0, total: 1, candidates: [],
+        activity: { file: 'scripts/run.py', kind: 'local' },
+      })
+    }
     return Response.json({
       id: 'review-poll', status: 'completed', completed: 1, total: 1, candidates: [candidate],
     })
@@ -264,10 +276,14 @@ it('polls a running review and renders its findings', async () => {
   await waitFor(() => { expect(screen.getByRole('button', { name: 'form.next' })).toHaveProperty('disabled', false) })
   fireEvent.click(screen.getByRole('button', { name: 'form.next' }))
   fireEvent.click(screen.getByRole('button', { name: 'form.next' }))
+  await screen.findByText('scripts/run.py')
+  expect(screen.getByText('review.activity.local')).toBeTruthy()
   await screen.findByText('polled-skill', {}, { timeout: 3_000 })
   expect(screen.getByText('Finding detail')).toBeTruthy()
   expect(screen.getByText('Low impact')).toBeTruthy()
   expect(screen.getByText('Static review only.')).toBeTruthy()
+  expect(screen.getByText('review.source.ai')).toBeTruthy()
+  expect(screen.getByText('review.rule.aiReview')).toBeTruthy()
 })
 
 it('allows importing a blocked review but marks the result unapproved', async () => {
@@ -297,12 +313,12 @@ it('allows importing a blocked review but marks the result unapproved', async ()
   fireEvent.click(screen.getByRole('button', { name: 'form.next' }))
   fireEvent.click(screen.getByRole('button', { name: 'form.next' }))
   await screen.findByText('blocked-skill')
-  expect(screen.getByRole('alert').textContent).toBe('form.reviewCannotEnable')
+  expect(screen.getByRole('alert').textContent).toContain('form.reviewCannotEnable')
   const importButton = screen.getByRole('button', { name: 'form.importUnapproved' })
   expect(importButton).toHaveProperty('disabled', false)
   fireEvent.click(importButton)
-  await screen.findByText('blocked-skill: imported')
-  expect(screen.getByText('form.reportUnapproved')).toBeTruthy()
+  await screen.findByText('result.imported.counts')
+  expect(screen.getByText('result.outcome.disabled')).toBeTruthy()
 })
 
 it('imports through the explicit review skip and shows the unapproved notice', async () => {
@@ -331,7 +347,75 @@ it('imports through the explicit review skip and shows the unapproved notice', a
   fireEvent.click(screen.getByRole('button', { name: 'form.next' }))
   fireEvent.click(await screen.findByRole('button', { name: 'form.reviewSkip' }))
   fireEvent.click(screen.getByRole('button', { name: 'form.reviewSkipConfirm' }))
-  await screen.findByText('skipped-skill: imported')
-  expect(screen.getByText('form.reportUnapproved')).toBeTruthy()
+  await screen.findByText('result.imported.counts')
+  expect(screen.getByText('result.outcome.disabled')).toBeTruthy()
   expect(fetch).toHaveBeenCalledWith('api/lepal-skill-explorer/import/review/skip', expect.objectContaining({ method: 'POST' }))
+})
+
+it('shows a review failure through the shared result notice and retries it', async () => {
+  let starts = 0
+  const fetch = vi.fn(async (input: string) => {
+    if (input.includes('/list')) return Response.json({
+      cwd: '/workspace', userRoot: '/home/user/.lepal/skills', complete: true, groups: [],
+      workspaces: [{ id: 'ws', title: 'Workspace', path: '/workspace', projectRoot: '/workspace' }],
+    })
+    if (input.includes('/review/start')) {
+      starts += 1
+      if (starts === 1) return Response.json({ error: 'reviewer unavailable' }, { status: 400 })
+      return Response.json({
+        id: 'review-retry', status: 'completed', completed: 1, total: 1,
+        candidates: [{
+          name: 'retried-skill', description: 'Retried skill', files: ['SKILL.md'],
+          verdict: 'allow', summary: 'No findings.', findings: [], residualRisk: '',
+          category: 'data', categorySource: 'llm',
+        }],
+      })
+    }
+    return Response.json({ ok: true })
+  })
+  vi.stubGlobal('fetch', fetch)
+  render(<SkillExplorerPanel t={t} />)
+  fireEvent.click(await screen.findByRole('button', { name: 'action.importLocal' }))
+  fireEvent.change(screen.getByLabelText('form.chooseZip'), {
+    target: { files: [new File(['zip'], 'retried.zip', { type: 'application/zip' })] },
+  })
+  await waitFor(() => { expect(screen.getByRole('button', { name: 'form.next' })).toHaveProperty('disabled', false) })
+  fireEvent.click(screen.getByRole('button', { name: 'form.next' }))
+  fireEvent.click(screen.getByRole('button', { name: 'form.next' }))
+  await screen.findByText('reviewer unavailable')
+  expect(screen.getByRole('alert').textContent).toContain('review.status.error')
+  fireEvent.click(screen.getByRole('button', { name: 'form.reviewRetry' }))
+  await screen.findByText('form.reviewApproved')
+  expect(starts).toBe(2)
+})
+
+it('limits the reviewed file list shown for a large bundle', () => {
+  const files = Array.from({ length: 205 }, (_, index) => `file-${index}.txt`)
+  render(<ReviewCandidate t={t} candidate={{
+    name: 'large-skill', description: 'Large bundle', files, verdict: 'allow',
+    summary: 'No findings.', residualRisk: '', category: 'data', categorySource: 'llm',
+    findings: [{
+      severity: 'medium', evidence: 'SKILL.md', finding: 'Local issue',
+      impact: 'Local impact', fix: 'Local fix', source: 'local', rule: 'dynamicExecution',
+    }, {
+      severity: 'low', evidence: 'scripts/run.py', finding: 'AI issue',
+      impact: 'AI impact', fix: 'AI fix', source: 'ai', rule: 'aiReview',
+    }],
+  }} categories={['data']} selected="data" disabled={false} onCategory={vi.fn()} />)
+  expect(screen.getAllByText(/^file-\d+\.txt$/u)).toHaveLength(200)
+  expect(screen.getByText('form.reviewFilesTruncated')).toBeTruthy()
+  expect(screen.getByText('review.source.local')).toBeTruthy()
+  expect(screen.getByText('review.source.ai')).toBeTruthy()
+  expect(screen.getByText('review.rule.dynamicExecution')).toBeTruthy()
+  expect(screen.getByText('review.rule.aiReview')).toBeTruthy()
+})
+
+it('shows the current AI review file and check type', () => {
+  const { rerender } = render(<ReviewActivityLine t={t} activity={{
+    file: 'SKILL.md', kind: 'ai',
+  }} />)
+  expect(screen.getByText('SKILL.md')).toBeTruthy()
+  expect(screen.getByText('review.activity.ai')).toBeTruthy()
+  rerender(<ReviewActivityLine t={t} activity={undefined} />)
+  expect(screen.queryByText('SKILL.md')).toBeNull()
 })

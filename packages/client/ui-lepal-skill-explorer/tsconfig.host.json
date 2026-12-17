@@ -7,6 +7,7 @@
   },
   "files": [
     "src/index.ts",
+    "src/bundle-limits.ts",
     "src/skill-roots.ts",
     "src/collect.ts",
     "src/files.ts",
@@ -15,6 +16,7 @@
     "src/category-catalog.ts",
     "src/create-generate.ts",
     "src/import-review.ts",
+    "src/local-review.ts",
     "src/reviews.ts"
   ],
   "references": [

@@ -233,7 +233,7 @@ it('reviews modified instructions with existing resources and enables a disabled
   await waitForReview(id, 'completed')
   const reviewedInput = userText(adapter.requests[0])
   expect(reviewedInput).toContain('# Reviewed update content')
-  expect(reviewedInput).toContain('helper payload')
+  expect(reviewedInput).not.toContain('helper payload')
   expect(reviewedInput).toContain('customField: keep')
   expect(await readFile(path, 'utf8')).toContain('# Original')
 
