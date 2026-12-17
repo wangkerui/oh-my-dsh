@@ -121,9 +121,18 @@ it('reviews every candidate and applies fixed category rules to the model result
   const { adapter, reviews } = await service(REVIEW)
   const source = archive()
   const started = reviews.start(source)
-  expect(started).toMatchObject({ status: 'running', completed: 0, total: 2, candidates: [] })
+  expect(started).toMatchObject({
+    status: 'running',
+    completed: 0,
+    total: 2,
+    filesCompleted: 0,
+    filesTotal: 0,
+    candidates: [],
+  })
   await expect.poll(() => reviews.status(started.id)?.status).toBe('completed')
   const completed = reviews.status(started.id)!
+  expect(completed.filesCompleted).toBe(2)
+  expect(completed.filesTotal).toBe(2)
   expect(completed.candidates).toEqual([
     expect.objectContaining({
       name: 'visual-notes', verdict: 'allow', category: 'data', categorySource: 'llm',
@@ -151,6 +160,7 @@ it('sends only SKILL.md to AI when other files pass local checks', async () => {
   const { adapter, reviews } = await service(REVIEW, { ...CONFIG, maxReviewFiles: 1 })
   const started = reviews.start(archive())
   await expect.poll(() => reviews.status(started.id)?.status).toBe('completed')
+  expect(reviews.status(started.id)).toMatchObject({ filesCompleted: 2, filesTotal: 2 })
   const [notes] = reviews.status(started.id)?.candidates ?? []
   expect(notes).toMatchObject({ verdict: 'allow' })
   expect(adapter.requests).toHaveLength(2)
@@ -164,6 +174,7 @@ it('adds a coverage finding when review limits omit a flagged file', async () =>
     'visual-notes/scripts/run.py': 'eval(payload)\n',
   }))
   await expect.poll(() => reviews.status(started.id)?.status).toBe('completed')
+  expect(reviews.status(started.id)).toMatchObject({ filesCompleted: 1, filesTotal: 1 })
   const [notes] = reviews.status(started.id)?.candidates ?? []
   expect(notes).toMatchObject({ verdict: 'allow-with-warnings' })
   expect(notes?.findings.find(finding => finding.rule === 'reviewCoverage')).toMatchObject({
@@ -196,6 +207,7 @@ it('sends locally flagged files to AI but not clean files', async () => {
     'visual-notes/scripts/run.py': 'eval(payload)\n',
   }))
   await expect.poll(() => reviews.status(started.id)?.status).toBe('completed')
+  expect(reviews.status(started.id)).toMatchObject({ filesCompleted: 2, filesTotal: 2 })
   const [notes] = reviews.status(started.id)?.candidates ?? []
   expect(notes).toMatchObject({ verdict: 'allow-with-warnings' })
   expect(adapter.requests).toHaveLength(2)
@@ -227,6 +239,7 @@ it('merges a local warning with the AI verdict', async () => {
     'visual-notes/references/archive.zip': 'nested archive bytes',
   }))
   await expect.poll(() => reviews.status(started.id)?.status).toBe('completed')
+  expect(reviews.status(started.id)).toMatchObject({ filesCompleted: 2, filesTotal: 2 })
   const [notes] = reviews.status(started.id)?.candidates ?? []
   expect(notes).toMatchObject({ verdict: 'allow-with-warnings', reviewSource: 'ai' })
   expect(adapter.requests).toHaveLength(2)
@@ -258,6 +271,7 @@ it('marks AI findings with the AI source and rule summary', async () => {
     'visual-notes/SKILL.md': '---\nname: visual-notes\ndescription: Notes\n---\n\n# Notes\n',
   }))
   await expect.poll(() => reviews.status(started.id)?.status).toBe('completed')
+  expect(reviews.status(started.id)).toMatchObject({ filesCompleted: 1, filesTotal: 1 })
   const [notes] = reviews.status(started.id)?.candidates ?? []
   expect(notes?.findings.find(finding => finding.finding === 'AI advice')).toMatchObject({
     source: 'ai',
@@ -292,6 +306,7 @@ it('merges per-file AI verdicts and keeps the SKILL.md classification', async ()
     'visual-notes/scripts/run.py': 'eval(payload)\n',
   }))
   await expect.poll(() => reviews.status(started.id)?.status).toBe('completed')
+  expect(reviews.status(started.id)).toMatchObject({ filesCompleted: 2, filesTotal: 2 })
   const [notes] = reviews.status(started.id)?.candidates ?? []
   expect(notes).toMatchObject({
     verdict: 'block',
@@ -315,6 +330,7 @@ it('requires SKILL.md content to fit the AI review limits', async () => {
     'visual-notes/SKILL.md': '---\nname: visual-notes\ndescription: Notes\n---\n\n# Notes\n' + 'x'.repeat(100),
   }))
   await expect.poll(() => reviews.status(started.id)?.status).toBe('completed')
+  expect(reviews.status(started.id)).toMatchObject({ filesCompleted: 0, filesTotal: 0 })
   const [notes] = reviews.status(started.id)?.candidates ?? []
   expect(notes).toMatchObject({ verdict: 'needs-human-review', reviewSource: 'local' })
   expect(notes?.findings.find(finding => finding.rule === 'reviewCoverage')).toMatchObject({
@@ -334,6 +350,7 @@ it('reports the active AI review file while the model call is running', async ()
     file: 'SKILL.md',
     kind: 'ai',
   })
+  expect(reviews.status(started.id)).toMatchObject({ filesCompleted: 0, filesTotal: 2 })
   expect(reviews.cancel(started.id)).toBe(true)
 })
 
@@ -347,6 +364,7 @@ it('advances the AI review activity after each single-file review', async () => 
     file: 'scripts/run.py',
     kind: 'ai',
   })
+  expect(reviews.status(started.id)).toMatchObject({ filesCompleted: 1, filesTotal: 2 })
   expect(adapter.requests).toHaveLength(2)
   expect(userPayload(adapter.requests[1]).candidate.files.map(file => file.path)).toEqual(['scripts/run.py'])
   expect(reviews.cancel(started.id)).toBe(true)

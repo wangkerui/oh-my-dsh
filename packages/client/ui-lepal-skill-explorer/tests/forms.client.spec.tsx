@@ -254,12 +254,14 @@ it('polls a running review and renders its findings', async () => {
     })
     if (input.includes('/review/start')) return Response.json({
       id: 'review-poll', status: 'running', completed: 0, total: 1, candidates: [],
+      filesCompleted: 0, filesTotal: 2,
       activity: { file: 'scripts/run.py', kind: 'local' },
     })
     if (input.includes('/review/status')) {
       polls += 1
       if (polls === 1) return Response.json({
         id: 'review-poll', status: 'running', completed: 0, total: 1, candidates: [],
+        filesCompleted: 0, filesTotal: 2,
         activity: { file: 'scripts/run.py', kind: 'local' },
       })
     }
@@ -278,6 +280,8 @@ it('polls a running review and renders its findings', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'form.next' }))
   await screen.findByText('scripts/run.py')
   expect(screen.getByText('review.activity.local')).toBeTruthy()
+  expect(screen.getByText('form.reviewProgress')).toBeTruthy()
+  expect(screen.getByText('form.reviewFileProgress')).toBeTruthy()
   await screen.findByText('polled-skill', {}, { timeout: 3_000 })
   expect(screen.getByText('Finding detail')).toBeTruthy()
   expect(screen.getByText('Low impact')).toBeTruthy()

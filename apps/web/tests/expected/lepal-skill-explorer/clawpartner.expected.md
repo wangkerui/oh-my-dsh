@@ -10,6 +10,8 @@
     - button "Destination and selection" [disabled]
   - listitem:
     - button "AI review and classification" [disabled]
+  - listitem:
+    - button "Result" [disabled]
 - code: /home/test/.pal/workspaces/default/skills
 - button "Refresh"
 - paragraph: Only skills installed in ClawPartnerDesktop appear here. Preview a skill before selecting it; importing copies the skill and its resources, and existing skills are never overwritten. For other skills from the ClawPartner skill marketplace, download them and use Import local skills, or install them in ClawPartnerDesktop and return here.
