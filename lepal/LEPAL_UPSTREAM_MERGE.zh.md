@@ -85,6 +85,8 @@ pnpm run test:docs
 pnpm exec vitest run <affected-specs>
 ```
 
+在内存受限主机上，按[构建与类型检查指南](LEPAL_BUILD_CHECK.zh.md)使用原生编译器和串行执行，不要用默认编译器并行运行两个 aggregate 检查。
+
 使用 `packageManager` 声明的 pnpm 版本；版本不匹配的全局 pnpm 可能针对新锁文件触发自动安装。每次 `rebase --continue` 前检查 `git diff --cached --check`、残留冲突标记，以及 JSON 或 JSONL 解析。
 
 涉及 Desktop 或打包的修改要运行本地打包 smoke 并启动打包后的应用。如果主机缺少 SwiftPM 缓存、C++ 标准头文件、Electron 归档或主运行时资源，使用 [macOS 打包环境指南](LEPAL_MACOS_PACKAGING_ENVIRONMENT.zh.md)，并按锁文件摘要校验每个缓存归档。

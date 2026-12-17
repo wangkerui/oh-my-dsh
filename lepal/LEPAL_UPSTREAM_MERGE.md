@@ -85,6 +85,8 @@ pnpm run test:docs
 pnpm exec vitest run <affected-specs>
 ```
 
+On a memory-constrained host, use the native compiler and serial execution in [the build and type-check guide](LEPAL_BUILD_CHECK.md) instead of running both aggregate checks concurrently with the default compiler.
+
 Use the pnpm version declared by `packageManager`; a mismatched global pnpm can trigger an automatic install against the new lockfile. Check `git diff --cached --check`, leftover conflict markers, and JSON or JSONL parsing before every `rebase --continue`.
 
 For Desktop or packaging changes, run a local packaging smoke and launch the packaged application. If the host lacks SwiftPM caches, C++ standard headers, Electron archives, or primary-runtime assets, use [the macOS packaging environment guide](LEPAL_MACOS_PACKAGING_ENVIRONMENT.md) and verify every cached archive against its lock digest.
