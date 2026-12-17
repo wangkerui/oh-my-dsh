@@ -104,7 +104,7 @@ it('generates a draft and refines it through the same creator contract', async (
   })
   await expect.poll(() => create.status(refined.id)?.status).toBe('completed')
   expect(create.status(refined.id)?.draft).toMatchObject({
-    name: 'skill-helper', category: 'meta', categorySource: 'fixed',
+    name: 'skill-helper', category: 'data', categorySource: 'llm',
   })
   expect(userText(adapter.requests[1])).toContain('Add a priority table')
   expect(userText(adapter.requests[1])).toContain('currentDraft')

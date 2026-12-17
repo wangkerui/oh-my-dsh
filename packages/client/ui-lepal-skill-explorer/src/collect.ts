@@ -99,7 +99,7 @@ export async function scanRoot(root: SkillRoot): Promise<ExplorerSkill[]> {
       if (!(await stat(path)).isFile()) continue
       const parsed = frontmatter(await readFile(path, 'utf8'))
       if (parsed === undefined) continue
-      const resolved = resolveCategory(parsed.name, parsed.category)
+      const resolved = resolveCategory(parsed.category)
       skills.push({
         ...parsed,
         ...resolved,
@@ -136,7 +136,7 @@ export async function collectSkills(
   const selected = new Map<string, ExplorerSkill>()
   for (const skill of snapshot.skills) {
     const rank = RANKS[skill.source] ?? 900
-    const resolved = resolveCategory(skill.name, undefined, overrides[skill.name])
+    const resolved = resolveCategory(undefined, overrides[skill.name])
     selected.set(skill.name, {
       name: skill.name,
       description: skill.description,

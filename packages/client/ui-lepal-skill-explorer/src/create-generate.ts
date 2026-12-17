@@ -9,7 +9,6 @@ import {
   type ReasoningEffortId,
 } from '@deepseek-ai/dsh-llm'
 import { AI_CLASSIFICATION_CATEGORIES, normalizeAiCategory } from './category-catalog.ts'
-import { fixedCategory } from './categories.ts'
 import { skillBody } from './files.ts'
 
 declare module '@deepseek-ai/dsh-llm' {
@@ -27,9 +26,9 @@ export interface SkillDraftInput {
   readonly category: string
 }
 
-/** One generated skill draft with its category provenance. */
+/** One generated skill draft with its category source. */
 export interface SkillDraft extends SkillDraftInput {
-  readonly categorySource: 'fixed' | 'llm' | 'other'
+  readonly categorySource: 'llm' | 'other'
 }
 
 /** Input for one initial generation or refinement job. */
@@ -140,10 +139,7 @@ function parseDraft(value: unknown, maxContentBytes: number): SkillDraft {
   const content = skillBody(typeof value.content === 'string' ? value.content : '').trim()
   if (content === '') throw new Error('skill-creator returned empty content')
   if (Buffer.byteLength(content) > maxContentBytes) throw new Error('skill-creator content is too large')
-  const fixed = fixedCategory(name)
   const classified = normalizeAiCategory(typeof value.category === 'string' ? value.category : undefined)
-  const category = fixed ?? classified.category
-  const categorySource = fixed !== undefined ? 'fixed' : classified.source
   return {
     name,
     description,
@@ -151,8 +147,8 @@ function parseDraft(value: unknown, maxContentBytes: number): SkillDraft {
       ? { whenToUse: value.whenToUse.trim().slice(0, 4_000) }
       : {}),
     content,
-    category,
-    categorySource,
+    category: classified.category,
+    categorySource: classified.source,
   }
 }
 

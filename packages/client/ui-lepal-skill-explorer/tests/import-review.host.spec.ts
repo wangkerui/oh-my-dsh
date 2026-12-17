@@ -117,7 +117,7 @@ async function service(response: ReviewResponse, config: ImportReviewConfig = CO
   return { ctx, adapter, reviews }
 }
 
-it('reviews every candidate and applies fixed category rules to the model result', async () => {
+it('reviews every candidate and classifies it from the model result', async () => {
   const { adapter, reviews } = await service(REVIEW)
   const source = archive()
   const started = reviews.start(source)
@@ -139,7 +139,7 @@ it('reviews every candidate and applies fixed category rules to the model result
       files: ['SKILL.md', 'references/guide.md'],
     }),
     expect.objectContaining({
-      name: 'skill-helper', verdict: 'allow', category: 'meta', categorySource: 'fixed',
+      name: 'skill-helper', verdict: 'allow', category: 'data', categorySource: 'llm',
       files: ['SKILL.md'],
     }),
   ])
@@ -147,7 +147,7 @@ it('reviews every candidate and applies fixed category rules to the model result
   expect(adapter.requests[0]?.system).toContain('Use the bundled skill-reviewer rules.')
   expect(userText(adapter.requests[0])).not.toContain('Guide content')
   expect(userText(adapter.requests[0])).toContain('"localPassedFiles":1')
-  expect(userText(adapter.requests[1])).toContain('"fixedCategory":"meta"')
+  expect(userText(adapter.requests[1])).not.toContain('fixedCategory')
   expect(userPayload(adapter.requests[0]).candidate.files.map(file => file.path)).toEqual(['SKILL.md'])
   expect(userPayload(adapter.requests[1]).candidate.files.map(file => file.path)).toEqual(['SKILL.md'])
   expect(adapter.requests[0]?.purpose).toBe('skill-explorer-review')
@@ -299,7 +299,7 @@ it('merges per-file AI verdicts and keeps the SKILL.md classification', async ()
         fix: 'Remove the dynamic execution.',
       }],
       residualRisk: 'Runtime behavior was not executed.',
-      category: 'meta',
+      category: 'automation',
     }))
   const started = reviews.start(archiveFrom({
     'visual-notes/SKILL.md': '---\nname: visual-notes\ndescription: Notes\n---\n\n# Notes\n',

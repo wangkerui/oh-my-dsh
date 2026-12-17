@@ -4,18 +4,14 @@ import type { SkillCategorySource } from './api.ts'
 import type { SkillExplorerKey } from './locales.ts'
 import {
   AI_CLASSIFICATION_IDS,
-  META_CATEGORY,
   OFFICE_CATEGORY,
   OTHER_CATEGORY,
   UNCLASSIFIED_CATEGORY,
 } from '../category-catalog.ts'
 
-export { META_CATEGORY, OFFICE_CATEGORY, OTHER_CATEGORY, UNCLASSIFIED_CATEGORY } from '../category-catalog.ts'
+export { OFFICE_CATEGORY, OTHER_CATEGORY, UNCLASSIFIED_CATEGORY } from '../category-catalog.ts'
 
 type Translate = (key: SkillExplorerKey) => string
-
-/** Selector value that asks the Host to restore automatic classification. */
-export const AUTOMATIC_CATEGORY = '__automatic__'
 
 /**
  * Display one category, localizing the built-in values.
@@ -25,7 +21,6 @@ export const AUTOMATIC_CATEGORY = '__automatic__'
  */
 export function categoryTitle(category: string, t: Translate): string {
   switch (category) {
-    case META_CATEGORY: return t('category.meta')
     case OFFICE_CATEGORY: return t('category.office')
     case 'content': return t('category.content')
     case 'data': return t('category.data')
@@ -41,13 +36,12 @@ export function categoryTitle(category: string, t: Translate): string {
 
 /**
  * Display where the current category came from.
- * @param source - category provenance.
+ * @param source - category source.
  * @param t - locale lookup.
- * @returns localized provenance label.
+ * @returns localized source label.
  */
 export function categorySourceLabel(source: SkillCategorySource, t: Translate): string {
   switch (source) {
-    case 'fixed': return t('category.source.fixed')
     case 'explicit': return t('category.source.explicit')
     case 'llm': return t('category.source.llm')
     case 'other': return t('category.source.other')
@@ -68,7 +62,7 @@ export function categoryChoices(values: readonly string[]): readonly string[] {
 }
 
 /**
- * Fixed choices offered when confirming AI classification for an import.
+ * Built-in choices offered when confirming AI classification for an import.
  * @returns catalog ids in selector order.
  */
 export function aiCategoryChoices(): readonly string[] {

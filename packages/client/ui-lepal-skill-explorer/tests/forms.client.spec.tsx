@@ -31,7 +31,7 @@ it('opens the guided create form and submits a new skill', async () => {
   fireEvent.change(screen.getByLabelText('form.content'), { target: { value: '# New skill\n' } })
   fireEvent.click(screen.getByRole('button', { name: 'form.next' }))
   fireEvent.click(screen.getByRole('button', { name: 'form.next' }))
-  fireEvent.change(await screen.findByLabelText('form.reviewCategory new-skill'), { target: { value: 'meta' } })
+  fireEvent.change(await screen.findByLabelText('form.reviewCategory new-skill'), { target: { value: 'automation' } })
   fireEvent.click(screen.getByRole('button', { name: 'action.create' }))
   await waitFor(() => {
     expect(fetch).toHaveBeenCalledWith('api/lepal-skill-explorer/import/review/commit', expect.objectContaining({ method: 'POST' }))
@@ -39,7 +39,7 @@ it('opens the guided create form and submits a new skill', async () => {
   const init = fetch.mock.calls.find(([input]) => input === 'api/lepal-skill-explorer/import/review/commit')?.[1]
   const body = init?.body
   if (typeof body !== 'string') throw new Error('expected JSON request body')
-  expect(JSON.parse(body)).toMatchObject({ id: 'create-review', categories: { 'new-skill': 'meta' } })
+  expect(JSON.parse(body)).toMatchObject({ id: 'create-review', categories: { 'new-skill': 'automation' } })
 })
 
 it('shows zip as the default import mode', async () => {

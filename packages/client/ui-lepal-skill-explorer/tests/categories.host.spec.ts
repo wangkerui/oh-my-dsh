@@ -1,16 +1,13 @@
-/** Usage classification applies fixed name rules, explicit overrides, and a durable read-only store. */
+/** Usage classification applies explicit overrides and a durable read-only store. */
 import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import {
-  META_CATEGORY,
-  OFFICE_CATEGORY,
   SkillCategoryOverrides,
   UNCLASSIFIED_CATEGORY,
   categoryOverridePath,
   categoryRank,
-  fixedCategory,
   normalizeCategory,
   resolveCategory,
 } from '../src/categories.ts'
@@ -29,23 +26,20 @@ afterEach(async () => {
 })
 
 describe('skill usage categories', () => {
-  it('derives fixed categories from names and lets explicit choices win', () => {
-    expect(fixedCategory('skill-creator')).toBe(META_CATEGORY)
-    expect(fixedCategory('personalized-pages')).toBe(META_CATEGORY)
-    expect(fixedCategory('official-plugins')).toBe(META_CATEGORY)
-    expect(fixedCategory('PERSONALIZED-PAGES')).toBe(META_CATEGORY)
-    expect(fixedCategory('OFFICE-docs')).toBe(OFFICE_CATEGORY)
-    expect(fixedCategory('weekly-report')).toBeUndefined()
-    expect(resolveCategory('skill-creator')).toEqual({ category: META_CATEGORY, categorySource: 'fixed' })
-    expect(resolveCategory('weekly-report')).toEqual({
+  it('keeps unclassified skills unclassified until an explicit choice exists', () => {
+    expect(resolveCategory()).toEqual({
       category: UNCLASSIFIED_CATEGORY,
       categorySource: 'unclassified',
     })
-    expect(resolveCategory('skill-creator', '团队工具')).toEqual({
+    expect(resolveCategory('   ')).toEqual({
+      category: UNCLASSIFIED_CATEGORY,
+      categorySource: 'unclassified',
+    })
+    expect(resolveCategory('团队工具')).toEqual({
       category: '团队工具',
       categorySource: 'explicit',
     })
-    expect(resolveCategory('weekly-report', undefined, '效率协作')).toEqual({
+    expect(resolveCategory(undefined, '效率协作')).toEqual({
       category: '效率协作',
       categorySource: 'explicit',
     })
@@ -57,8 +51,8 @@ describe('skill usage categories', () => {
     expect(normalizeAiCategory('DATA')).toEqual({ category: 'data', source: 'llm' })
     expect(normalizeAiCategory('invented')).toEqual({ category: 'other', source: 'other' })
     expect(normalizeAiCategory(undefined)).toEqual({ category: 'other', source: 'other' })
-    expect(['meta', 'other', 'automation', 'office', 'research', 'data'].sort((left, right) => categoryRank(left) - categoryRank(right)))
-      .toEqual(['data', 'research', 'office', 'automation', 'other', 'meta'])
+    expect(['other', 'automation', 'office', 'research', 'data'].sort((left, right) => categoryRank(left) - categoryRank(right)))
+      .toEqual(['data', 'research', 'office', 'automation', 'other'])
   })
 
   it('persists serialized overrides and clears one without discarding siblings', async () => {

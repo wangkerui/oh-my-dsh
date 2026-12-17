@@ -163,7 +163,7 @@ describe('LePal Skill Explorer write routes', () => {
     expect(result.status).toBe(400)
   })
 
-  it('stores explicit categories in writable frontmatter and removes them on automatic', async () => {
+  it('stores explicit categories in writable frontmatter and removes them on clear', async () => {
     const created = await call('/api/lepal-skill-explorer/create', 'POST', {
       root: 'project', name: 'topic-notes', description: 'Topics', content: '# Topics\n',
     })
@@ -188,15 +188,15 @@ describe('LePal Skill Explorer write routes', () => {
     )
   })
 
-  it('classifies fixed names and stores read-only choices without editing the source', async () => {
+  it('leaves names unclassified and stores read-only choices without editing the source', async () => {
     const source = join(cwd, '.dsh', 'skills', 'skill-helper', 'SKILL.md')
     await call('/api/lepal-skill-explorer/create', 'POST', {
       root: 'project', name: 'skill-helper', description: 'Helper', content: '# Helper\n',
     })
     const listed = (await call(`/api/lepal-skill-explorer/list?cwd=${encodeURIComponent(cwd)}`, 'GET')).body
-    const meta = (listed.groups as Array<{ key: string; skills: Array<{ name: string; categorySource: string }> }>)
-      .find(group => group.key === 'meta')
-    expect(meta?.skills).toContainEqual(expect.objectContaining({ name: 'skill-helper', categorySource: 'fixed' }))
+    const unclassified = (listed.groups as Array<{ key: string; skills: Array<{ name: string; categorySource: string }> }>)
+      .find(group => group.key === 'unclassified')
+    expect(unclassified?.skills).toContainEqual(expect.objectContaining({ name: 'skill-helper', categorySource: 'unclassified' }))
     expect((await call('/api/lepal-skill-explorer/set-category', 'POST', {
       name: 'skill-helper', category: '团队工具', cwd,
     })).status).toBe(200)
@@ -220,7 +220,7 @@ describe('LePal Skill Explorer write routes', () => {
     })).status).toBe(200)
     const restored = (await call('/api/lepal-skill-explorer/list?cwd=' + encodeURIComponent(cwd), 'GET')).body
     expect((restored.groups as Array<{ key: string; skills: Array<{ name: string }> }>)
-      .find(group => group.key === 'meta')?.skills.map(skill => skill.name)).toContain('skill-creator')
+      .find(group => group.key === 'unclassified')?.skills.map(skill => skill.name)).toContain('skill-creator')
     expect(parseSkillSource(await readFile(source, 'utf8')).frontmatter.category).toBe('团队工具')
   })
 

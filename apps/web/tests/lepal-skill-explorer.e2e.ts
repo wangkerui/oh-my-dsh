@@ -161,7 +161,7 @@ it('lists and imports ClawPartner skills in the assembled panel at desktop and n
       candidates: [{
         name: 'editable-skill', description: 'Editable skill', files: ['SKILL.md'],
         verdict: 'allow', summary: 'No material findings.', findings: [], residualRisk: '',
-        category: 'meta', categorySource: 'fixed',
+        category: 'data', categorySource: 'llm',
       }],
     } })
   })
@@ -383,13 +383,13 @@ it('lists and imports ClawPartner skills in the assembled panel at desktop and n
   }
   await editableRow.getByRole('button', { name: 'More actions', exact: true }).click()
   await page.getByRole('menuitem', { name: 'Category', exact: true }).click()
-  await page.getByRole('menuitem', { name: 'Meta skills', exact: true }).click()
-  await expect.poll(() => panel.locator('[data-category="meta"]').getAttribute('data-count')).toBe('3')
+  await page.getByRole('menuitem', { name: 'Data analysis', exact: true }).click()
+  await expect.poll(() => panel.locator('[data-category="data"]').getAttribute('data-count')).toBe('1')
   expect(await panel.locator('button[data-category]').evaluateAll(buttons => buttons.map(button => button.getAttribute('data-category'))))
-    .toEqual(['all', 'office', 'meta'])
+    .toEqual(['all', 'data'])
   await editableRow.getByRole('button', { name: 'Details', exact: true }).click()
   await editableRow.getByText(createdBody.path, { exact: true }).waitFor()
-  expect(await editableRow.getByText('Meta skills', { exact: true }).count()).toBe(0)
+  expect(await editableRow.getByText('Data analysis', { exact: true }).count()).toBe(0)
   await editableRow.getByRole('button', { name: 'Hide details', exact: true }).click()
   await panel.locator('[data-dsh-part="skill-list"]').evaluate((element) => { element.scrollTop = 0 })
   for (const width of [390, 1440]) {
@@ -513,13 +513,13 @@ it('lists and imports ClawPartner skills in the assembled panel at desktop and n
     const directory = fileURLToPath(new URL('../../../.artifacts/screenshots/lepal-clawpartner', import.meta.url))
     await page.screenshot({ path: join(directory, 'import-review-findings-390-dark.png'), animations: 'disabled' })
   }
-  await panel.getByLabel('Purpose category reviewed-skill', { exact: true }).selectOption('meta')
+  await panel.getByLabel('Purpose category reviewed-skill', { exact: true }).selectOption('automation')
   await panel.getByRole('button', { name: 'Import', exact: true }).click()
   await panel.getByText('1 imported, 0 skipped', { exact: true }).waitFor()
   expect(await panel.getByText('Enabled', { exact: true }).isVisible()).toBe(true)
   await panel.getByRole('button', { name: 'Back to skill list', exact: true }).click()
   await panel.getByRole('button', { name: 'Dismiss result', exact: true }).waitFor()
-  expect(reviewedCategories).toEqual({ 'reviewed-skill': 'meta' })
+  expect(reviewedCategories).toEqual({ 'reviewed-skill': 'automation' })
   expect(tripwire.pageErrors).toEqual([])
   await page.close()
 })

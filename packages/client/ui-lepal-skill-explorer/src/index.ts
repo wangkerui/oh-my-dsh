@@ -16,7 +16,7 @@ import type {} from '@deepseek-ai/dsh-agent-default-model'
 import type { ReasoningEffortId } from '@deepseek-ai/dsh-llm'
 import { MAX_SKILL_BUNDLE_BYTES } from './bundle-limits.ts'
 import { normalizeAiCategory } from './category-catalog.ts'
-import { fixedCategory, normalizeCategory, SkillCategoryOverrides } from './categories.ts'
+import { normalizeCategory, SkillCategoryOverrides } from './categories.ts'
 import { collectSkills, readExplorerSkill } from './collect.ts'
 import {
   clawPartnerSkillsRoot,
@@ -323,12 +323,6 @@ function categoriesForImport(
   const byName = new Map(results.map(result => [result.name, result]))
   const categories: Record<string, string> = {}
   for (const candidate of candidates) {
-    if (fixedCategory(candidate.name) !== undefined) {
-      const explicit = requested[candidate.name]
-      if (explicit === undefined) continue
-      categories[candidate.name] = normalizeAiCategory(explicit).category
-      continue
-    }
     const selected = requested[candidate.name] ?? byName.get(candidate.name)?.category
     categories[candidate.name] = normalizeAiCategory(selected).category
   }
