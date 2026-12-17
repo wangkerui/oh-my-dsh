@@ -63,7 +63,7 @@ it('lists and imports ClawPartner skills in the assembled panel at desktop and n
   let reviewedCategories: Record<string, string> = {}
   let importReviewPhase: 'local' | 'ai-skill' | 'ai-reference' | 'done' = 'local'
   const completedImportReview = {
-    id: 'review-e2e', status: 'completed', completed: 1, total: 1, candidates: [{
+    id: 'review-e2e', status: 'completed', completed: 1, total: 1, filesCompleted: 2, filesTotal: 2, candidates: [{
       name: 'reviewed-skill',
       description: 'A reviewed import',
       files: ['SKILL.md', 'references/guide.md'],
@@ -173,6 +173,7 @@ it('lists and imports ClawPartner skills in the assembled panel at desktop and n
   await page.route('**/api/lepal-skill-explorer/import/review/start', async (route) => {
     await route.fulfill({ json: {
       id: 'review-e2e', status: 'running', completed: 0, total: 1, candidates: [],
+      filesCompleted: 0, filesTotal: 2,
       activity: { file: 'templates/icon.svg', kind: 'local' },
     } })
   })
@@ -185,8 +186,10 @@ it('lists and imports ClawPartner skills in the assembled panel at desktop and n
     if (importReviewPhase === 'local') activity = { file: 'templates/icon.svg', kind: 'local' }
     else if (importReviewPhase === 'ai-skill') activity = { file: 'SKILL.md', kind: 'ai' }
     else activity = { file: 'references/guide.md', kind: 'ai' }
+    const filesCompleted = importReviewPhase === 'ai-reference' ? 1 : 0
     await route.fulfill({ json: {
       id: 'review-e2e', status: 'running', completed: 0, total: 1, candidates: [],
+      filesCompleted, filesTotal: 2,
       activity,
     } })
   })
@@ -462,12 +465,14 @@ it('lists and imports ClawPartner skills in the assembled panel at desktop and n
   await panel.getByRole('button', { name: 'Continue', exact: true }).click()
   const reviewActivity = panel.locator('[data-dsh-part="review-activity"]')
   await reviewActivity.filter({ hasText: 'templates/icon.svg' }).waitFor()
+  await panel.getByText('0 of 2 files reviewed', { exact: true }).waitFor()
   if (webSnapshotMode() === 'refresh') {
     const directory = fileURLToPath(new URL('../../../.artifacts/screenshots/lepal-clawpartner', import.meta.url))
     await page.screenshot({ path: join(directory, 'import-progress-local-390-dark.png'), animations: 'disabled' })
   }
   importReviewPhase = 'ai-skill'
   await reviewActivity.filter({ hasText: 'SKILL.md' }).waitFor()
+  await panel.getByText('0 of 2 files reviewed', { exact: true }).waitFor()
   if (webSnapshotMode() === 'refresh') {
     const directory = fileURLToPath(new URL('../../../.artifacts/screenshots/lepal-clawpartner', import.meta.url))
     await page.screenshot({ path: join(directory, 'import-progress-ai-390-dark.png'), animations: 'disabled' })
@@ -481,6 +486,7 @@ it('lists and imports ClawPartner skills in the assembled panel at desktop and n
   }
   importReviewPhase = 'ai-reference'
   await reviewActivity.filter({ hasText: 'references/guide.md' }).waitFor()
+  await panel.getByText('1 of 2 files reviewed', { exact: true }).waitFor()
   if (webSnapshotMode() === 'refresh') {
     const directory = fileURLToPath(new URL('../../../.artifacts/screenshots/lepal-clawpartner', import.meta.url))
     await page.screenshot({ path: join(directory, 'import-progress-ai-reference-390-dark.png'), animations: 'disabled' })

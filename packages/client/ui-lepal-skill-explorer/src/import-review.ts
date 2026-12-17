@@ -65,6 +65,8 @@ export interface ImportReviewSnapshot {
   readonly status: ImportReviewStatus
   readonly completed: number
   readonly total: number
+  readonly filesCompleted: number
+  readonly filesTotal: number
   readonly candidates: readonly ReviewedImportCandidate[]
   readonly error?: string
   readonly activity?: ReviewActivity
@@ -103,6 +105,8 @@ interface ReviewJob {
   readonly controller: AbortController
   status: ImportReviewStatus
   completed: number
+  filesCompleted: number
+  filesTotal: number
   results: ReviewedImportCandidate[]
   error?: string
   timer?: NodeJS.Timeout
@@ -384,6 +388,8 @@ export class ImportReviewService {
       controller: new AbortController(),
       status: 'running',
       completed: 0,
+      filesCompleted: 0,
+      filesTotal: 0,
       results: [],
     }
     this.jobs.set(job.id, job)
@@ -479,9 +485,11 @@ export class ImportReviewService {
     if (candidate === undefined) throw new SkillFileError('skill instruction file is not reviewable')
     const local = await localReview(candidate, files)
     if (local.verdict === 'block') return this.localBlockedCandidate(candidate, files, local)
+    const plan = reviewInputs(candidate, files, this.deps.config, local)
+    if (!plan.coverage.skillFileReviewed) return this.coverageBlockedCandidate(candidate, files, local)
     const model = await this.modelSetup()
     const signal = AbortSignal.timeout(this.deps.config.timeoutMs)
-    return this.reviewCandidate(model, candidate, files, signal, local)
+    return this.reviewCandidate(model, candidate, files, signal, local, plan)
   }
 
   private async modelSetup(): Promise<ReviewModel> {
@@ -535,6 +543,8 @@ export class ImportReviewService {
       status: job.status,
       completed: job.completed,
       total: job.candidates.length,
+      filesCompleted: job.filesCompleted,
+      filesTotal: job.filesTotal,
       candidates: [...job.results],
       ...(job.error === undefined ? {} : { error: job.error }),
       ...(job.activity === undefined ? {} : { activity: job.activity }),
@@ -547,20 +557,37 @@ export class ImportReviewService {
         job.controller.signal,
         AbortSignal.timeout(this.deps.config.timeoutMs),
       ])
-      let setup: Promise<ReviewModel> | undefined
+      const prepared: Array<{
+        readonly candidate: ImportedSkillCandidate
+        readonly local: LocalReviewResult
+        readonly plan?: ReviewInputPlan
+      }> = []
       for (const candidate of job.candidates) {
         deadline.throwIfAborted()
         const local = await localReview(candidate, job.files, {
           onFile: (file) => { job.activity = { file, kind: 'local' } },
         })
+        const plan = local.verdict === 'block'
+          ? undefined
+          : reviewInputs(candidate, job.files, this.deps.config, local)
+        prepared.push({ candidate, local, ...(plan === undefined ? {} : { plan }) })
+      }
+      job.filesTotal = prepared.reduce((total, entry) =>
+        total + (entry.plan?.coverage.skillFileReviewed === true ? entry.plan.inputs.length : 0), 0)
+      let setup: Promise<ReviewModel> | undefined
+      for (const entry of prepared) {
+        deadline.throwIfAborted()
+        const { candidate, local, plan } = entry
         let result: ReviewedImportCandidate
         if (local.verdict === 'block') {
           result = this.localBlockedCandidate(candidate, job.files, local)
+        } else if (plan === undefined || !plan.coverage.skillFileReviewed) {
+          result = this.coverageBlockedCandidate(candidate, job.files, local)
         } else {
           setup ??= this.modelSetup()
-          result = await this.reviewCandidate(await setup, candidate, job.files, deadline, local, (activity) => {
-            job.activity = activity
-          })
+          result = await this.reviewCandidate(await setup, candidate, job.files, deadline, local, plan,
+            (activity) => { job.activity = activity },
+            () => { job.filesCompleted += 1 })
         }
         job.results.push(result)
         job.completed += 1
@@ -616,10 +643,10 @@ export class ImportReviewService {
     files: Readonly<Record<string, Uint8Array>>,
     signal: AbortSignal,
     local: LocalReviewResult,
+    plan: ReviewInputPlan,
     onActivity?: (activity: ReviewActivity) => void,
+    onFileReviewed?: () => void,
   ): Promise<ReviewedImportCandidate> {
-    const plan = reviewInputs(candidate, files, this.deps.config, local)
-    if (!plan.coverage.skillFileReviewed) return this.coverageBlockedCandidate(candidate, files, local)
     const reviews: Array<{
       readonly path: string
       readonly role: ReviewFileInput['role']
@@ -628,7 +655,9 @@ export class ImportReviewService {
     for (const input of plan.inputs) {
       signal.throwIfAborted()
       onActivity?.({ file: input.path, kind: 'ai' })
-      reviews.push({ path: input.path, role: input.role, review: await this.reviewFile(model, input, signal) })
+      const review = await this.reviewFile(model, input, signal)
+      reviews.push({ path: input.path, role: input.role, review })
+      onFileReviewed?.()
     }
     const primary = reviews.find(entry => entry.role === 'skill')
     if (primary === undefined) throw new Error('review plan did not include SKILL.md')

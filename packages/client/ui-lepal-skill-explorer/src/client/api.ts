@@ -423,6 +423,8 @@ export interface ImportReviewSnapshot {
   readonly status: 'running' | 'completed' | 'failed' | 'cancelled'
   readonly completed: number
   readonly total: number
+  readonly filesCompleted?: number
+  readonly filesTotal?: number
   readonly candidates: readonly ReviewedImportCandidate[]
   readonly error?: string
   readonly activity?: ReviewActivity
