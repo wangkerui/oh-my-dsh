@@ -97,13 +97,14 @@ describe('desktop auto-update environment', () => {
     }, 'win32', 'x64')).toThrow(/DOWNLOAD_PROD_COS_BUCKET/u)
   })
 
-  it('rejects a test download URL that is not an HTTPS origin', () => {
+  it('accepts HTTP(S) test origins and rejects paths or credentials', () => {
     expect(() => resolveDesktopAutoUpdateConfig({
       DOWNLOAD_TEST_ORIGIN: 'https://desktop-updates.example.com/releases',
-    }, 'darwin', 'arm64')).toThrow(/HTTPS origin without a path/u)
-    expect(() => resolveDesktopAutoUpdateConfig({
+    }, 'darwin', 'arm64')).toThrow(/HTTP\(S\) origin without a path/u)
+    expect(resolveDesktopAutoUpdateConfig({
       DOWNLOAD_TEST_ORIGIN: 'http://desktop-updates.example.com',
-    }, 'darwin', 'arm64')).toThrow(/HTTPS origin/u)
+      DOWNLOAD_TEST_RELEASE_ID: RELEASE_ID,
+    }, 'darwin', 'arm64')).toMatchObject({ origin: 'http://desktop-updates.example.com' })
   })
 
   it('rejects unknown deployments and targets', () => {

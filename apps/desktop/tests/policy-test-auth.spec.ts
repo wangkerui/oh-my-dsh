@@ -72,6 +72,21 @@ it('opens a sandboxed window on explicit action and coalesces logins without aut
   expect(browserSession.fetch).not.toHaveBeenCalled()
 })
 
+it('allows explicitly configured HTTP policy and login origins', async () => {
+  const httpAuth = new DesktopPolicyTestAuth('http://policy.example.com', ['http://login.example.com'],
+    resolveDesktopLocale('zh'), () => undefined, record)
+  try {
+    const pending = httpAuth.login()
+    await vi.waitFor(() => { expect(window.loadURL).toHaveBeenCalledWith('http://policy.example.com/') })
+    window.webContents.emit('did-navigate', {}, 'http://login.example.com/')
+    expect(window.isDestroyed()).toBe(false)
+    window.webContents.emit('did-navigate', {}, 'http://policy.example.com/')
+    expect(await pending).toBe('returned')
+  } finally {
+    await httpAuth.dispose()
+  }
+})
+
 it('opens only the Feishu login window DevTools on a single F12 keydown', () => {
   void auth.login()
   const preventDefault = vi.fn()

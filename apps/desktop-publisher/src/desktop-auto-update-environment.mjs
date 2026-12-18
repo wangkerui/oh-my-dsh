@@ -128,26 +128,26 @@ export function requiredEnvironmentValue(env, name) {
 }
 
 /**
- * Normalize an HTTPS origin and reject paths or credentials.
+ * Normalize an HTTP(S) origin and reject paths or credentials.
  * @param {string} value - Candidate origin.
  * @param {string} name - Environment variable used in diagnostics.
- * @returns {string} Normalized HTTPS origin without a trailing slash.
+ * @returns {string} Normalized origin without a trailing slash.
  */
-function httpsOrigin(value, name) {
+function updateOrigin(value, name) {
   let parsed
   try {
     parsed = new URL(value)
   }
   catch {
-    throw new Error(`desktop auto-update: ${name} must be an absolute HTTPS origin`)
+    throw new Error(`desktop auto-update: ${name} must be an absolute HTTP(S) origin`)
   }
-  if (parsed.protocol !== 'https:'
+  if ((parsed.protocol !== 'https:' && parsed.protocol !== 'http:')
     || parsed.username !== ''
     || parsed.password !== ''
     || parsed.pathname !== '/'
     || parsed.search !== ''
     || parsed.hash !== '') {
-    throw new Error(`desktop auto-update: ${name} must be an absolute HTTPS origin without a path, credentials, query, or fragment`)
+    throw new Error(`desktop auto-update: ${name} must be an absolute HTTP(S) origin without a path, credentials, query, or fragment`)
   }
   return parsed.origin
 }
@@ -158,7 +158,7 @@ function httpsOrigin(value, name) {
  * @param {NodeJS.Platform} platform - Target Node.js platform.
  * @param {string} arch - Target Node.js architecture.
  * @returns {{ environment: 'test' | 'production', channel: 'nightly' | 'stable' | 'develop', target: 'mac-arm64' | 'mac-x64' | 'win-x64' | 'linux-x64', origin: string, publicUrl: string, keyPrefix: string, binaryKeyPrefix: string }} Resolved updater configuration.
- * @throws {Error} When the test deployment lacks a valid HTTPS origin or a 32-character lowercase hexadecimal release ID.
+ * @throws {Error} When the test deployment lacks a valid HTTP(S) origin or a 32-character lowercase hexadecimal release ID.
  */
 export function resolveDesktopAutoUpdateConfig(env, platform, arch) {
   const channel = resolveDesktopUpdateChannel(env)
@@ -169,7 +169,7 @@ export function resolveDesktopAutoUpdateConfig(env, platform, arch) {
   if (origin === undefined) {
     const { originEnvName } = deployment
     if (originEnvName === undefined) throw new Error('desktop auto-update: selected deployment has no origin')
-    origin = httpsOrigin(requiredEnvironmentValue(env, originEnvName), originEnvName)
+    origin = updateOrigin(requiredEnvironmentValue(env, originEnvName), originEnvName)
   }
   let releasePrefix = 'dsh-desk'
   if (environment === 'test') {
