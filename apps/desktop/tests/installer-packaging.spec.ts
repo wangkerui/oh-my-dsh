@@ -35,7 +35,7 @@ describe('installer preparation preserves application dependencies', () => {
     const { generateAppRunScript } = await import('app-builder-lib/out/targets/appimage/appImageUtil.js')
     const appDir = mkdtempSync(join(tmpdir(), 'dsh-apprun-'))
     try {
-    const launcher = generateAppRunScript({ ExecutableName: 'lepal', DesktopFileName: 'lepal.desktop', ProductFilename: 'LePal', ProductName: 'LePal', ResourceName: 'lepal' })
+      const launcher = generateAppRunScript({ ExecutableName: 'lepal', DesktopFileName: 'lepal.desktop', ProductFilename: 'LePal', ProductName: 'LePal', ResourceName: 'lepal' })
       writeFileSync(join(appDir, 'AppRun'), launcher)
       writeFileSync(join(appDir, 'unshare'), `#!/bin/sh\nexit ${status}\n`, { mode: 0o755 })
       writeFileSync(join(appDir, 'lepal'), '#!/bin/sh\nprintf "%s\\n" "$@"\n', { mode: 0o755 })
@@ -161,8 +161,34 @@ describe('installer preparation preserves application dependencies', () => {
       DSH_DESKTOP_TARGET_PLATFORM: 'win32',
       DSH_DESKTOP_TARGET_ARCH: 'x64',
       DSH_DESKTOP_UNSIGNED: '1',
+      DSH_DESKTOP_UPDATES_DISABLED: '1',
     }, 'win32', 'x64')
     expect(config.artifactName).toBe('lepal-${version}-${os}-${arch}-unsigned.${ext}')
+  })
+
+  it('embeds unsigned Windows update configuration for an HTTP test deployment', async () => {
+    const { createElectronBuilderConfig } = await import('../scripts/electron-builder-config.mjs')
+    const config = createElectronBuilderConfig({
+      DSH_DESKTOP_APP_ID: 'com.example.installer',
+      DSH_DESKTOP_UNSIGNED: '1',
+      DSH_DESKTOP_AUTO_UPDATE_ENV: 'test',
+      DOWNLOAD_TEST_ORIGIN: 'http://updates.example.com',
+      DOWNLOAD_TEST_RELEASE_ID: '0123456789abcdef0123456789abcdef',
+      DSH_DESKTOP_MANDATORY_UPDATE_TEST_ORIGIN: 'http://updates.example.com',
+      DSH_DESKTOP_MANDATORY_UPDATE_CONFIG: JSON.stringify({ allowedAuthOrigins: ['http://login.example.com'] }),
+      DSH_DESKTOP_TARGET_PLATFORM: 'win32',
+      DSH_DESKTOP_TARGET_ARCH: 'x64',
+    }, 'win32', 'x64')
+    expect(config.win).toMatchObject({ forceCodeSigning: false, signtoolOptions: { sign: undefined } })
+    const publish = config.publish
+    if (!Array.isArray(publish)) throw new Error('unsigned Windows update config must publish a generic feed')
+    expect(publish).toHaveLength(1)
+    expect(publish[0]).toMatchObject({ provider: 'generic', channel: 'stable' })
+    expect(publish[0]?.url).toMatch(/^http:\/\/updates\.example\.com\/dsh-desk\//u)
+    expect(config.extraMetadata).toMatchObject({
+      dshMandatoryUpdatePolicy: { origin: 'http://updates.example.com', allowInsecureHttp: true },
+    })
+    expect(config.extraMetadata).not.toHaveProperty('dshDesktopUpdateInstaller')
   })
 
   it('packages every preload entry point the shell loads', async () => {

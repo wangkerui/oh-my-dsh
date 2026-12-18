@@ -13,6 +13,7 @@ import type { DesktopUpdateChannel } from './update-channel.ts'
 import type { DesktopUpdateConfigVersion } from './update-settings.ts'
 import { selectUpdateChannel } from './updates/electron-updater/channel.ts'
 import { discardDesktopUpdate } from './updates/electron-updater/discard.ts'
+import { MacZipUpdater } from './updates/mac-zip/updater.ts'
 
 const { autoUpdater } = electronUpdater
 
@@ -75,7 +76,7 @@ export class DesktopUpdateCoordinator {
       readonly bundledDshVersion?: string
     },
   ) {
-    if (updater === autoUpdater) {
+    if (updater === autoUpdater || updater instanceof MacZipUpdater) {
       // electron-updater omits this internal transport property from its public declarations.
       // Real-Electron qualification exercises the pinned dependency integration.
       const transportOwner = updater as AppUpdater & { httpExecutor: DesktopUpdateHttpExecutor }

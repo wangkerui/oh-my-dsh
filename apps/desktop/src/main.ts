@@ -8,7 +8,7 @@ import { isDesktopUpdateChannel } from './settings-file.ts'
 import type { ProductEventMap, ProductEvent } from '@deepseek-ai/dsh-client-product-analytics/types'
 import { WINDOWS_TITLEBAR_HEIGHT } from './windows-layout.ts'
 import { access, readFile, writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
   app,
@@ -41,6 +41,7 @@ import { desktopUpdateReadyConfirmation, formatDesktopMessage, resolveDesktopLoc
 import type { DesktopMessages } from './locale.ts'
 import { claimDesktopSingleInstance } from './single-instance.ts'
 import { DesktopUpdateCoordinator } from './update-coordinator.ts'
+import { MacZipUpdater } from './updates/mac-zip/updater.ts'
 import { prepareDesktopUpdateWindow } from './update-window.ts'
 import { DesktopCommandManager } from './command-management.ts'
 import { serveWebDocument, forwardWebRequest, removeLegacyHostCookies } from './web-document.ts'
@@ -84,7 +85,10 @@ let shuttingDown = false
 let skipQuitConfirmation = false
 const packagedDesktop = app.isPackaged
 app.setName(packagedDesktop ? 'LePal' : 'LePal Dev')
-if (packagedDesktop) app.setPath('userData', join(app.getPath('appData'), 'LePal'))
+const packagedUserData = packagedDesktop ? process.env.DSH_DESKTOP_USER_DATA_DIR?.trim() : undefined
+const isolatedPackagedUserData = packagedUserData !== undefined && packagedUserData !== ''
+  ? resolve(packagedUserData) : undefined
+if (packagedDesktop) app.setPath('userData', isolatedPackagedUserData ?? join(app.getPath('appData'), 'LePal'))
 let windowsLanguage: string | undefined = readDesktopLocaleCache(app.getPath('userData'))
 /**
  * Whether the backend has reached ready: false until the first ready, back to
@@ -687,6 +691,11 @@ async function main(): Promise<void> {
   let cachedBundledDshVersion: string | undefined
   const readBundledDshVersion = (): string =>
     cachedBundledDshVersion ??= app.isPackaged ? readDesktopRuntime(resources.dsh).release.version : app.getVersion()
+  const updateEngine = process.platform === 'darwin' && !updatesDisabled
+    && typeof manifest === 'object' && manifest !== null
+    && Reflect.get(manifest, 'dshDesktopUpdateInstaller') === 'mac-zip'
+    ? new MacZipUpdater()
+    : undefined
   const updates = new DesktopUpdateCoordinator(
     publishUpdate,
     async () => {
@@ -742,7 +751,7 @@ async function main(): Promise<void> {
       }
       return true
     },
-    undefined, undefined, undefined,
+    updateEngine, undefined, undefined,
     (success, reason) => { void track('desktop_upgrade_download_result', { is_success: success, ...reason === undefined ? {} : { error_reason: reason } }) },
     updateChannel,
     undefined,
@@ -1520,7 +1529,9 @@ async function main(): Promise<void> {
     window.focus()
   }
 
-  if (app.isPackaged || process.env.DSH_DESKTOP_DEV_APP === '1') app.setAsDefaultProtocolClient('lepal')
+  if ((app.isPackaged || process.env.DSH_DESKTOP_DEV_APP === '1') && isolatedPackagedUserData === undefined) {
+    app.setAsDefaultProtocolClient('lepal')
+  }
   app.on('open-url', (event, url) => {
     event.preventDefault()
     if (url === 'lepal://open' || url === 'lepal://open/') focusPrimaryWindow()
