@@ -63,3 +63,15 @@ cp /tmp/pypdf-6.21.4-py3-none-any.whl \
 ```
 
 A reachable but slow download can use a larger `DSH_RESOURCE_DOWNLOAD_TIMEOUT_MS` value in milliseconds. A run that reaches the timeout without creating the cache entry needs the mirror download above; the next run re-verifies the cached bytes and continues.
+
+## electron-builder 7zip tool
+
+When the first full unsigned macOS package reaches the ZIP target, electron-builder downloads `7zip-darwin-arm64.tar.gz` from GitHub. A direct connection can wait 600 seconds and end with `Timeout awaiting 'request' for 600000ms`. Remove the incomplete cache directory and rerun the full command through a domestic mirror:
+
+```sh
+rm -rf "$HOME/Library/Caches/electron-builder/7zip@1.0.0"
+ELECTRON_BUILDER_BINARIES_MIRROR="https://npmmirror.com/mirrors/electron-builder-binaries/" \
+  pnpm run package:desktop:mac:arm64:unsigned -- --build-version <build-version>
+```
+
+The mirror response is verified against the expected SHA-256 and extracted under `~/Library/Caches/electron-builder/7zip@1.0.0/`; later full packages reuse this cache. Alternatively, set `HTTPS_PROXY` and `HTTP_PROXY` to the local proxy for the command. Do not set `ELECTRON_BUILDER_7ZIP_PATH` when validating the built-in download.

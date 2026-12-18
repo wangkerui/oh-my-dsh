@@ -209,6 +209,25 @@ describe('policy deployment and page validation', () => {
     expect(() => resolveDesktopPolicyConfig({ ...deployment, origin: 'http://example.com' }, true)).toThrow('HTTPS')
   })
 
+  it('accepts HTTP origins, pages, and login origins only when explicitly enabled', () => {
+    const config = resolveDesktopPolicyConfig({
+      origin: 'http://policy.example.com',
+      allowedPageOrigins: ['http://downloads.example.com'],
+      allowedAuthOrigins: ['http://login.example.com'],
+      authentication: 'feishu-test',
+      allowInsecureHttp: true,
+    })
+    expect(config).toMatchObject({ origin: 'http://policy.example.com', allowInsecureHttp: true,
+      allowedPageOrigins: ['http://downloads.example.com'],
+      allowedAuthOrigins: ['http://login.example.com'] })
+    expect(desktopPolicyPage('http://downloads.example.com/x', config!.allowedPageOrigins))
+      .toBe('http://downloads.example.com/x')
+    expect(() => resolveDesktopPolicyConfig({
+      ...deployment, origin: 'http://policy.example.com', allowInsecureHttp: false,
+    })).toThrow('HTTPS')
+    expect(() => resolveDesktopPolicyConfig({ ...deployment, allowInsecureHttp: 'yes' })).toThrow('boolean')
+  })
+
   it.each(['https://user:pass@downloads.example.com/x', 'https://downloads.example.com.evil.test', 'file:///a.exe',
     'javascript:alert(1)', 'http://downloads.example.com', 'https://downloads.example.com:9443'])('rejects a disallowed page: %s', (url) => {
     expect(desktopPolicyPage(url, deployment.allowedPageOrigins)).toBeUndefined()

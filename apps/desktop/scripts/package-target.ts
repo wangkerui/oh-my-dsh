@@ -1,7 +1,7 @@
 /** Build one release target with matching Electron and dsh architecture. */
 
 import { spawn } from 'node:child_process'
-import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { parseArgs } from 'node:util'
 import { join, resolve } from 'node:path'
 import {
@@ -356,11 +356,22 @@ async function main(): Promise<void> {
   if (invocation.skipNotarization) {
     process.stdout.write('desktop package: skipping notarization and stapling; internal debugging only, not qualified for distribution or update publishing\n')
   }
-  const environment = (target.platform !== 'win32' && invocation.unsigned)
-    ? localUnsignedPackageEnvironment()
-    : loadDesktopPackageEnvironment(target.platform, process.env, APP_ROOT, {
+  const configuredMacUnsigned = target.platform === 'darwin' && invocation.unsigned
+    && existsSync(join(APP_ROOT, '.env.macos'))
+    ? loadDesktopPackageEnvironment('darwin', process.env, APP_ROOT, {
+      unsigned: true, prepareOnly: invocation.prepareOnly,
+    })
+    : undefined
+  let environment: NodeJS.ProcessEnv
+  if (configuredMacUnsigned?.DSH_DESKTOP_UPDATES_DISABLED === '0') {
+    environment = configuredMacUnsigned
+  } else if (target.platform !== 'win32' && invocation.unsigned) {
+    environment = localUnsignedPackageEnvironment()
+  } else {
+    environment = loadDesktopPackageEnvironment(target.platform, process.env, APP_ROOT, {
       unsigned: invocation.unsigned, prepareOnly: invocation.prepareOnly,
     })
+  }
   const productVersion = packageVersion(join(APP_ROOT, 'package.json'), 'desktop package')
   // Release settings come from the selected configuration files, so the version this run publishes is an
   // argument; the environment variable below only carries it to the child processes that build.

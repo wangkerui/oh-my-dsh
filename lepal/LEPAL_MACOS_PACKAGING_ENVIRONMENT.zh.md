@@ -63,3 +63,15 @@ cp /tmp/pypdf-6.21.4-py3-none-any.whl \
 ```
 
 网络可达但速度较慢时，可用毫秒值放大 `DSH_RESOURCE_DOWNLOAD_TIMEOUT_MS`。如果运行已超时且未生成缓存条目，仍需按上面的方式从镜像补下；下一次运行会重新校验缓存字节并继续。
+
+## electron-builder 7zip 工具
+
+首次对未签名 macOS 包运行完整打包并到达 ZIP 目标时，electron-builder 会从 GitHub 下载 `7zip-darwin-arm64.tar.gz`。直连可能等待 600 秒后以 `Timeout awaiting 'request' for 600000ms` 结束。删除不完整的缓存目录，并通过国内镜像重跑完整命令：
+
+```sh
+rm -rf "$HOME/Library/Caches/electron-builder/7zip@1.0.0"
+ELECTRON_BUILDER_BINARIES_MIRROR="https://npmmirror.com/mirrors/electron-builder-binaries/" \
+  pnpm run package:desktop:mac:arm64:unsigned -- --build-version <build-version>
+```
+
+镜像响应会按预期的 SHA-256 校验并解压到 `~/Library/Caches/electron-builder/7zip@1.0.0/`；后续完整打包会复用该缓存。也可以为这条命令设置指向本机代理的 `HTTPS_PROXY` 和 `HTTP_PROXY`。验证内置下载时不要设置 `ELECTRON_BUILDER_7ZIP_PATH`。

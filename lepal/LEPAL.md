@@ -39,7 +39,7 @@ LePal is pronounced /ˈlə pæl/ (LUH-pal). The startup heading shows the transc
 
 Account routes and account UI remain in the source tree but are disabled in the LePal Web and Desktop composition. Configure model providers later in Settings → Models. The existing credential and account implementations are retained so upstream merges do not need to resolve deleted modules.
 
-Automatic updates are disabled by default: a packaged build carries no update feed, channel, or mandatory-update policy, and the Web update settings are not exposed. A packaging run may opt into the shared updater with the test deployment and an explicit LePal-owned origin, which embeds the mandatory-update policy while an unsigned build still produces no usable feed. Production deployments and upstream DeepSeek origins are rejected. The updater implementation stays dormant until that LePal service exists.
+Automatic updates are disabled by default: a packaged build carries no update feed, channel, or mandatory-update policy, and the Web update settings are not exposed. A packaging run may opt into the shared updater with the test deployment and an explicit LePal-owned HTTP(S) origin, including unsigned Windows and macOS packages; local unsigned defaults keep updates disabled unless the platform release file explicitly sets `DSH_DESKTOP_UPDATES_DISABLED=0`. Unsigned Windows packages use the shared NSIS updater; unsigned macOS packages use a ZIP replacement updater because Squirrel.Mac requires a stable code-signing requirement; signed packages use the shared Electron updater. Production deployments and upstream DeepSeek origins are rejected.
 
 ## P1 product identity
 
@@ -85,6 +85,7 @@ Run the Windows command on Windows. If the packaging host cannot reach GitHub bu
 - [LEPAL_BUILD_CHECK.md](LEPAL_BUILD_CHECK.md) — what `build:check` checks, memory limits, and local verification commands.
 - [LEPAL_DESKTOP_WORKTREE_CACHE.md](LEPAL_DESKTOP_WORKTREE_CACHE.md) — reusing the main worktree's Electron and Desktop pnpm caches.
 - [LEPAL_MACOS_PACKAGING_ENVIRONMENT.md](LEPAL_MACOS_PACKAGING_ENVIRONMENT.md) — macOS host workarounds for C++ headers, Electron archives, and primary-runtime caches.
+- [LEPAL_UPDATE_SERVER.md](LEPAL_UPDATE_SERVER.md) — enabling the shared updater and the internal update server protocol.
 - [LEPAL_UPSTREAM_MERGE.md](LEPAL_UPSTREAM_MERGE.md) — resolving upstream merge conflicts, validation, and PR handoff.
 
 ### Plans and acceptance records

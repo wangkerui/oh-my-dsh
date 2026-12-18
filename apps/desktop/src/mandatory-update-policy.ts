@@ -22,6 +22,7 @@ export interface DesktopPolicyConfig {
   readonly maxBackoffMs: number
   readonly jitter: number
   readonly authentication: 'anonymous' | 'feishu-test'
+  readonly allowInsecureHttp: boolean
 }
 
 /** A known block survives transport and parsing failures, but not a fresh no-force success. */
@@ -38,12 +39,16 @@ function record(value: unknown): Record<string, unknown> | undefined {
   return typeof value === 'object' && value !== null && !Array.isArray(value) ? value as Record<string, unknown> : undefined
 }
 
-function origin(value: unknown, local: boolean): string {
+function origin(value: unknown, allowInsecureHttp: boolean, allowLoopback = false): string {
   if (typeof value !== 'string') throw new Error('desktop policy: origin must be a URL')
   const url = new URL(value)
+  const httpAllowed = url.protocol === 'http:'
+    && (allowInsecureHttp || (allowLoopback && url.hostname === '127.0.0.1'))
   if (url.username !== '' || url.password !== '' || url.pathname !== '/' || url.search !== '' || url.hash !== ''
-    || (url.protocol !== 'https:' && !(local && url.protocol === 'http:' && url.hostname === '127.0.0.1'))) {
-    throw new Error('desktop policy: expected an HTTPS origin without credentials, path, query, or fragment')
+    || (url.protocol !== 'https:' && !httpAllowed)) {
+    throw new Error(allowInsecureHttp
+      ? 'desktop policy: expected an HTTP(S) origin without credentials, path, query, or fragment'
+      : 'desktop policy: expected an HTTPS origin without credentials, path, query, or fragment')
   }
   return url.origin
 }
@@ -71,6 +76,8 @@ export function resolveDesktopPolicyConfig(input: unknown, allowLoopback = false
   const intervalMs = duration('intervalMs', 600_000)
   const maxBackoffMs = duration('maxBackoffMs', 3_600_000)
   const jitter = value.jitter ?? 0.2
+  const allowInsecureHttp = value.allowInsecureHttp ?? false
+  if (typeof allowInsecureHttp !== 'boolean') throw new Error('desktop policy: allowInsecureHttp must be a boolean')
   const authentication = value.authentication ?? 'anonymous'
   if (authentication !== 'anonymous' && authentication !== 'feishu-test') {
     throw new Error('desktop policy: authentication must be anonymous or feishu-test')
@@ -86,24 +93,25 @@ export function resolveDesktopPolicyConfig(input: unknown, allowLoopback = false
     throw new Error('desktop policy: jitter must be in [0, 1] and maxBackoffMs must cover intervalMs')
   }
   return {
-    origin: origin(value.origin, authentication === 'anonymous' && allowLoopback),
-    allowedPageOrigins: value.allowedPageOrigins.map(item => origin(item, false)),
-    allowedAuthOrigins: authentication === 'feishu-test' ? (authOrigins as unknown[]).map(item => origin(item, false)) : [],
-    intervalMs, timeoutMs: duration('timeoutMs', 15_000), maxBackoffMs, jitter, authentication,
+    origin: origin(value.origin, allowInsecureHttp, authentication === 'anonymous' && allowLoopback),
+    allowedPageOrigins: value.allowedPageOrigins.map(item => origin(item, allowInsecureHttp)),
+    allowedAuthOrigins: authentication === 'feishu-test' ? (authOrigins as unknown[]).map(item => origin(item, allowInsecureHttp)) : [],
+    intervalMs, timeoutMs: duration('timeoutMs', 15_000), maxBackoffMs, jitter, authentication, allowInsecureHttp,
   }
 }
 
 /**
  * Validate the fallback page immediately before browser or clipboard use.
  * @param value - Policy-provided page, never an updater feed or shell command.
- * @param allowedOrigins - Exact HTTPS origins from deployment configuration.
+ * @param allowedOrigins - Exact HTTP(S) origins from deployment configuration.
  * @returns Normalized allowed URL, or undefined for a missing/disallowed destination.
  */
 export function desktopPolicyPage(value: unknown, allowedOrigins: readonly string[]): string | undefined {
   if (typeof value !== 'string' || value.length > 2048) return undefined
   let url: URL
   try { url = new URL(value) } catch { return undefined }
-  return url.protocol === 'https:' && url.username === '' && url.password === '' && allowedOrigins.includes(url.origin)
+  return (url.protocol === 'https:' || url.protocol === 'http:') && url.username === '' && url.password === ''
+    && allowedOrigins.includes(url.origin)
     ? url.href : undefined
 }
 
