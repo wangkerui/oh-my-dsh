@@ -90,6 +90,7 @@ jobs:
           LEPAL_AUTO_UPDATE: ${{ inputs.auto_update }}
         run: |
           @'
+          import { createHash } from 'node:crypto'
           import { writeFileSync } from 'node:fs'
 
           function required(name) {
@@ -124,6 +125,7 @@ jobs:
             settings.push(
               'DSH_DESKTOP_AUTO_UPDATE_ENV=test',
               `DOWNLOAD_TEST_ORIGIN=${updateOrigin}`,
+              `DOWNLOAD_TEST_RELEASE_ID=${createHash('sha256').update(`${appId}\n${updateOrigin}`).digest('hex').slice(0, 32)}`,
               `DSH_DESKTOP_MANDATORY_UPDATE_TEST_ORIGIN=${updateOrigin}`,
               `DSH_DESKTOP_MANDATORY_UPDATE_CONFIG='${JSON.stringify({ allowedAuthOrigins: [authOrigin] })}'`,
             )
