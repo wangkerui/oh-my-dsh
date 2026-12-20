@@ -67,6 +67,7 @@ function mountShell({ collapsed = false, width = 300, drawer = false, shortcuts 
   let regionContext: SidebarSectionHookContext | undefined
   let settingsOwner: SidebarSettingsOwnerProps | undefined
   let footerActionOwner: SidebarFooterActionOwnerProps | undefined
+  let afterSettingsOwner: SidebarFooterActionOwnerProps | undefined
   let sessionActionOwner: SidebarSessionActionOwnerProps | undefined
   let sessionActionChildren: ReactNode
   const brandMark = <span data-testid="custom-brand-mark">M</span>
@@ -101,6 +102,10 @@ function mountShell({ collapsed = false, width = 300, drawer = false, shortcuts 
           footerActionOwner = owner
           return <div data-testid="footer-action-seat" data-wide={owner.wide} />
         }
+        if (key === 'sidebar.footer.after-settings') {
+          afterSettingsOwner = owner
+          return <div data-testid="after-settings-seat" data-wide={owner.wide} />
+        }
         if (key === 'sidebar.session.action') {
           sessionActionOwner = owner
           sessionActionChildren = opts?.children
@@ -133,6 +138,10 @@ function mountShell({ collapsed = false, width = 300, drawer = false, shortcuts 
       if (footerActionOwner === undefined) throw new Error('footer action owner not rendered')
       return footerActionOwner
     },
+    afterSettingsOwner: () => {
+      if (afterSettingsOwner === undefined) throw new Error('after-settings owner not rendered')
+      return afterSettingsOwner
+    },
     sessionActionOwner: () => {
       if (sessionActionOwner === undefined) throw new Error('session action owner not rendered')
       return sessionActionOwner
@@ -156,6 +165,7 @@ describe('SidebarRoot shell', () => {
     }
     expect(viewport.contains(screen.getByTestId('settings-seat'))).toBe(false)
     expect(viewport.contains(screen.getByTestId('footer-action-seat'))).toBe(false)
+    expect(viewport.contains(screen.getByTestId('after-settings-seat'))).toBe(false)
   })
 
   it('marks its column while the frame reports that its tracks ease', () => {
@@ -405,7 +415,11 @@ describe('SidebarRoot shell', () => {
     // The settings seat rides the same wide flag (ui-settings renders the row).
     expect(b.settingsOwner().wide).toBe(true)
     expect(b.footerActionOwner().wide).toBe(true)
+    expect(b.afterSettingsOwner().wide).toBe(true)
     expect(b.sessionActionOwner().wide).toBe(true)
+    const settingsSeat = screen.getByTestId('settings-seat')
+    const afterSettingsSeat = screen.getByTestId('after-settings-seat')
+    expect(settingsSeat.compareDocumentPosition(afterSettingsSeat) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     // The HOC layer receives the New-session row content as its children.
     expect(b.sessionActionChildren()).toBeTruthy()
     // Session actions follow New session inside the same row.
@@ -426,6 +440,7 @@ describe('SidebarRoot shell', () => {
     b.rerender({})
     expect(b.regionOwner().wide).toBe(false)
     expect(b.footerActionOwner().wide).toBe(false)
+    expect(b.afterSettingsOwner().wide).toBe(false)
     expect(b.sessionActionOwner().wide).toBe(false)
     expect(screen.getByTestId('region')).toBeTruthy()
     b.regionOwner().expandSidebar()

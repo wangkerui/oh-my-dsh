@@ -11,6 +11,12 @@
 - 设置中新增「知识库配置」页面，可修改 WeKnora 地址、API Key、知识库范围、Agent ID、超时和工具开关；测试连接后保存立即生效。
 - 内置 WeKnora 插件行读取 `WEKNORA_*` 环境变量，页面保存的配置写入 profile 补丁。
 
+### 账号登录（新）
+
+- 侧边栏设置入口下方新增“登录”，打开 LePal 自有账号对话框；桌面应用通过系统默认浏览器登录自建 `lepal-auth-server`，登录完成后本地界面自动更新。
+- 支持在认证服务上自助注册、保持浏览器会话、刷新与撤销令牌；LePal 本地保存账号授权，浏览器界面不接触密码或令牌。
+- 认证服务地址通过 `LEPAL_AUTH_SERVER_URL` 配置，默认连接本机 `http://127.0.0.1:4400`；模型供应商配置保持独立。
+
 ### 会话反馈接入自有服务（新）
 
 - 设置 `LEPAL_FEEDBACK_SERVER_URL` 后，显式提交的会话反馈及对应规范会话前缀可上传到自建的 `lepal-feedback-server`（OTLP/HTTP 收集端）；`LEPAL_FEEDBACK_SERVER_TOKEN` 可携带 Bearer 凭据。
