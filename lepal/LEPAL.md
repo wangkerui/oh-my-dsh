@@ -43,7 +43,7 @@ LePal 读作 /ˈlə pæl/（LUH-pal）。启动页主标题内联展示该音标
 
 模型身份是 LePal：系统提示词和运行时上下文使用 LePal 名称；在描述继承实现时仍如实说明引擎是 DeepSeek Harness。Desktop 设置页的版本来自 `app.getVersion()`；LePal 不单独发布产品版本。
 
-上游产品分析和会话反馈遥测在 Desktop 与 Web composition 中默认关闭，`lepal` CLI 启动器也默认关闭。实现和配置仍保留在源码中，供后续接入 LePal 自有收集端。
+产品分析和会话反馈遥测在 Desktop 与 Web composition 中默认关闭，`lepal` CLI 启动器也默认关闭。显式设置 `LEPAL_FEEDBACK_SERVER_URL` 后，LePal 会以仅反馈模式上传到你控制的收集端，例如配套的 `lepal-feedback-server`；`LEPAL_FEEDBACK_SERVER_TOKEN` 用于提供可选的 Bearer 凭据。任何非空的 `DSH_TELEMETRY_DISABLED` 仍是强制关闭开关，产品分析保持关闭。上传内容见 [LEPAL_PRIVACY.md](LEPAL_PRIVACY.md#产品分析和会话反馈遥测)。
 
 `packages/client/ui-lepal-*` 下的 LePal 专属 Client 包随 LePal 应用分发。
 

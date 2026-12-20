@@ -19,12 +19,26 @@
     personaPrefix: >-
       You are a coding agent powered by the {{model}} model.
 
-# LePal ships with upstream session telemetry disabled. The implementation and
-# its batching configuration stay in the tree so a LePal-owned collector can be
-# enabled later without restoring code.
+# LePal ships with upstream session telemetry disabled. An explicit
+# LEPAL_FEEDBACK_SERVER_URL opts into FEEDBACK_ONLY uploads to that collector;
+# LEPAL_FEEDBACK_SERVER_TOKEN adds its bearer credential. An unset or blank URL
+# keeps the mode DISABLED. The launcher still honors any non-empty
+# DSH_TELEMETRY_DISABLED as a hard opt-out.
 - id: session-telemetry-otel
   config:
-    mode: DISABLED
+    mode: !!js "process.env.LEPAL_FEEDBACK_SERVER_URL?.trim() ? 'FEEDBACK_ONLY' : 'DISABLED'"
+    shutdownTimeoutMillis: 5000
+    maxRequestBytes: 4000000
+    exporter:
+      url: !!js "process.env.LEPAL_FEEDBACK_SERVER_URL?.trim() || ''"
+      compression: gzip
+      timeoutMillis: 5000
+      headers: !!js "process.env.LEPAL_FEEDBACK_SERVER_TOKEN?.trim() ? { authorization: 'Bearer ' + process.env.LEPAL_FEEDBACK_SERVER_TOKEN.trim() } : {}"
+    processor:
+      scheduledDelayMillis: 1000
+      maxQueueSize: 2048
+      maxExportBatchSize: 2048
+      exportTimeoutMillis: 5000
 
 # LePal starts without an account or credential flow. The API-key provider stays
 # available for later configuration in Models; the browser account route and its

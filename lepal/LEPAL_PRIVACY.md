@@ -12,14 +12,11 @@ LePal 默认把 home 放在 `~/.lepal`，其中包含 Session、工作区记录�
 
 ## 产品分析和会话反馈遥测
 
-上游的产品分析和会话反馈遥测实现仍保留在源码中，但 LePal Desktop 和 Web composition 默认关闭：
+LePal Desktop 和 Web composition 中的产品分析保持关闭：`desktop-product-telemetry` 与 `product-analytics` 均不启用。`session-telemetry-otel` 行默认使用 `DISABLED` 模式，并且绝不会回退到上游 DeepSeek 收集端。
 
-- `desktop-product-telemetry` 和 `product-analytics` 处于禁用状态。
-- `session-telemetry-otel` 使用 `DISABLED` 模式。
+显式设置 `LEPAL_FEEDBACK_SERVER_URL` 后，LePal 会以 `FEEDBACK_ONLY` 模式上传到你指定的收集端，例如配套 `lepal-feedback-server` 的 `http://127.0.0.1:4318/v1/logs`。设置 `LEPAL_FEEDBACK_SERVER_TOKEN` 时，该令牌会作为 Bearer 凭据发送给收集端。每次显式提交反馈会让截至该反馈事件的规范 Session 前缀上传到已配置的收集端，其中包含对话、工具调用与结果、已捕获事件中的文件内容、Session 工作目录、主机环境信息、匿名用户 id 和应用版本。LePal 未挂载脱敏规则，因此只应配置你控制并信任的收集端。
 
-当前没有配置 LePal 自有收集端。以后启用任一链路都需要显式修改 composition 并记录 endpoint；LePal 不启用、也不记录上游 DeepSeek 收集端。
-
-`lepal` CLI 启动器同样默认关闭会话遥测；只有显式把 `DSH_TELEMETRY_DISABLED` 设为空值才会重新启用。
+设置 `LEPAL_FEEDBACK_SERVER_URL` 也会解除 `lepal` CLI 启动器默认的遥测关闭开关。任何显式且非空的 `DSH_TELEMETRY_DISABLED` 仍然优先，即使已配置收集端 URL 也会禁用该行；URL 未设置或为空白时保持上传关闭。产品分析在任何情况下都保持关闭。
 
 ## 反馈入口
 
