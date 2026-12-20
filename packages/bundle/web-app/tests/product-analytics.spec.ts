@@ -1,5 +1,5 @@
 import OTel from '@deepseek-ai/dsh-otel'
-/** LePal's disabled upstream analytics default and the bounded collector path a deployment can enable. */
+/** LePal's disabled upstream analytics default and its explicit collector configuration paths. */
 import { createServer } from 'node:http'
 import { once } from 'node:events'
 import { fileURLToPath } from 'node:url'
@@ -33,7 +33,65 @@ it('ships upstream product and session analytics disabled for LePal', () => {
     serviceName: 'lepal-desktop',
   })
   expect(rows.find(row => row.id === 'product-analytics')?.config).toMatchObject({ enabled: false })
-  expect(patches.find(row => row.id === 'session-telemetry-otel')?.config).toMatchObject({ mode: 'DISABLED' })
+  expect(patches.find(row => row.id === 'session-telemetry-otel')?.config).toMatchObject({
+    shutdownTimeoutMillis: 5_000,
+    maxRequestBytes: 4_000_000,
+    exporter: { compression: 'gzip', timeoutMillis: 5_000 },
+    processor: {
+      scheduledDelayMillis: 1_000,
+      maxQueueSize: 2_048,
+      maxExportBatchSize: 2_048,
+      exportTimeoutMillis: 5_000,
+    },
+  })
+})
+
+it.each([
+  { url: undefined, token: undefined, mode: 'DISABLED', exporterUrl: '', authorization: undefined },
+  { url: '   ', token: undefined, mode: 'DISABLED', exporterUrl: '', authorization: undefined },
+  {
+    url: 'http://127.0.0.1:4318/v1/logs',
+    token: undefined,
+    mode: 'FEEDBACK_ONLY',
+    exporterUrl: 'http://127.0.0.1:4318/v1/logs',
+    authorization: undefined,
+  },
+  {
+    url: 'https://feedback.example.com/v1/logs',
+    token: 'feedback-secret',
+    mode: 'FEEDBACK_ONLY',
+    exporterUrl: 'https://feedback.example.com/v1/logs',
+    authorization: 'Bearer feedback-secret',
+  },
+])('configures LePal feedback uploads only from an explicit collector URL ($mode, token=$token)', async ({
+  url, token, mode, exporterUrl, authorization,
+}) => {
+  vi.stubEnv('LEPAL_FEEDBACK_SERVER_URL', url)
+  vi.stubEnv('LEPAL_FEEDBACK_SERVER_TOKEN', token)
+  const row = patchRows().find(patch => patch.id === 'session-telemetry-otel')
+  expect(row?.name).toBeUndefined()
+  let captured: Record<string, unknown> | undefined
+  function CaptureConfig(_ctx: unknown, config: Record<string, unknown>): void { captured = config }
+  const ctx = new Context()
+  onTestFinished(() => ctx.fiber.dispose())
+  ctx.baseUrl = 'file:///'
+  await ctx.plugin(Loader).await()
+  ctx.loader.builtins.feedbackTelemetry = CaptureConfig as never
+  await ctx.loader.root.update([{
+    id: 'session-telemetry-otel',
+    name: 'cordis:feedbackTelemetry',
+    config: row?.config,
+  }])
+  await ctx.loader.await()
+  expect(captured).toMatchObject({
+    mode,
+    exporter: {
+      url: exporterUrl,
+      compression: 'gzip',
+      ...authorization === undefined ? { headers: {} } : { headers: { authorization } },
+    },
+    processor: { scheduledDelayMillis: 1_000 },
+  })
 })
 
 it('collects selected events and bounds shutdown when a deployment enables analytics', async () => {

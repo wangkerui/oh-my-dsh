@@ -11,6 +11,11 @@
 - 设置中新增「知识库配置」页面，可修改 WeKnora 地址、API Key、知识库范围、Agent ID、超时和工具开关；测试连接后保存立即生效。
 - 内置 WeKnora 插件行读取 `WEKNORA_*` 环境变量，页面保存的配置写入 profile 补丁。
 
+### 会话反馈接入自有服务（新）
+
+- 设置 `LEPAL_FEEDBACK_SERVER_URL` 后，显式提交的会话反馈及对应规范会话前缀可上传到自建的 `lepal-feedback-server`（OTLP/HTTP 收集端）；`LEPAL_FEEDBACK_SERVER_TOKEN` 可携带 Bearer 凭据。
+- 默认仍关闭；`DSH_TELEMETRY_DISABLED` 仍可强制关闭，产品分析不由该配置启用。
+
 ## 0.2.1
 
 发布日期：2026-12-08 　基线：DeepSeek Harness `0.2.2-rc.5`（首个 LePal 稳定版）

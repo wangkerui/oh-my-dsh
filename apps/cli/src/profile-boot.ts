@@ -36,6 +36,7 @@ import { installProxyFromEnvironment } from '@deepseek-ai/dsh-http-proxy'
 import { DSH_LAUNCH_ENVIRONMENT_KEY, type LaunchEnvironmentSnapshot } from '@deepseek-ai/dsh-launch-environment'
 import { provideCmdline, type AppReady } from '@deepseek-ai/dsh-cmdline'
 import { createProcessShutdown, type ProcessShutdown } from './process-shutdown.ts'
+import { resolveLePalTelemetryDisabledEnv } from './lepal-telemetry.ts'
 
 const NAME = 'lepal'
 
@@ -331,8 +332,7 @@ export async function runProfile(options: RunProfileOptions): Promise<{ ctx: Con
       startedBundles: composed.profile.layers.map(layer => layer.packageName),
       cwd: process.cwd(), home: resolveDshHome(),
       overlayPaths: composed.overlayPaths,
-      // LePal disables upstream telemetry by default; an explicitly empty value opts back in.
-      telemetryDisabledEnv: process.env.DSH_TELEMETRY_DISABLED ?? '1',
+      telemetryDisabledEnv: resolveLePalTelemetryDisabledEnv(process.env),
     }
     const ctx = await boot(NAME, rootConfig, readProfilePatches(NAME, profileContext, composed.profile), async (hostCtx) => {
       app.current = hostCtx
