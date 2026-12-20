@@ -1,43 +1,41 @@
-# LePal build and type-check workflow
+# LePal 构建与类型检查流程
 
-English | [中文](LEPAL_BUILD_CHECK.zh.md)
+`pnpm run build:check` 对仓库级的测试与脚本程序做类型检查，不构建包。本文记录它的执行内容、在内存受限主机上可能耗尽资源的原因，以及本地验证使用的命令。它补充[上游开发指南](../docs/development.zh.md#typescript-项目布局)；编译器实现和构建布局以上游指南为准。
 
-`pnpm run build:check` type-checks the repository-wide test and script programs without building packages. This page records what it runs, why it can exhaust a memory-constrained host, and the commands used for local verification. It supplements [the upstream development guide](../docs/development.md#typescript-project-layout); the upstream guide remains the authority for compiler implementations and the build layout.
+## build:check 执行什么
 
-## What build:check runs
-
-`pnpm run build:check` starts `tsx scripts/build.ts --scope check`, which runs two gates concurrently:
+`pnpm run build:check` 启动 `tsx scripts/build.ts --scope check`，并行运行两个 gate：
 
 ```text
 tsc -p tsconfig.host.json
 tsc -p tsconfig.client.json
 ```
 
-Each tsconfig is an aggregate program for the repository's tests, e2e tests, scripts, benchmarks, and snapshots. In the current workspace the Host program contains about 9,900 files and the Client program about 4,000. The command does not restrict the check to the changed package.
+两份 tsconfig 都是仓库级 aggregate 程序，覆盖测试、e2e 测试、脚本、benchmark 和快照。当前工作区中 Host 程序约 9,900 个文件，Client 程序约 4,000 个文件。该命令不会把检查范围限制在改动的包内。
 
-Project mode (`-p`) reads the package declarations already emitted under each package's `lib/types/` and never compiles a project reference. `build:check` neither detects nor rebuilds missing or stale `build:artifacts` output; missing declarations appear as compiler errors. Run `pnpm run build:artifacts` first, or use `pnpm run build`, which schedules artifacts and both aggregate checks in one dependency graph.
+project 模式（`-p`）读取各包已经输出到 `lib/types/` 的声明，不编译任何 project reference。`build:check` 既不检测也不重建缺失或过期的 `build:artifacts` 产物；声明缺失会表现为编译错误。先运行 `pnpm run build:artifacts`，或者使用 `pnpm run build`，把产物构建和两个 aggregate 检查放进同一个依赖图。
 
-TypeScript's incremental state only shortens a check when the compiler, configuration, declarations, and source files are unchanged. Adding or removing packages, changing project references, rebuilding artifacts, or switching compilers can invalidate the state and force a full check. The compiler prints no per-file progress; a long silent period is normal.
+只有编译器、配置、声明和源文件都未变化时，TypeScript 的增量状态才会缩短检查时间。增删包、修改 project reference、重建产物或切换编译器都可能使状态失效，触发完整检查。编译器不输出逐文件进度；长时间没有输出属于正常现象。
 
-## Why it can appear to hang
+## 为什么看起来像卡住
 
-The default compiler is `typescript6`, the JavaScript `tsc`, started with `--max-old-space-size=8192` for each compiler process. The Host and Client aggregate checks run concurrently by default. The [upstream compiler notes](../docs/development.md#typescript-project-layout) measure cold `typecheck` and `build` peaks at 8–12 GiB for `typescript6`, about 13 GiB for `typescript7`, and 4.5–7 GiB for `tsrs`. On an 8 GB host, two concurrent TypeScript 6 programs can exceed available memory; the system can swap, the run slows sharply, and the process may be killed. The absence of compiler output makes that state look like a hang.
+默认编译器是 JavaScript 实现的 `typescript6`，每个编译器进程以 `--max-old-space-size=8192` 启动。Host 与 Client 两个 aggregate 检查默认并发执行。[上游编译器说明](../docs/development.zh.md#typescript-项目布局)给出的冷 `typecheck` 和 `build` 峰值为：`typescript6` 8–12 GiB，`typescript7` 约 13 GiB，`tsrs` 4.5–7 GiB。在 8 GB 主机上，两个并发的 TypeScript 6 程序可能超过可用内存，系统可能进入 swap，运行速度急剧下降，进程还可能被系统杀掉。由于编译器没有输出，这种状态看起来像卡死。
 
-A new package also shows up here: until `build:artifacts` runs, its `lib/` directory is absent. The WeKnora configuration page package (`packages/client/ui-lepal-weknora-config`) was in that state after its merge, so a `build:check` run before rebuilding artifacts could not check it against current declarations.
+新加入的包也会在这里暴露：`build:artifacts` 运行前它没有 `lib/` 目录。WeKnora 配置页包（`packages/client/ui-lepal-weknora-config`）合并后正处于该状态，因此重建产物前运行 `build:check` 无法按当前声明检查它。
 
-## Recommended commands
+## 推荐命令
 
-After changing package sources, rebuild declarations and check with a native compiler:
+修改包源码后，先重建声明，再用原生编译器检查：
 
 ```sh
 pnpm run build:artifacts
 DSH_TYPESCRIPT_COMPILER=tsrs pnpm run build:check
 ```
 
-`tsrs` is the Rust port with the lowest memory use. `DSH_EXPERIMENTAL_TYPESCRIPT_COMPILER=1` selects `tsrs` on a local machine and `typescript7` in CI. On a host that still runs short of memory, serialize the two checks:
+`tsrs` 是内存占用最低的 Rust 移植版本。`DSH_EXPERIMENTAL_TYPESCRIPT_COMPILER=1` 在本地选择 `tsrs`，在 CI 选择 `typescript7`。如果主机内存仍然吃紧，让两个检查串行执行：
 
 ```sh
 DSH_GATE_CONCURRENCY=1 pnpm run build:check
 ```
 
-For complete verification, run `pnpm run build`. For ordinary iteration on one package, use that package's tests and compiler configuration, and reserve repository-wide `build:check` or `build` for shared changes and completion.
+完整验证使用 `pnpm run build`。日常修改单个包时，使用该包自己的测试和编译配置；仓库级 `build:check` 或 `build` 留给共享代码改动和收尾验证。

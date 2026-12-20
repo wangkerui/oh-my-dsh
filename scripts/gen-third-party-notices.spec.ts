@@ -47,7 +47,7 @@ describe('THIRD_PARTY_NOTICES.md', () => {
     expect(generated).not.toContain('`@wxg-prc-cpg/dsh-weknora`')
     const lepalNotices = readFileSync(resolve(root, 'lepal/LEPAL_THIRD_PARTY_NOTICES.md'), 'utf8')
     expect(lepalNotices).toContain('`@wxg-prc-cpg/dsh-weknora`')
-    expect(lepalNotices).toContain('License: MIT')
+    expect(lepalNotices).toContain('许可：MIT')
     expect(readFileSync(resolve(root, 'THIRD_PARTY_NOTICES.md'), 'utf8'), 'stale notices — run `pnpm run gen-third-party-notices`').toBe(generated)
   })
 })
