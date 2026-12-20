@@ -59,7 +59,7 @@ describe('desktop macOS release signature', () => {
       'com.apple.security.cs.disable-library-validation', 'com.apple.security.device.audio-input']) {
       expect(entitlements).toContain(`<key>${key}</key>\n    <true/>`)
     }
-    expect(config.extraResources).toHaveLength(2)
+    expect(config.extraResources).toHaveLength(8)
     expect(config.extraResources[0]?.to).toBe('runtime')
     expect(portablePath(config.extraResources[0]?.from ?? '')).toContain('/.desktop-build/targets/mac-arm64/runtime')
     const [dshFiles, dshNodeModules] = config.files.slice(-2)
@@ -147,6 +147,7 @@ describe('desktop macOS release signature', () => {
       DSH_DESKTOP_MANDATORY_UPDATE_CONFIG: JSON.stringify({ allowedAuthOrigins: ['https://login.example.com'] }),
       DSH_DESKTOP_TARGET_PLATFORM: 'win32',
       DSH_DESKTOP_UNSIGNED: '1',
+      DSH_DESKTOP_UPDATES_DISABLED: '1',
     }, 'win32', 'x64')
     expect(portablePath(config.directories.output)).toContain('/targets/win-x64/unsigned-artifacts')
     expect(portablePath(config.nsis.include)).toMatch(/\/scripts\/installer\.nsh$/u)
@@ -161,6 +162,7 @@ describe('desktop macOS release signature', () => {
     const config = createElectronBuilderConfig({
       DSH_DESKTOP_APP_ID: RELEASE_ENVIRONMENT.DSH_DESKTOP_APP_ID,
       DSH_DESKTOP_UNSIGNED: '1',
+      DSH_DESKTOP_UPDATES_DISABLED: '1',
     }, 'darwin', arch)
     expect(portablePath(config.directories.output)).toContain(`/targets/mac-${arch}/unsigned-artifacts`)
     expect(config.artifactName).toBe('lepal-${version}-${os}-${arch}-unsigned.${ext}')
@@ -172,11 +174,22 @@ describe('desktop macOS release signature', () => {
     expect(config.artifactBuildCompleted({ file: '/tmp/local-unsigned.dmg' })).toBeUndefined()
   })
 
-  it('omits mandatory-update policy from local macOS builds even when release settings are supplied', async () => {
+  it('builds local macOS unsigned updates only when the file explicitly enables updates', async () => {
     const { createElectronBuilderConfig } = await import('../scripts/electron-builder-config.mjs')
-    const config = createElectronBuilderConfig({ ...RELEASE_ENVIRONMENT, DSH_DESKTOP_UNSIGNED: '1' }, 'darwin', 'arm64')
-    expect(config.extraMetadata).not.toHaveProperty('dshMandatoryUpdatePolicy')
-    expect(config.publish).toBeNull()
+    const disabled = createElectronBuilderConfig({
+      ...RELEASE_ENVIRONMENT, DSH_DESKTOP_UNSIGNED: '1', DSH_DESKTOP_UPDATES_DISABLED: '1',
+    }, 'darwin', 'arm64')
+    expect(disabled.extraMetadata).not.toHaveProperty('dshMandatoryUpdatePolicy')
+    expect(disabled.publish).toBeNull()
+    const enabled = createElectronBuilderConfig({
+      ...RELEASE_ENVIRONMENT, DSH_DESKTOP_UNSIGNED: '1', DSH_DESKTOP_UPDATES_DISABLED: '0',
+    }, 'darwin', 'arm64')
+    expect(enabled.extraMetadata).toMatchObject({
+      dshMandatoryUpdatePolicy: { authentication: 'feishu-test', allowInsecureHttp: true },
+      dshDesktopUpdateInstaller: 'mac-zip',
+    })
+    expect(enabled.mac).toMatchObject({ target: ['dmg', 'zip'] })
+    expect(enabled.publish).toMatchObject([{ provider: 'generic', url: expect.stringContaining('/mac-arm64/') }])
   })
 
   it('rejects malformed signing modes', async () => {

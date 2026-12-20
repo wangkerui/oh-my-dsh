@@ -3,13 +3,15 @@ name: Package LePal Desktop · Windows · x64
 # Internal, unsigned LePal Windows desktop builds on GitHub-hosted runners.
 #
 # The default mode packages with updates disabled, which is the P0 product
-# behavior. Set auto_update=true to embed the shared updater's mandatory-update
-# policy against an explicit LePal-owned test origin; an unsigned build never
-# produces a usable update feed. The fixed production deployment and upstream
-# DeepSeek origins are rejected by the packaging preflight.
+# behavior. Set auto_update=true to embed the shared updater's feed and
+# mandatory-update policy against explicit LePal-owned HTTP(S) test origins.
+# The fixed production deployment and upstream DeepSeek origins are rejected by
+# the packaging preflight.
 #
 # This workflow is not a release path: it does not sign installers and it
 # creates no release tag, update feed, or retained package inventory.
+# The uploaded artifact contains the unsigned installer, its generated
+# .blockmap file, and the SHA256SUMS manifest.
 #
 # Dispatch exists only while this file is on the default branch. Point
 # source_ref at the branch that carries the LePal changes until they land there.
@@ -86,11 +88,11 @@ jobs:
         env:
           LEPAL_APP_ID: ${{ vars.LEPAL_APP_ID }}
           LEPAL_UPDATE_ORIGIN: ${{ vars.LEPAL_UPDATE_ORIGIN }}
+          LEPAL_UPDATE_RELEASE_ID: ${{ vars.LEPAL_UPDATE_RELEASE_ID }}
           LEPAL_AUTH_ORIGIN: ${{ vars.LEPAL_AUTH_ORIGIN }}
           LEPAL_AUTO_UPDATE: ${{ inputs.auto_update }}
         run: |
           @'
-          import { createHash } from 'node:crypto'
           import { writeFileSync } from 'node:fs'
 
           function required(name) {
@@ -99,16 +101,17 @@ jobs:
             return value
           }
 
-          function httpsOrigin(name) {
+          function serviceOrigin(name) {
             const value = required(name)
             let url
             try {
               url = new URL(value)
             } catch {
-              throw new Error(`${name} must be an HTTPS origin`)
+              throw new Error(`${name} must be an HTTP(S) origin`)
             }
-            if (url.protocol !== 'https:' || url.username || url.password || url.pathname !== '/' || url.search || url.hash) {
-              throw new Error(`${name} must be an HTTPS origin without credentials, path, query, or fragment`)
+            if ((url.protocol !== 'https:' && url.protocol !== 'http:')
+              || url.username || url.password || url.pathname !== '/' || url.search || url.hash) {
+              throw new Error(`${name} must be an HTTP(S) origin without credentials, path, query, or fragment`)
             }
             return url.origin
           }
@@ -120,12 +123,16 @@ jobs:
           const settings = [`DSH_DESKTOP_APP_ID=${appId}`]
           let mode
           if (process.env.LEPAL_AUTO_UPDATE === 'true') {
-            const updateOrigin = httpsOrigin('LEPAL_UPDATE_ORIGIN')
-            const authOrigin = httpsOrigin('LEPAL_AUTH_ORIGIN')
+            const updateOrigin = serviceOrigin('LEPAL_UPDATE_ORIGIN')
+            const authOrigin = serviceOrigin('LEPAL_AUTH_ORIGIN')
+            const releaseId = required('LEPAL_UPDATE_RELEASE_ID')
+            if (!/^[a-f0-9]{32}$/u.test(releaseId)) {
+              throw new Error('LEPAL_UPDATE_RELEASE_ID must contain 32 lowercase hexadecimal characters')
+            }
             settings.push(
               'DSH_DESKTOP_AUTO_UPDATE_ENV=test',
               `DOWNLOAD_TEST_ORIGIN=${updateOrigin}`,
-              `DOWNLOAD_TEST_RELEASE_ID=${createHash('sha256').update(`${appId}\n${updateOrigin}`).digest('hex').slice(0, 32)}`,
+              `DOWNLOAD_TEST_RELEASE_ID=${releaseId}`,
               `DSH_DESKTOP_MANDATORY_UPDATE_TEST_ORIGIN=${updateOrigin}`,
               `DSH_DESKTOP_MANDATORY_UPDATE_CONFIG='${JSON.stringify({ allowedAuthOrigins: [authOrigin] })}'`,
             )
@@ -178,11 +185,35 @@ jobs:
           $packageArgs = @('run', 'package:desktop:win:x64', '--unsigned', '--build-version', $env:PACKAGE_VERSION)
           pnpm @packageArgs
           exit $LASTEXITCODE
-      - name: Upload lepal Windows installer
+      - name: Verify installer artifacts and write SHA256SUMS
+        run: |
+          $artifactDirectory = Join-Path $env:GITHUB_WORKSPACE 'apps/desktop/.desktop-build/targets/win-x64/unsigned-artifacts'
+          $installers = @(Get-ChildItem -LiteralPath $artifactDirectory -Filter '*.exe' -File)
+          $blockmaps = @(Get-ChildItem -LiteralPath $artifactDirectory -Filter '*.blockmap' -File)
+          if ($installers.Count -eq 0) { throw 'No unsigned Windows installer was produced' }
+          if ($blockmaps.Count -eq 0) { throw 'No Windows installer blockmap was produced' }
+          foreach ($installer in $installers) {
+            $blockmap = "$($installer.FullName).blockmap"
+            if (-not (Test-Path -LiteralPath $blockmap -PathType Leaf)) { throw "Missing blockmap for $($installer.Name)" }
+            if ((Get-Item -LiteralPath $blockmap).Length -eq 0) { throw "Blockmap is empty for $($installer.Name)" }
+          }
+          $artifacts = @($installers + $blockmaps)
+          $artifacts = @($artifacts | Sort-Object Name)
+          $manifestLines = foreach ($artifact in $artifacts) {
+            $hash = (Get-FileHash -LiteralPath $artifact.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+            "$hash  $($artifact.Name)"
+          }
+          $manifest = Join-Path $artifactDirectory 'SHA256SUMS'
+          [System.IO.File]::WriteAllText($manifest, ($manifestLines -join "`n") + "`n", [System.Text.Encoding]::ASCII)
+          Get-Content -LiteralPath $manifest
+      - name: Upload lepal Windows installer, blockmap, and SHA256SUMS
         uses: actions/upload-artifact@v7.0.1
         with:
           name: lepal-windows-x64-unsigned-${{ steps.settings.outputs.version }}-${{ github.run_id }}-${{ github.run_attempt }}
-          path: apps/desktop/.desktop-build/targets/win-x64/unsigned-artifacts/*.exe
+          path: |
+            apps/desktop/.desktop-build/targets/win-x64/unsigned-artifacts/*.exe
+            apps/desktop/.desktop-build/targets/win-x64/unsigned-artifacts/*.blockmap
+            apps/desktop/.desktop-build/targets/win-x64/unsigned-artifacts/SHA256SUMS
           if-no-files-found: error
           compression-level: 0
           retention-days: 14
@@ -207,8 +238,14 @@ jobs:
         run: |
           $artifactDirectory = Join-Path $env:GITHUB_WORKSPACE 'apps/desktop/.desktop-build/targets/win-x64/unsigned-artifacts'
           $installers = @(Get-ChildItem -LiteralPath $artifactDirectory -Filter '*.exe' -File)
+          $blockmaps = @(Get-ChildItem -LiteralPath $artifactDirectory -Filter '*.blockmap' -File)
           if ($installers.Count -eq 0) { throw 'No unsigned Windows installer was produced' }
-          $updateMode = if ($env:AUTO_UPDATE -eq 'true') { 'LePal test service configuration (unsigned, no usable feed)' } else { 'updates disabled' }
+          if ($blockmaps.Count -eq 0) { throw 'No Windows installer blockmap was produced' }
+          $manifest = Join-Path $artifactDirectory 'SHA256SUMS'
+          if (-not (Test-Path -LiteralPath $manifest -PathType Leaf)) { throw 'No SHA256SUMS manifest was produced' }
+          $artifacts = @($installers + $blockmaps)
+          $artifacts = @($artifacts | Sort-Object Name)
+          $updateMode = if ($env:AUTO_UPDATE -eq 'true') { 'LePal test service configuration (unsigned, feed-enabled)' } else { 'updates disabled' }
           $lines = @(
             '## lepal Windows x64 unsigned build',
             '',
@@ -218,12 +255,12 @@ jobs:
             "- Update mode: $updateMode",
             "- Commit: $env:GITHUB_SHA",
             '',
-            'Download the installer from the Artifacts section of this run. Retention: 14 days.',
+            'Download the installer, blockmap, and SHA256SUMS from the Artifacts section of this run. Retention: 14 days.',
             ''
           )
-          foreach ($installer in $installers) {
-            $hash = (Get-FileHash -LiteralPath $installer.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
-            $lines += "- $($installer.FullName) ($($installer.Length) bytes; SHA-256: $hash)"
+          foreach ($artifact in $artifacts) {
+            $hash = (Get-FileHash -LiteralPath $artifact.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+            $lines += "- $($artifact.FullName) ($($artifact.Length) bytes; SHA-256: $hash)"
           }
           Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Value $lines
-          $installers | Select-Object FullName, Length
+          $artifacts | Select-Object FullName, Length

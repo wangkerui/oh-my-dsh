@@ -126,10 +126,10 @@ function requireReadableFile(environment, name) {
 function requireLePalServiceOrigin(value, name) {
   let url
   try { url = new URL(value) }
-  catch { throw new Error(`desktop package: ${name} must be an absolute HTTPS origin`) }
-  if (url.protocol !== 'https:' || url.username !== '' || url.password !== '' || url.pathname !== '/'
+  catch { throw new Error(`desktop package: ${name} must be an absolute HTTP(S) origin`) }
+  if ((url.protocol !== 'https:' && url.protocol !== 'http:') || url.username !== '' || url.password !== '' || url.pathname !== '/'
     || url.search !== '' || url.hash !== '') {
-    throw new Error(`desktop package: ${name} must be an HTTPS origin without credentials, path, query, or fragment`)
+    throw new Error(`desktop package: ${name} must be an HTTP(S) origin without credentials, path, query, or fragment`)
   }
   if (url.hostname === 'deepseek.com' || url.hostname.endsWith('.deepseek.com')) {
     throw new Error(`desktop package: ${name} must name a LePal-owned origin, not the upstream DeepSeek service`)
@@ -178,15 +178,15 @@ export function validateDesktopPackageEnvironment(environment, target, options =
     }
     return
   }
-  if (!updatesDisabled && (target.platform !== 'darwin' || !options.unsigned)) resolveDesktopPolicyEnvironment(environment)
+  if (!updatesDisabled) resolveDesktopPolicyEnvironment(environment)
   if (appId === LEPAL_APP_ID && !options.unsigned && !options.prepareOnly
     && (environment.DSH_DESKTOP_PUBLISHER_NAME === undefined || environment.DSH_DESKTOP_PUBLISHER_NAME.trim() === '')) {
     throw new Error('desktop package: signed LePal builds require DSH_DESKTOP_PUBLISHER_NAME')
   }
   if (target.platform === 'darwin') resolveMacOSPackageSettings(environment)
   else resolveWindowsPackageSettings(environment)
-  if (options.unsigned) return
   if (!options.prepareOnly && !updatesDisabled) resolveDesktopAutoUpdateConfig(environment, target.platform, target.arch)
+  if (options.unsigned) return
   if (target.platform === 'win32') {
     if (!options.prepareOnly) createWindowsTokenSigner({
       certificateFile: environment.DSH_DESKTOP_WINDOWS_CER_FILE,

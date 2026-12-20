@@ -148,6 +148,20 @@ describe('Desktop local packaging configuration', () => {
     expect(() => { validateDesktopPackageEnvironment(environment, WINDOWS, { unsigned: true }) }).not.toThrow()
   })
 
+  it('accepts HTTP LePal test origins for unsigned Windows and macOS updates', () => {
+    const environment = {
+      ...RELEASE,
+      DSH_DESKTOP_APP_ID: 'com.lepal.harness',
+      DSH_DESKTOP_AUTO_UPDATE_ENV: 'test',
+      DSH_DESKTOP_UPDATES_DISABLED: '0',
+      DOWNLOAD_TEST_ORIGIN: 'http://updates.lepal.example.com',
+      DSH_DESKTOP_MANDATORY_UPDATE_TEST_ORIGIN: 'http://updates.lepal.example.com',
+      DSH_DESKTOP_MANDATORY_UPDATE_CONFIG: JSON.stringify({ allowedAuthOrigins: ['http://login.lepal.example.com'] }),
+    }
+    expect(() => { validateDesktopPackageEnvironment(environment, WINDOWS, { unsigned: true }) }).not.toThrow()
+    expect(() => { validateDesktopPackageEnvironment(environment, MACOS, { unsigned: true }) }).not.toThrow()
+  })
+
   it('requires an explicit update service for a LePal release without the disabled switch', () => {
     expect(() => {
       validateDesktopPackageEnvironment({ ...POLICY, DSH_DESKTOP_APP_ID: 'com.lepal.harness' }, WINDOWS, { unsigned: true })
@@ -310,7 +324,7 @@ describe('Desktop local packaging configuration', () => {
       validateDesktopPackageEnvironment(RELEASE, WINDOWS)
     }).toThrow(/DSH_DESKTOP_WINDOWS_CER_FILE/u)
     expect(() => {
-      validateDesktopPackageEnvironment({ ...POLICY, DSH_DESKTOP_APP_ID: RELEASE.DSH_DESKTOP_APP_ID }, WINDOWS, { unsigned: true })
+      validateDesktopPackageEnvironment(RELEASE, WINDOWS, { unsigned: true })
     }).not.toThrow()
     expect(() => {
       validateDesktopPackageEnvironment({ ...POLICY, DSH_DESKTOP_APP_ID: RELEASE.DSH_DESKTOP_APP_ID }, WINDOWS, { prepareOnly: true })
@@ -326,7 +340,7 @@ describe('Desktop local packaging configuration', () => {
   })
 
   it('accepts one local npm registry mirror and rejects other registry forms', () => {
-    const release = { ...POLICY, DSH_DESKTOP_APP_ID: RELEASE.DSH_DESKTOP_APP_ID }
+    const release = RELEASE
     expect(() => {
       validateDesktopPackageEnvironment({ ...release, DSH_DESKTOP_NPM_REGISTRY: 'https://registry.npmmirror.com/' }, WINDOWS, { unsigned: true })
     }).not.toThrow()

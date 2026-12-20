@@ -1,11 +1,12 @@
 /** Resolve the required policy service from the same deployment as updater publication. */
 import { resolveDesktopAutoUpdateEnvironment } from '@deepseek-ai/dsh-desktop-publisher/desktop-auto-update-environment.mjs'
 
-function origin(value, name) {
+function origin(value, name, allowHttp) {
   let url
-  try { url = new URL(value) } catch { throw new Error(`desktop package: ${name} requires an HTTPS origin`) }
-  if (url.protocol !== 'https:' || url.username || url.password || url.pathname !== '/' || url.search || url.hash) {
-    throw new Error(`desktop package: ${name} requires an HTTPS origin without credentials, path, query, or fragment`)
+  try { url = new URL(value) } catch { throw new Error(`desktop package: ${name} requires an HTTP(S) origin`) }
+  if ((url.protocol !== 'https:' && !(allowHttp && url.protocol === 'http:'))
+    || url.username || url.password || url.pathname !== '/' || url.search || url.hash) {
+    throw new Error(`desktop package: ${name} requires an HTTP(S) origin without credentials, path, query, or fragment`)
   }
   return url.origin
 }
@@ -13,12 +14,13 @@ function origin(value, name) {
 /**
  * Resolve mandatory policy metadata before preparing artifacts or accessing signing hardware.
  * @param {NodeJS.ProcessEnv} environment File-owned release settings; the unselected origin is not required.
- * @returns {{ origin: string, allowedPageOrigins: string[], authentication: 'anonymous' | 'feishu-test', [key: string]: unknown }} Selected policy.
+ * @returns {{ origin: string, allowedPageOrigins: string[], authentication: 'anonymous' | 'feishu-test', allowInsecureHttp: boolean, [key: string]: unknown }} Selected policy.
  */
 export function resolveDesktopPolicyEnvironment(environment) {
   const deployment = resolveDesktopAutoUpdateEnvironment(environment)
+  const allowInsecureHttp = deployment === 'test'
   const name = deployment === 'test' ? 'DSH_DESKTOP_MANDATORY_UPDATE_TEST_ORIGIN' : 'DSH_DESKTOP_MANDATORY_UPDATE_PROD_ORIGIN'
-  const selected = origin(environment[name], name)
+  const selected = origin(environment[name], name, allowInsecureHttp)
   let settings = {}
   if (environment.DSH_DESKTOP_MANDATORY_UPDATE_CONFIG !== undefined) {
     try { settings = JSON.parse(environment.DSH_DESKTOP_MANDATORY_UPDATE_CONFIG) }
@@ -38,7 +40,8 @@ export function resolveDesktopPolicyEnvironment(environment) {
     throw new Error('desktop package: production policy must not configure allowedAuthOrigins')
   }
   return { ...settings, origin: selected,
-    allowedPageOrigins: pages.map(value => origin(value, 'allowedPageOrigins')),
-    ...(deployment === 'test' ? { allowedAuthOrigins: authOrigins.map(value => origin(value, 'allowedAuthOrigins')) } : {}),
-    authentication: deployment === 'test' ? 'feishu-test' : 'anonymous' }
+    allowedPageOrigins: pages.map(value => origin(value, 'allowedPageOrigins', allowInsecureHttp)),
+    ...(deployment === 'test' ? { allowedAuthOrigins: authOrigins.map(value => origin(value, 'allowedAuthOrigins', allowInsecureHttp)) } : {}),
+    authentication: deployment === 'test' ? 'feishu-test' : 'anonymous',
+    allowInsecureHttp }
 }

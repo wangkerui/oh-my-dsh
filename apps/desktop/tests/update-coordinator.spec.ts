@@ -9,6 +9,7 @@ import { zh } from '../src/locale.ts'
 
 vi.mock('electron', () => ({ app: { isPackaged: false } }))
 vi.mock('electron-updater', () => ({
+  AppUpdater: class { readonly mocked = true },
   default: { autoUpdater: { autoDownload: true, autoInstallOnAppQuit: true } },
 }))
 

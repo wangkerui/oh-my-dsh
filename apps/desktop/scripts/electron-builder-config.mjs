@@ -72,7 +72,8 @@ export function createElectronBuilderConfig(
   if (skipNotarization && (unsigned || resolvedPlatform !== 'darwin')) throw new Error('Skipping notarization requires a signed macOS build')
   const packagesMacOS = targetPlatform === 'darwin' || (targetPlatform === undefined && hostPlatform === 'darwin')
   const packagesWindows = resolvedPlatform === 'win32'
-  const policy = updatesDisabled || (!packagesWindows && unsigned) ? undefined : resolveDesktopPolicyEnvironment(env)
+  const updatesEnabled = !updatesDisabled && (!unsigned || packagesWindows || packagesMacOS)
+  const policy = updatesEnabled ? resolveDesktopPolicyEnvironment(env) : undefined
   if (resolvedPlatform === 'win32') installWindowsDirectoryInstaller()
   const macOSSigning = packagesMacOS && !unsigned ? resolveMacOSSigningEnvironment(env) : undefined
   if (packagesMacOS && !unsigned && !skipNotarization) resolveMacOSNotarizationEnvironment(env)
@@ -112,7 +113,7 @@ export function createElectronBuilderConfig(
   if (windowsSigner !== undefined) {
     installWindowsNsisBootstrapSigner({ sign: windowsSigner })
   }
-  const update = unsigned || updatesDisabled ? undefined : resolveDesktopAutoUpdateConfig(env, resolvedPlatform, resolvedArch)
+  const update = updatesEnabled ? resolveDesktopAutoUpdateConfig(env, resolvedPlatform, resolvedArch) : undefined
   if (preparedRuntime !== undefined) buildPaths.dsh = preparedRuntime
   // electron-builder merges extraMetadata into the packaged manifest, so a build version here reaches
   // the artifact names, the update feed, and the installed app.getVersion() the updater compares against.
@@ -131,6 +132,7 @@ export function createElectronBuilderConfig(
     extraMetadata: {
       dshDesktopAppId: appId,
       ...updatesDisabled ? { dshDesktopUpdatesDisabled: true } : { dshDesktopUpdateChannel: update?.channel ?? resolveDesktopUpdateChannel(env) },
+      ...packagesMacOS && unsigned && updatesEnabled ? { dshDesktopUpdateInstaller: 'mac-zip' } : {},
       ...typeof env.DSH_DESKTOP_PUBLISHER_NAME === 'string' && env.DSH_DESKTOP_PUBLISHER_NAME.trim() !== ''
         ? { author: { name: env.DSH_DESKTOP_PUBLISHER_NAME.trim() } } : {},
       ...(policy === undefined ? {} : { dshMandatoryUpdatePolicy: policy }),
@@ -206,7 +208,7 @@ export function createElectronBuilderConfig(
       // Prepared runtime files retain their signatures; PAK resources are sealed by their enclosing bundle.
       signIgnore: ['/Contents/Resources/app\\.asar\\.unpacked/dsh(?:/|$)', '/Contents/Resources/runtime/primary-runtime(?:/|$)', '\\.pak$'],
       notarize: !unsigned && !skipNotarization,
-      target: unsigned ? ['dmg'] : ['dmg', 'zip'],
+      target: unsigned && !updatesEnabled ? ['dmg'] : ['dmg', 'zip'],
     },
     dmg: {
       format: 'ULMO',

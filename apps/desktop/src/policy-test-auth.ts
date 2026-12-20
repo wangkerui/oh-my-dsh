@@ -142,7 +142,7 @@ export class DesktopPolicyTestAuth {
   private allowed(value: string): boolean {
     let url: URL
     try { url = new URL(value) } catch { return false }
-    return url.protocol === 'https:' && url.username === '' && url.password === ''
+    return (url.protocol === 'https:' || url.protocol === 'http:') && url.username === '' && url.password === ''
       && (url.origin === this.origin || this.allowedAuthOrigins.includes(url.origin))
   }
 

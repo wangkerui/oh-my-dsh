@@ -37,7 +37,7 @@ LePal 读作 /ˈlə pæl/（LUH-pal）。启动页主标题内联展示该音标
 
 账号路由和账号 UI 仍保留在源码中，但在 LePal Web 与 Desktop 组合中禁用。稍后在设置 → 模型中配置 provider。现有凭证和账号实现保留，避免上游合并时需要处理已删除模块。
 
-自动更新默认关闭：打包版本不携带更新源、更新通道或强制更新策略，也不暴露 Web 更新设置。发布负责人可以在打包时选择 test 部署和显式配置的 LePal 自有 origin 来启用共享更新器，此时只写入强制更新策略，unsigned 构建仍不生成可用的更新源。production 部署和上游 DeepSeek 的 origin 会被拒绝。LePal 自有服务就绪前，更新器实现保持休眠。
+自动更新默认关闭：打包版本不携带更新源、更新通道或强制更新策略，也不暴露 Web 更新设置。发布负责人可以在打包时选择 test 部署和显式配置的 LePal 自有 HTTP(S) origin 来启用共享更新器，支持未签名的 Windows 与 macOS 包；本地未签名默认仍在平台发布文件未显式设置 `DSH_DESKTOP_UPDATES_DISABLED=0` 时关闭更新。未签名 Windows 包使用共享 NSIS 更新器；未签名 macOS 包使用 ZIP 替换更新器，因为 Squirrel.Mac 要求稳定的代码签名要求；签名包使用共享 Electron 更新器。production 部署和上游 DeepSeek 的 origin 会被拒绝。
 
 ## P1 产品身份
 
@@ -84,6 +84,7 @@ Windows 命令在 Windows 环境执行。如果打包主机无法访问 GitHub�
 - [LEPAL_DESKTOP_WORKTREE_CACHE.md](LEPAL_DESKTOP_WORKTREE_CACHE.md) — 复用主工作根的 Electron 与 Desktop pnpm 缓存。
 - [LEPAL_MACOS_PACKAGING_ENVIRONMENT.md](LEPAL_MACOS_PACKAGING_ENVIRONMENT.md) — C++ 头文件、Electron 归档与主运行时缓存的 macOS 主机绕过方法。
 - [LEPAL_OFFLINE_WINDOWS_PACKAGING.md](LEPAL_OFFLINE_WINDOWS_PACKAGING.md) — 无外网 Windows x64 桌面安装包的缓存准备与离线打包步骤。
+- [LEPAL_UPDATE_SERVER.md](LEPAL_UPDATE_SERVER.md) — 启用共享更新器与内部更新服务器协议。
 - [LEPAL_UPSTREAM_MERGE.md](LEPAL_UPSTREAM_MERGE.md) — 解决上游合并冲突、验证与 PR 交付。
 
 ### 计划与验收记录
