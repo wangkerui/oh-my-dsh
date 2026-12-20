@@ -1,25 +1,23 @@
-# LePal fork supplement
+# LePal fork 补充说明
 
-English | [中文](LEPAL.zh.md)
+本仓库是在 DeepSeek Harness 引擎之上增加 LePal 产品层。继承的 [README](../README.zh.md) 和 `docs/` 仍描述双方共用的上游引擎。本补充文件只记录 LePal 特有差异，使上游文档保持原样，并让后续合并范围尽量小。
 
-This repository is a LePal product layer on the DeepSeek Harness engine. The inherited [README](../README.md) and everything under `docs/` continue to describe the shared upstream engine. This supplement records only the LePal-specific differences, so upstream documentation can remain unchanged and merges stay narrow.
+## 产品边界
 
-## Product boundary
+LePal 使用自己的显示名称、蓝色菱形图形、`com.lepal.harness` 应用身份和 `lepal` 公开命令。桌面应用使用 LePal 应用数据，CLI 与桌面端共享选定的 LePal home。官方 DeepSeek Harness 仍可独立安装。
 
-LePal uses its own display name, blue-diamond artwork, `com.lepal.harness` application identity, and `lepal` public command. The desktop app uses LePal application data, while the CLI and desktop share the selected LePal home. Official DeepSeek Harness remains separately installable.
+内部引擎标识刻意保持不变：`@deepseek-ai/dsh-*` 包名、`DSH_HOME`、`DSH_DESKTOP_*`、`dsh` manifest 字段、`dsh-app://`、SDK 类型名、Session 格式和 wire 协议。
 
-Internal engine identifiers are deliberately unchanged: `@deepseek-ai/dsh-*` package names, `DSH_HOME`, `DSH_DESKTOP_*`, `dsh` manifest fields, `dsh-app://`, SDK type names, Session formats, and wire protocols.
+## 运行 LePal
 
-## Running LePal
-
-From source, the upstream development launcher remains `pnpm dsh`:
+从源码运行时，上游开发启动器仍为 `pnpm dsh`：
 
 ```sh
 pnpm install
 pnpm dsh web
 ```
 
-An installed LePal package exposes only `lepal`, with no installed `dsh` alias:
+安装后的 LePal 只暴露 `lepal`，不安装 `dsh` 别名：
 
 ```sh
 lepal web
@@ -27,82 +25,83 @@ lepal --profile headless "summarize this repository"
 lepal plugin --profile web list
 ```
 
-The default data directory is `~/.lepal`. LePal does not inspect, copy, migrate, or delete `~/.dsh`. Set `DSH_HOME` only when an explicit shared or alternate home is required. The first-use workspace directory is under `<Documents>/lepal`; the inherited workspace-controller README still describes the upstream path and is intentionally unchanged.
+默认数据目录为 `~/.lepal`。LePal 不检查、复制、迁移或删除 `~/.dsh`。仅在明确需要共享或其他数据目录时设置 `DSH_HOME`。首次使用工作区位于 `<Documents>/lepal`；继承的 workspace-controller README 仍描述上游路径，这是刻意保持不变的。
 
-## P0 product behavior
+## P0 产品行为
 
-Every Desktop process launch shows the LePal startup page before the workspace; the [Desktop startup page](LEPAL_DESKTOP_STARTUP.md) records its behavior. It performs no account, credential, endpoint, or model-discovery operation.
+每次 Desktop 进程启动都会在工作区之前显示 LePal 启动页；其行为记录在 [Desktop 启动页](LEPAL_DESKTOP_STARTUP.md)。页面不执行账号、凭证、服务地址或模型发现操作。
 
-The blank-session headline presents the mission as “服务实体 装备未来” in Chinese and “Serves the Real Economy, Equips the Future” in English.
+新会话空白页以使命作为标题：中文为“服务实体 装备未来”，英文为“Serves the Real Economy, Equips the Future”。
 
-LePal is pronounced /ˈlə pæl/ (LUH-pal). The startup heading shows the transcription inline, and the Desktop About panel repeats it.
+LePal 读作 /ˈlə pæl/（LUH-pal）。启动页主标题内联展示该音标，Desktop 的“关于”面板也会重复说明。
 
-Account routes and account UI remain in the source tree but are disabled in the LePal Web and Desktop composition. Configure model providers later in Settings → Models. The existing credential and account implementations are retained so upstream merges do not need to resolve deleted modules.
+账号路由和账号 UI 仍保留在源码中，但在 LePal Web 与 Desktop 组合中禁用。稍后在设置 → 模型中配置 provider。现有凭证和账号实现保留，避免上游合并时需要处理已删除模块。
 
-Automatic updates are disabled by default: a packaged build carries no update feed, channel, or mandatory-update policy, and the Web update settings are not exposed. A packaging run may opt into the shared updater with the test deployment and an explicit LePal-owned origin, which embeds the mandatory-update policy while an unsigned build still produces no usable feed. Production deployments and upstream DeepSeek origins are rejected. The updater implementation stays dormant until that LePal service exists.
+自动更新默认关闭：打包版本不携带更新源、更新通道或强制更新策略，也不暴露 Web 更新设置。发布负责人可以在打包时选择 test 部署和显式配置的 LePal 自有 origin 来启用共享更新器，此时只写入强制更新策略，unsigned 构建仍不生成可用的更新源。production 部署和上游 DeepSeek 的 origin 会被拒绝。LePal 自有服务就绪前，更新器实现保持休眠。
 
-## P1 product identity
+## P1 产品身份
 
-The model identity is LePal: the system prompt and the runtime-context lines name LePal, while the engine remains identified as DeepSeek Harness where the text describes the inherited implementation. The Desktop Settings version comes from `app.getVersion()`; LePal does not publish a separate product version.
+模型身份是 LePal：系统提示词和运行时上下文使用 LePal 名称；在描述继承实现时仍如实说明引擎是 DeepSeek Harness。Desktop 设置页的版本来自 `app.getVersion()`；LePal 不单独发布产品版本。
 
-Upstream product analytics and session feedback telemetry are disabled by default in the Desktop and Web composition and by the `lepal` CLI launcher. Their implementations and configuration remain in the tree for a future LePal-owned collector.
+上游产品分析和会话反馈遥测在 Desktop 与 Web composition 中默认关闭，`lepal` CLI 启动器也默认关闭。实现和配置仍保留在源码中，供后续接入 LePal 自有收集端。
 
-The LePal-specific client packages under `packages/client/ui-lepal-*` ship inside the LePal application.
+`packages/client/ui-lepal-*` 下的 LePal 专属 Client 包随 LePal 应用分发。
 
-## Documentation and merge policy
+## 文档与合并策略
 
-Upstream README, package README, and `docs/` files are not rewritten for branding. Add LePal-specific behavior in this supplement, `LEPAL_P0_PLAN.md`, the new upgrade guides, or a new package README. Keep standalone LePal Markdown documents in `lepal/`. Modify an upstream document only when a shared contract changed and leaving it unchanged would be factually unsafe.
+不为品牌改写上游 README、包 README 和 `docs/` 文件。LePal 特有行为写入本补充文件、`LEPAL_P0_PLAN.md`、新增升级指南或新增包 README。独立的 LePal Markdown 文档统一放在 `lepal/`，且只使用中文撰写，不维护英文版本或英文对照文件。只有共享契约变化、继续保留原文档会产生错误描述时，才修改上游文档。
 
-Prefer additions over edits and edits over deletions. New brand packages, new locale rows, and new documentation files are preferred. The account backend, notification modules, and their test fixtures remain in the tree; the LePal composition hides their entries and the new brand welcome replaces the legacy account page. No upstream test fixture is removed. A legacy test that no longer describes a shipped LePal surface is skipped with a reason.
+优先新增，其次修改，最后才删除。优先新增品牌包、locale 行和文档文件。账号后端、通知模块及其测试夹具继续存在；LePal 组合隐藏其入口，并用新增品牌欢迎页替代旧账号页。不删除上游测试夹具。不再描述 LePal 实际交付面的旧测试会带原因跳过。
 
-The Python SDK and Python runtime are unchanged in P0. They remain developer integrations for the upstream `dsh` command and are not a LePal launch surface until an additive adapter is accepted. The reason is recorded in the plan.
+Python SDK 和 Python runtime 在 P0 中保持不变。它们仍是面向上游 `dsh` 命令的开发者集成，在新增适配层获批前不是 LePal 启动入口。原因记录在计划文档中。
 
-Generated reference pages follow their generators. When source command names or configuration defaults change, regenerate the affected catalog rather than hand-editing it.
+生成型参考页遵循各自生成器。源码命令名或配置默认值变化时，重新生成受影响的目录，而不是手工编辑。
 
-When bringing in an upstream release, follow [the upstream merge playbook](LEPAL_UPSTREAM_MERGE.md) for the conflict and verification procedure.
+合并上游发布时，按[上游合并处理指南](LEPAL_UPSTREAM_MERGE.md)执行冲突处理和验证流程。
 
-## Release commands
+## 发布命令
 
-Packaging is intentionally run by the release owner, not during ordinary development. Unsigned local macOS verification:
+打包由发布负责人执行，不在日常开发中自动运行。未签名 macOS 本地验证：
 
 ```sh
 pnpm run package:desktop:mac:arm64:unsigned
 pnpm run package:desktop:win:x64:unsigned
 ```
 
-Run the Windows command on Windows. If the packaging host cannot reach GitHub but already has the Electron zip (for example under `apps/desktop/.desktop-build/downloads/`), set `DSH_DESKTOP_ELECTRON_ARCHIVE` to that zip to skip the network download and checksum fetch. To reuse the main worktree's Electron download and Desktop pnpm caches from a linked worktree, follow [the Desktop worktree cache guide](LEPAL_DESKTOP_WORKTREE_CACHE.md). Host toolchain and runtime-cache workarounds for local macOS packaging are recorded in [the macOS packaging environment guide](LEPAL_MACOS_PACKAGING_ENVIRONMENT.md). Run packaging from a real terminal: its runtime smoke creates a pseudo-terminal and can abort under a non-TTY runner. A harness shell that exports `ELECTRON_RUN_AS_NODE=1` must unset it for the command. Signed macOS and Windows packaging require the publisher and platform credentials defined in [the packaging guide](../apps/desktop/packaging/README.md). The exact production commands are recorded in [LEPAL_P0_PLAN.md](LEPAL_P0_PLAN.md).
+Windows 命令在 Windows 环境执行。如果打包主机无法访问 GitHub，但已有 Electron zip（例如位于 `apps/desktop/.desktop-build/downloads/`），把 `DSH_DESKTOP_ELECTRON_ARCHIVE` 指向该 zip，即可跳过网络下载和校验文件获取。在链接工作树中复用主工作根的 Electron 下载与 Desktop pnpm 缓存，见 [Desktop 工作树缓存指南](LEPAL_DESKTOP_WORKTREE_CACHE.md)。本地 macOS 打包的主机工具链与运行时缓存绕过方法记录在 [macOS 打包环境指南](LEPAL_MACOS_PACKAGING_ENVIRONMENT.md)。完全离线的 Windows x64 打包步骤见 [Windows 离线打包指南](LEPAL_OFFLINE_WINDOWS_PACKAGING.md)。请在真实终端中运行打包：runtime smoke 会创建伪终端，在非 TTY runner 中可能 abort。若 Harness shell 导出了 `ELECTRON_RUN_AS_NODE=1`，执行前必须 unset。签名 macOS 和 Windows 打包需要[打包指南](../apps/desktop/packaging/README.zh.md)定义的发布主体与平台凭据。正式命令记录在 [LEPAL_P0_PLAN.md](LEPAL_P0_PLAN.md)。
 
-## Documentation map
+## 文档导航
 
-### Product behavior and changes
+### 产品行为与变更
 
-- [LEPAL_CHANGELOG.md](LEPAL_CHANGELOG.md) — user-visible changes by release.
-- [LEPAL_DESKTOP_STARTUP.md](LEPAL_DESKTOP_STARTUP.md) — the per-launch startup page, its copy, and workspace entry.
-- [LEPAL_PLUGIN_EXCEPTIONS.md](LEPAL_PLUGIN_EXCEPTIONS.md) — default-enabled optional plugins, the hidden official connectors catalog, and the built-in internal plugin index.
+- [LEPAL_CHANGELOG.md](LEPAL_CHANGELOG.md) — 各版本的用户可感知变更。
+- [LEPAL_DESKTOP_STARTUP.md](LEPAL_DESKTOP_STARTUP.md) — 每次启动的启动页、文案与进入工作区。
+- [LEPAL_PLUGIN_EXCEPTIONS.md](LEPAL_PLUGIN_EXCEPTIONS.md) — 默认启用的可选插件、隐藏的官方连接器目录和内置内部插件索引。
 
-### Development and release
+### 开发与发布
 
-- [LEPAL_BUILD_CHECK.md](LEPAL_BUILD_CHECK.md) — what `build:check` checks, memory limits, and local verification commands.
-- [LEPAL_DESKTOP_WORKTREE_CACHE.md](LEPAL_DESKTOP_WORKTREE_CACHE.md) — reusing the main worktree's Electron and Desktop pnpm caches.
-- [LEPAL_MACOS_PACKAGING_ENVIRONMENT.md](LEPAL_MACOS_PACKAGING_ENVIRONMENT.md) — macOS host workarounds for C++ headers, Electron archives, and primary-runtime caches.
-- [LEPAL_UPSTREAM_MERGE.md](LEPAL_UPSTREAM_MERGE.md) — resolving upstream merge conflicts, validation, and PR handoff.
+- [LEPAL_BUILD_CHECK.md](LEPAL_BUILD_CHECK.md) — `build:check` 的检查范围、内存限制和本地验证命令。
+- [LEPAL_DESKTOP_WORKTREE_CACHE.md](LEPAL_DESKTOP_WORKTREE_CACHE.md) — 复用主工作根的 Electron 与 Desktop pnpm 缓存。
+- [LEPAL_MACOS_PACKAGING_ENVIRONMENT.md](LEPAL_MACOS_PACKAGING_ENVIRONMENT.md) — C++ 头文件、Electron 归档与主运行时缓存的 macOS 主机绕过方法。
+- [LEPAL_OFFLINE_WINDOWS_PACKAGING.md](LEPAL_OFFLINE_WINDOWS_PACKAGING.md) — 无外网 Windows x64 桌面安装包的缓存准备与离线打包步骤。
+- [LEPAL_UPSTREAM_MERGE.md](LEPAL_UPSTREAM_MERGE.md) — 解决上游合并冲突、验证与 PR 交付。
 
-### Plans and acceptance records
+### 计划与验收记录
 
-- [LEPAL_P0_PLAN.md](LEPAL_P0_PLAN.md) — accepted decisions, implementation boundary, commands, and acceptance.
-- [LEPAL_P1_PLAN.md](LEPAL_P1_PLAN.md) — implemented P1 product scope, verification state, and deferred work.
-- [LEPAL_P0_DEFECTS.md](LEPAL_P0_DEFECTS.md) — P0 defects found during acceptance and their handling decisions.
-- [LEPAL_P1_IDENTITY_LEGAL_PLAN.md](LEPAL_P1_IDENTITY_LEGAL_PLAN.md) — P1 product identity and legal-attribution plan.
+- [LEPAL_P0_PLAN.md](LEPAL_P0_PLAN.md) — 已确认决策、实施边界、命令与验收。
+- [LEPAL_P1_PLAN.md](LEPAL_P1_PLAN.md) — 已实施的 P1 范围、验收状态与延后事项。
+- [LEPAL_P0_DEFECTS.md](LEPAL_P0_DEFECTS.md) — 验收中发现的 P0 缺陷及处理结论。
+- [LEPAL_P1_IDENTITY_LEGAL_PLAN.md](LEPAL_P1_IDENTITY_LEGAL_PLAN.md) — P1 产品身份与法律归属方案。
 
-### Legal and privacy
+### 法律与隐私
 
-- [LEPAL_LEGAL.md](LEPAL_LEGAL.md) — licensing, attribution, trademarks, and distribution boundaries.
-- [LEPAL_PRIVACY.md](LEPAL_PRIVACY.md) — local data, model requests, telemetry defaults, and feedback entry.
-- [NOTICE](../NOTICE) and [LEPAL_THIRD_PARTY_NOTICES.md](LEPAL_THIRD_PARTY_NOTICES.md) — fork attribution and LePal-specific third-party notices.
+- [LEPAL_LEGAL.md](LEPAL_LEGAL.md) — 许可、归属、商标与分发边界。
+- [LEPAL_PRIVACY.md](LEPAL_PRIVACY.md) — 本地数据、模型请求、遥测默认值与反馈入口。
+- [NOTICE](../NOTICE) 与 [LEPAL_THIRD_PARTY_NOTICES.md](LEPAL_THIRD_PARTY_NOTICES.md) — fork 归属和 LePal 专属第三方声明。
 
-### Upgrade guides and decisions
+### 升级指南与决策
 
-- [LePal command guide](../docs/upgrade-guide/v0.2.2-rc.5/lepal-cli-command/guide.md) — migrating scripts from `dsh` to `lepal`.
-- [LePal home guide](../docs/upgrade-guide/v0.2.2-rc.5/lepal-home-directory/guide.md) — moving data to `~/.lepal` manually.
-- [LePal Desktop identity guide](../docs/upgrade-guide/v0.2.2-rc.5/lepal-desktop-identity/guide.md) — coexistence with official DeepSeek Harness.
-- [LePal P0 Agent Note](../.agents/notes/implemented/architecture/2026-11-29-lepal-p0-independent-brand.md) — rationale and alternatives.
+- [LePal 命令指南](../docs/upgrade-guide/v0.2.2-rc.5/lepal-cli-command/guide.zh.md) — 将脚本从 `dsh` 迁移到 `lepal`。
+- [LePal home 指南](../docs/upgrade-guide/v0.2.2-rc.5/lepal-home-directory/guide.zh.md) — 手工把数据迁移到 `~/.lepal`。
+- [LePal Desktop 身份指南](../docs/upgrade-guide/v0.2.2-rc.5/lepal-desktop-identity/guide.zh.md) — 与官方 DeepSeek Harness 共存。
+- [LePal P0 Agent Note](../.agents/notes/implemented/architecture/2026-11-29-lepal-p0-independent-brand.zh.md) — 理由与备选方案。

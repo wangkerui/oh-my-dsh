@@ -1,44 +1,42 @@
-# LePal privacy and data flows
+# LePal 隐私与数据流向
 
-English | [中文](LEPAL_PRIVACY.zh.md)
+本文说明 LePal Desktop 和 Web 产品的数据流向，是工程说明，不构成法律隐私政策。
 
-This page describes the data flows of the LePal Desktop and Web product. It is engineering documentation, not a legal privacy policy.
+## 本地数据
 
-## Local data
+LePal 默认把 home 放在 `~/.lepal`，其中包含 Session、工作区记录、设置、日志以及你配置的凭据。工作区文件和项目技能仍位于你选择的目录。卸载应用不会删除 `~/.lepal` 或你的工作区。
 
-LePal stores its home under `~/.lepal` by default: sessions, workspace records, settings, logs, and any credentials you configure. Workspace files and project skills remain in the directories you choose. Uninstalling the application does not delete `~/.lepal` or your workspaces.
+## 模型请求
 
-## Model requests
+执行任务时，提示词、相关对话上下文、工具读取的文件内容和工具结果会发送到“设置 → 模型”中配置的模型提供方。LePal 不额外增加代理或第二个提供方。如果你配置 DeepSeek 或其他外部提供方，这些请求适用该提供方的条款和隐私政策。
 
-When you run a task, the prompt, relevant conversation context, file contents read by tools, and tool results are sent to the model provider configured in Settings → Models. LePal does not add a proxy or a second provider. If you configure DeepSeek or another external provider, that provider's terms and privacy policy apply to those requests.
+## 产品分析和会话反馈遥测
 
-## Product analytics and session feedback telemetry
+上游的产品分析和会话反馈遥测实现仍保留在源码中，但 LePal Desktop 和 Web composition 默认关闭：
 
-The upstream product analytics and session feedback telemetry implementations remain in the source tree, but the LePal Desktop and Web composition disables them by default:
+- `desktop-product-telemetry` 和 `product-analytics` 处于禁用状态。
+- `session-telemetry-otel` 使用 `DISABLED` 模式。
 
-- `desktop-product-telemetry` and `product-analytics` are disabled.
-- `session-telemetry-otel` runs in `DISABLED` mode.
+当前没有配置 LePal 自有收集端。以后启用任一链路都需要显式修改 composition 并记录 endpoint；LePal 不启用、也不记录上游 DeepSeek 收集端。
 
-A LePal-owned collector is not configured. Enabling either path later requires an explicit composition change and a documented endpoint; LePal does not enable or document an upstream DeepSeek collector.
+`lepal` CLI 启动器同样默认关闭会话遥测；只有显式把 `DSH_TELEMETRY_DISABLED` 设为空值才会重新启用。
 
-The `lepal` CLI launcher also defaults the session-telemetry opt-out. Only an explicitly empty `DSH_TELEMETRY_DISABLED` value opts back in.
+## 反馈入口
 
-## Feedback entry
+侧栏“意见反馈”会在系统浏览器中打开配置的 HTTPS 收集页。LePal 不会向该 URL 追加账号、设备、工作区或 Session 数据。该页面由第三方运营，适用其自己的条款和隐私政策。
 
-The sidebar feedback entry opens the configured HTTPS collection page in your system browser. LePal does not append account, device, workspace, or session data to that URL. The page is operated by a third party and is governed by its own terms and privacy policy.
+## 更新与账号
 
-## Updates and account
+自动更新默认关闭；LePal 打包产物不携带更新 feed，也不会检查上游更新服务。账号登录和账号 UI 不在 LePal composition 中挂载。
 
-Automatic updates are disabled by default; a packaged LePal build carries no update feed and does not check an upstream update service. The account login and account UI are not mounted in the LePal composition.
+## 插件与工具
 
-## Plugins and tools
+已安装插件、MCP 连接、网页搜索或抓取工具、模型提供方可能自行发起网络请求。它们的行为由你启用的插件或配置决定，不属于 LePal 自身的遥测链路。
 
-Installed plugins, MCP connections, web search or fetch tools, and model providers may make their own network requests. Their behavior is controlled by the plugin or configuration you enable and is outside LePal's own telemetry paths.
+## 本地诊断
 
-## Local diagnostics
+崩溃报告和日志写入 LePal 应用数据和日志目录。LePal 不会自动上传；只有你主动提供时才会共享。
 
-Crash reports and logs are written under the LePal application data and log directories. LePal does not upload them automatically. Share them only when you choose to.
+## 删除数据
 
-## Removing data
-
-To remove LePal data, quit the application and delete `~/.lepal`, the LePal application data directory, and any workspace `.dsh` or `.agents` skill directories you created. Removing a workspace is a separate action and is not part of uninstalling the application.
+要删除 LePal 数据，请退出应用后删除 `~/.lepal`、LePal 应用数据目录，以及你创建的工作区 `.dsh` 或 `.agents` 技能目录。删除工作区是独立操作，不属于卸载应用的一部分。
