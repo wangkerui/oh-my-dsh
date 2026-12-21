@@ -13,9 +13,11 @@
         contextWindow: 8792
         maxTokens: 1000
 
+# headroomRatio 1 keeps this scenario on its fixed headroom instead of the window-scaled default.
 - id: compaction-basic
   config:
     thresholdRatio: 0.8
+    headroomRatio: 1
     headroomTokens: 1800
     retainTokens: 20
     maxTokens: 32

@@ -1,0 +1,11 @@
+version: 1
+scenario: compaction-headroom-scale
+profile: headless
+composition: compaction-headroom-scale
+recording: authored
+platform: posix
+header:
+  class: compaction-headroom-scale
+  pin: true
+  promptChanges: 1
+  changes: 1

@@ -765,7 +765,7 @@ export interface ContextMenuConfig {
 ## `@deepseek-ai/dsh-client-ui-lepal-skill-explorer`
 
 - `inject`: `skills`
-- `source`: [`packages/client/ui-lepal-skill-explorer/src/index.ts:1129`](../packages/client/ui-lepal-skill-explorer/src/index.ts)
+- `source`: [`packages/client/ui-lepal-skill-explorer/src/index.ts:1127`](../packages/client/ui-lepal-skill-explorer/src/index.ts)
 
 ```ts config-catalog
 /** Runtime controls for asynchronous import review. */
@@ -1050,7 +1050,7 @@ export interface Config {
 ## `@deepseek-ai/dsh-compaction-basic`
 
 - `inject`: `llm` · `tokenMeter` · `sessions` · `sessionProjections`
-- `source`: [`packages/compaction/compaction-basic/src/types.ts:46`](../packages/compaction/compaction-basic/src/types.ts)
+- `source`: [`packages/compaction/compaction-basic/src/types.ts:54`](../packages/compaction/compaction-basic/src/types.ts)
 
 ```ts config-catalog
 /** Basic compaction configuration with an optional exact-target policy table. */
@@ -1063,9 +1063,14 @@ export interface BasicCompactionConfig extends CompactionPolicyConfig {
 
 /** Policy fields shared by the default policy and exact model overrides. */
 export interface CompactionPolicyConfig {
-  /** Window fraction for pressure; capped at context window minus reserved output and `headroomTokens`. Defaults to `0.8`. */
+  /** Window fraction for pressure; capped at context window minus reserved output and the effective headroom. Defaults to `0.8`. */
   thresholdRatio?: number
-  /** Additional pressure headroom beyond the routed output reservation. Non-negative integer; defaults to `65536`. */
+  /**
+   * Window fraction capping the pressure headroom: effective headroom is
+   * `min(headroomTokens, floor(contextWindow × headroomRatio))`. Defaults to `0.05`.
+   */
+  headroomRatio?: number
+  /** Absolute cap on the pressure headroom beyond the routed output reservation. Non-negative integer; defaults to `65536`. */
   headroomTokens?: number
   /** Recent context retained as a fraction of context window minus reserved output tokens. Defaults to `0.16`. */
   retainRatio?: number
@@ -1075,7 +1080,10 @@ export interface CompactionPolicyConfig {
   summarizationProvider?: string
   /** Summary model; set together with `summarizationProvider`, or inherit the conversation target. */
   summarizationModel?: string
-  /** Provider generation cap for summarization. Defaults to the resolved `headroomTokens`; an explicit cap must be positive. */
+  /**
+   * Provider generation cap for summarization; not scaled by `headroomRatio`.
+   * Defaults to the resolved `headroomTokens`; an explicit cap must be positive.
+   */
   maxTokens?: number
   /** Extra attempts after the first compaction when pressure remains above threshold. Defaults to `1`. */
   compactionRetries?: number

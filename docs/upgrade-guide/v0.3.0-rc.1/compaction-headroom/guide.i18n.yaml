@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for guide.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/upgrade-guide/v0.3.0-rc.1/compaction-headroom/guide.md
+/:
+  en: 3844fef0802b773e
+  zh: b970bfe945af26bc
+/compaction-headroom-scales-with-the-context-window:
+  en: 9f68b9e19a3ac35c
+  zh: 6e20ac02d93f0c88
+/compaction-headroom-scales-with-the-context-window/change:
+  en: c16b8085e0ece5e1
+  zh: 750de615bd66afb2
+/compaction-headroom-scales-with-the-context-window/migration:
+  en: 0b174ce189b1d5f9
+  zh: b93070da1721578f

@@ -41,6 +41,8 @@ describe.skipIf(!process.env.DEEPSEEK_API_KEY)('compaction: a long session compa
       modelMaxTokens: 7_000,
       compact: {
         thresholdRatio: 0.5,
+        // Keep the fixed headroom this smoke was tuned for instead of the window-scaled default.
+        headroomRatio: 1,
         headroomTokens: 4_000,
         retainTokens: 400,
         summarizationProvider: '',

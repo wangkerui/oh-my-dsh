@@ -1,0 +1,22 @@
+# Bilingual-pair consistency record for 2026-12-21-scale-compaction-headroom-with-context-window.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/implemented/bug-fix/2026-12-21-scale-compaction-headroom-with-context-window.md
+/agent-note-scale-compaction-headroom-with-the-context-window:
+  en: dd977d2e76e28e47
+  zh: 01c23a594fbe083f
+/agent-note-scale-compaction-headroom-with-the-context-window/problem:
+  en: a26672ed5e8f6353
+  zh: 0e615eb0c15390df
+/agent-note-scale-compaction-headroom-with-the-context-window/decision:
+  en: de5d2e4b4efe50e2
+  zh: 32b9a47a8a597ad2
+/agent-note-scale-compaction-headroom-with-the-context-window/alternatives-considered:
+  en: 2669a40f5fa31450
+  zh: 1def2cec2af800fa
+/agent-note-scale-compaction-headroom-with-the-context-window/consequences:
+  en: f0f7171d1fa92d58
+  zh: 4841ea77b510b70f
+/agent-note-scale-compaction-headroom-with-the-context-window/testing:
+  en: a21ba44d1220f9b2
+  zh: 7cd025bed3e4fa2e

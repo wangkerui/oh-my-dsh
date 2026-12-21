@@ -332,6 +332,7 @@ describe('compact configuration and defaults', () => {
 
     expect(resolved).toEqual({
       thresholdRatio: 0.8,
+      headroomRatio: 0.05,
       headroomTokens: 65_536,
       retainRatio: 0.16,
       summarizationProvider: '',
@@ -349,6 +350,7 @@ describe('compact configuration and defaults', () => {
     const target = { provider: MODEL, model: MODEL }
     expect(resolveConfig({ headroomTokens: 16_384 }).maxTokens).toBe(16_384)
     expect(resolveConfig({ headroomTokens: 0, maxTokens: 32 }).maxTokens).toBe(32)
+    expect(resolveConfig({ headroomRatio: 0.2 }).maxTokens).toBe(65_536)
     expect(resolveTargetPolicy(resolveConfig({
       modelPolicies: [{ ...target, headroomTokens: 16_384 }],
     }), target).maxTokens).toBe(16_384)
@@ -360,6 +362,24 @@ describe('compact configuration and defaults', () => {
       maxTokens: 512,
       modelPolicies: [{ ...target, headroomTokens: 0, maxTokens: 32 }],
     }), target).maxTokens).toBe(32)
+  })
+
+  it('inherits and overrides the headroom ratio per exact model route', () => {
+    const config = resolveConfig({
+      headroomRatio: 0.1,
+      modelPolicies: [{ provider: 'small-provider', model: MODEL, headroomRatio: 0.25 }],
+    })
+    const small = resolveTargetPolicy(config, { provider: 'small-provider', model: MODEL })
+    const other = resolveTargetPolicy(config, { provider: 'other-provider', model: MODEL })
+
+    expect(other.headroomRatio).toBe(0.1)
+    expect(small.headroomRatio).toBe(0.25)
+    expect(resolveTargetPolicy(resolveConfig({}), { provider: MODEL, model: MODEL }).headroomRatio)
+      .toBe(0.05)
+    expect(resolveConfig({ headroomRatio: 1 }).headroomRatio).toBe(1)
+    expect(resolveCompactSpec(small, 128_000, 8_192).thresholdTokens)
+      .toBe(128_000 - 8_192 - Math.floor(128_000 * 0.25))
+    expect(resolveCompactSpec(other, 128_000, 8_192).thresholdTokens).toBe(102_400)
   })
 
   it('rejects a zero summary cap inherited from headroom', () => {
@@ -393,6 +413,7 @@ describe('compact configuration and defaults', () => {
       headroomTokens: 0,
       maxTokens: 8192,
       thresholdRatio: 0.8,
+      headroomRatio: 1,
       retainRatio: 0.1,
       modelPolicies: [{
         provider: 'small-provider',
@@ -448,12 +469,12 @@ describe('compact configuration and defaults', () => {
   })
 
   it.each([
-    [1_048_576, 256_000, 727_040, 126_812],
+    [1_048_576, 256_000, 740_148, 126_812],
     [1_000_000, 0, 800_000, 160_000],
     [1_000_000, 100_000, 800_000, 144_000],
     [1_000_000, 134_464, 800_000, 138_485],
-    [1_000_000, 256_000, 678_464, 119_040],
-  ])('reserves 64K headroom in window %i with output cap %i', (window, output, threshold, retained) => {
+    [1_000_000, 256_000, 694_000, 119_040],
+  ])('caps pressure headroom by the window in window %i with output cap %i', (window, output, threshold, retained) => {
     const policy = resolveTargetPolicy(resolveConfig({}), { provider: MODEL, model: MODEL })
 
     expect(resolveCompactSpec(policy, window, output)).toMatchObject({
@@ -463,14 +484,61 @@ describe('compact configuration and defaults', () => {
     })
   })
 
+  it.each([
+    [32_000, 8_192, 22_208, 3_809],
+    [64_000, 8_192, 51_200, 8_929],
+    [128_000, 8_192, 102_400, 19_169],
+    [200_000, 8_192, 160_000, 30_689],
+    [1_000_000, 8_192, 800_000, 158_689],
+    [2_000_000, 8_192, 1_600_000, 318_689],
+  ])('scales headroom with window %i and output cap %i', (window, output, threshold, retained) => {
+    const policy = resolveTargetPolicy(resolveConfig({}), { provider: MODEL, model: MODEL })
+
+    expect(resolveCompactSpec(policy, window, output)).toMatchObject({
+      thresholdTokens: threshold,
+      retainTokens: retained,
+    })
+  })
+
+  it('caps the effective headroom at headroomTokens on large windows', () => {
+    const policy = resolveTargetPolicy(resolveConfig({
+      headroomTokens: 1_000,
+      headroomRatio: 0.1,
+      thresholdRatio: 0.95,
+      retainRatio: 0.1,
+    }), { provider: MODEL, model: MODEL })
+
+    expect(resolveCompactSpec(policy, 20_000, 500)).toMatchObject({
+      thresholdTokens: 18_500,
+      retainTokens: 1_950,
+    })
+  })
+
+  it('resolves small windows only when the retained tail sits below the trigger', () => {
+    const policy = resolveTargetPolicy(resolveConfig({}), { provider: MODEL, model: MODEL })
+
+    expect(resolveCompactSpec(policy, 8_710, 8_192)).toMatchObject({
+      thresholdTokens: 83,
+      retainTokens: 82,
+    })
+    expect(() => resolveCompactSpec(policy, 8_709, 8_192))
+      .toThrow(/retainTokens \(82\) must be less than threshold tokens 82/)
+  })
+
   it.each([500, 501])('rejects headroom %i that exhausts the remaining capacity', (headroomTokens) => {
-    const policy = resolveTargetPolicy(resolveConfig({ headroomTokens }), { provider: MODEL, model: MODEL })
+    const policy = resolveTargetPolicy(
+      resolveConfig({ headroomTokens, headroomRatio: 1 }),
+      { provider: MODEL, model: MODEL },
+    )
     expect(() => resolveCompactSpec(policy, 1_000, 500))
       .toThrow(/headroom tokens.*leaving no pressure budget/)
   })
 
   it('rejects ratio retention that reaches the headroom-limited threshold', () => {
-    const policy = resolveTargetPolicy(resolveConfig({ headroomTokens: 420 }), { provider: MODEL, model: MODEL })
+    const policy = resolveTargetPolicy(
+      resolveConfig({ headroomTokens: 420, headroomRatio: 1 }),
+      { provider: MODEL, model: MODEL },
+    )
     expect(() => resolveCompactSpec(policy, 1_000, 500))
       .toThrow(/retainTokens \(80\) must be less than threshold tokens 80/)
   })
@@ -541,6 +609,13 @@ describe('compact configuration and defaults', () => {
       [{ summarizationModel: '' }, /must be set together/],
       [{ thresholdRatio: 0 }, /number in \(0, 1\]/],
       [{ thresholdRatio: 1.1 }, /number in \(0, 1\]/],
+      [{ headroomRatio: 0 }, /headroomRatio \(0\) must be a number in \(0, 1\]/],
+      [{ headroomRatio: -0.1 }, /headroomRatio.*number in \(0, 1\]/],
+      [{ headroomRatio: 1.1 }, /headroomRatio.*number in \(0, 1\]/],
+      [{ headroomRatio: Number.NaN }, /headroomRatio.*number in \(0, 1\]/],
+      [{ headroomRatio: '0.05' }, /headroomRatio.*number in \(0, 1\]/],
+      [{ modelPolicies: [{ provider: MODEL, model: MODEL, headroomRatio: 0 }] }, /modelPolicies\[0\]\.headroomRatio.*number in \(0, 1\]/],
+      [{ modelPolicies: [{ provider: MODEL, model: MODEL, headroomRatio: 2 }] }, /modelPolicies\[0\]\.headroomRatio.*number in \(0, 1\]/],
       [{ retainRatio: 0.9 }, /retainRatio \(0.9\) must be less than the resolved thresholdRatio \(0.8\)/],
       [{ thresholdRatio: 0.1 }, /retainRatio \(0.16\) must be less than the resolved thresholdRatio \(0.1\)/],
       [{ retainTokens: -1 }, /non-negative integer/],
@@ -1933,6 +2008,7 @@ describe('model-switch pressure', () => {
   it.each([false, true])('requires a valid small-window policy even for short history (override: %s)', async (override) => {
     const { ctx, adapter } = harness({
       headroomTokens: 65_536, maxTokens: 65_536,
+      headroomRatio: 1,
       modelPolicies: override ? [{ provider: '64k', model: '64k', headroomTokens: 4_096, maxTokens: 4_096 }] : [],
     })
     ctx.llm.registerAdapter(['64k'], new ContextAdapter(65_536))
