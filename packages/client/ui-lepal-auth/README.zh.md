@@ -47,7 +47,7 @@ Host 还接受 `requestTimeoutMs`（默认 `15000`）、`attemptTimeoutMs`（默
 <details>
 <summary>实现细节——点击展开</summary>
 
-浏览器半边注册 `lepalAuth` 字典和 `settings.launcher` 占用者。注册这个单占用席位会替换默认的 Settings 触发行内容，因此“设置”由菜单承载。已登录时入口显示头像首字母和显示名称；菜单显示身份头、“设置”（带 owner 提供的快捷键）、“意见反馈”和账号操作。Host 同步的 `feedbackUrl` 在点击“意见反馈”时读取。Desktop 在本地 Host 创建尝试后，对授权 URL 调用 `window.open`，由现有 Electron 窗口打开处理器交给系统默认浏览器。普通浏览器在点击时预开标签页，并在 start 返回后跳转；如果弹窗被拦截，对话框保留可点击的授权链接。尝试处于等待或换取阶段时，对话框每秒轮询一次本地状态。
+浏览器半边注册 `lepalAuth` 字典和 `settings.launcher` 占用者。注册这个单占用席位会替换默认的 Settings 触发行内容，因此“设置”由菜单承载。该占用者以 priority 1 注册，因此同时启用上游账号启动器的组合会保留上游菜单。已登录时入口显示头像首字母和显示名称；菜单显示身份头、“设置”（带 owner 提供的快捷键）、“意见反馈”和账号操作。Host 同步的 `feedbackUrl` 在点击“意见反馈”时读取。Desktop 在本地 Host 创建尝试后，对授权 URL 调用 `window.open`，由现有 Electron 窗口打开处理器交给系统默认浏览器。普通浏览器在点击时预开标签页，并在 start 返回后跳转；如果弹窗被拦截，对话框保留可点击的授权链接。尝试处于等待或换取阶段时，对话框每秒轮询一次本地状态。
 
 Host 注册需要认证的 `GET /lepal-auth/api/state`、`POST /lepal-auth/api/start`、`/cancel`、`/logout`，以及匿名的精确回调 `/lepal-auth/callback`。`start` 生成随机 state 和 PKCE verifier，派生 S256 challenge，只返回授权 URL、尝试 id、阶段和过期时间。回调使用定长比较校验 state，消费当前唯一尝试，在 `/oauth/token` 用 verifier 换取授权码，再读取 `/oauth/userinfo`，并把授权保存到凭证键 `lepal-auth/account`。回调 HTML 是不含凭证材料的静态本地化完成页。
 

@@ -80,6 +80,7 @@ function fakeContext() {
     name: string
     id?: string
     order?: number
+    priority?: number
     locale?: string
     inject?: () => { api: unknown; t: unknown; openFeedback: () => void }
   }
@@ -105,6 +106,7 @@ describe('LePal auth client registration', () => {
     if (entry === undefined) throw new Error('account menu was not registered')
     expect(entry[0]).toEqual(expect.objectContaining({
       name: 'settings.launcher',
+      priority: 1,
       locale: 'lepalAuth',
     }))
     expect(entry[1]).toBe(AuthAction)

@@ -29,7 +29,8 @@ export const inject = ['slots', 'locale']
  * Register the dictionaries and the account launcher menu in the sidebar's
  * settings seat. The launcher shows the signed-in name and opens the Settings,
  * feedback, and account actions as one menu; registering it replaces the
- * default Settings trigger row content.
+ * default Settings trigger row content. Priority 1 leaves the upstream account
+ * launcher visible when a composition explicitly enables it alongside this one.
  *
  * @param ctx - browser plugin context.
  * @param config - Host-synced feedback destination.
@@ -48,6 +49,7 @@ export function apply(ctx: Context, config: SyncedConfig<LePalAuthSyncedConfig>)
   }
   ctx.slots.inject('settings.launcher', () => ctx.slots.register({
     name: 'settings.launcher',
+    priority: 1,
     locale: NS,
     inject: () => ({ api, t, openFeedback }),
   }, AuthAction as never))
