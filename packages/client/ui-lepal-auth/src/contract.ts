@@ -3,6 +3,7 @@
  * @module @deepseek-ai/dsh-client-ui-lepal-auth/contract
  */
 import { z } from 'zod'
+import type { Volatile } from '@deepseek-ai/cordis'
 
 /** Authenticated API prefix served by the local Host. */
 export const LEPAL_AUTH_API_ROUTE = '/lepal-auth/api'
@@ -15,6 +16,15 @@ export const LEPAL_AUTH_CLIENT_ID = 'lepal-desktop'
 
 /** Default browser-facing auth server origin. */
 export const LEPAL_AUTH_DEFAULT_ISSUER = 'http://127.0.0.1:4400'
+
+/** Default LePal feedback collection form opened from the account menu. */
+export const LEPAL_AUTH_DEFAULT_FEEDBACK_URL = 'https://infocol.paas.cmbchina.com/web/collectionDown.html?colId=0ffd5926-5bb7-44f5-aa20-40f50cf6adb3'
+
+/** Host configuration fields projected to the browser account menu. */
+export interface LePalAuthSyncedConfig {
+  /** HTTPS collection form opened by the feedback menu row. */
+  feedbackUrl: Volatile<string | undefined>
+}
 
 /** Credential record key owned by this plugin. */
 export const LEPAL_AUTH_CREDENTIAL_KEY = 'lepal-auth/account'

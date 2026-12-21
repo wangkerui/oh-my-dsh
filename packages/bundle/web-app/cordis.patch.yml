@@ -468,10 +468,6 @@
     - id: ui-lepal-skill-explorer
       name: '@deepseek-ai/dsh-client-ui-lepal-skill-explorer'
 
-    # LePal feedback entry in the sidebar footer; opens the collection form.
-    - id: ui-lepal-feedback
-      name: '@deepseek-ai/dsh-client-ui-lepal-feedback'
-
     # LePal release notes rendered as a Settings section from bundled entries.
     - id: ui-lepal-changelog
       name: '@deepseek-ai/dsh-client-ui-lepal-changelog'
@@ -481,8 +477,9 @@
     - id: ui-lepal-weknora-config
       name: '@deepseek-ai/dsh-client-ui-lepal-weknora-config'
 
-    # LePal browser sign-in entry beside Settings; the Host owns PKCE, callback
-    # exchange, and the stored grant, and never sends tokens to the browser UI.
+    # LePal sidebar account menu: Settings, feedback, and browser sign-in. The
+    # Host owns PKCE, callback exchange, and the stored grant, and never sends
+    # tokens to the browser UI.
     - id: ui-lepal-auth
       name: '@deepseek-ai/dsh-client-ui-lepal-auth'
       config:

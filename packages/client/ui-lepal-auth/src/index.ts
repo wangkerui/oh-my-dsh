@@ -16,15 +16,17 @@ import { LePalAuthHost } from './auth-host.ts'
 import {
   LEPAL_AUTH_API_ROUTE,
   LEPAL_AUTH_CALLBACK_PATH,
+  LEPAL_AUTH_DEFAULT_FEEDBACK_URL,
   LEPAL_AUTH_DEFAULT_ISSUER,
   cancelRequestSchema,
+  type LePalAuthSyncedConfig,
 } from './contract.ts'
 import { LePalAuthRouteError } from './errors.ts'
 
 const MAX_BODY_BYTES = 64 * 1024
 
 /** Host deployment choices; every timing and origin is configurable from cordis.yml. */
-export interface Config {
+export interface Config extends LePalAuthSyncedConfig {
   /** Browser-facing auth server origin. HTTP is accepted only on loopback. */
   issuer?: string
   /** Deadline for token and userinfo HTTP requests. */
@@ -35,12 +37,13 @@ export interface Config {
   revokeTimeoutMs?: number
 }
 
-/** Validated Host configuration. */
-export const Config: z<Config> = z.object({
+/** Host configuration schema; `feedbackUrl` is the volatile field synced to the browser menu. */
+export const Config = z.object({
   issuer: z.string().default(LEPAL_AUTH_DEFAULT_ISSUER),
   requestTimeoutMs: z.number().min(1).max(120_000).default(15_000),
   attemptTimeoutMs: z.number().min(1).max(3_600_000).default(600_000),
   revokeTimeoutMs: z.number().min(1).max(60_000).default(3_000),
+  feedbackUrl: z.string().pattern(/^https:\/\//u).default(LEPAL_AUTH_DEFAULT_FEEDBACK_URL).volatile(),
 })
 
 /** Services required by the Host half. */
@@ -119,15 +122,14 @@ function handlerFor(host: LePalAuthHost): WebRoute['handler'] {
  * @param ctx - Host context with WebServer and credentials services.
  * @param config - validated issuer and deadline configuration.
  */
-export function apply(ctx: Context, config: Config = Config({})): void {
-  const resolved = Config(config)
+export function apply(ctx: Context, config: Config): void {
   const host = new LePalAuthHost({
-    issuer: resolved.issuer ?? LEPAL_AUTH_DEFAULT_ISSUER,
+    issuer: config.issuer ?? LEPAL_AUTH_DEFAULT_ISSUER,
     webServerOrigin: () => ctx.webServer.getOrigin(),
     credentials: ctx.credentials,
-    requestTimeoutMs: resolved.requestTimeoutMs ?? 15_000,
-    attemptTimeoutMs: resolved.attemptTimeoutMs ?? 600_000,
-    revokeTimeoutMs: resolved.revokeTimeoutMs ?? 3_000,
+    requestTimeoutMs: config.requestTimeoutMs ?? 15_000,
+    attemptTimeoutMs: config.attemptTimeoutMs ?? 600_000,
+    revokeTimeoutMs: config.revokeTimeoutMs ?? 3_000,
   })
   ctx.effect(() => () => { host.dispose() }, 'ui-lepal-auth: attempt lifetime')
   ctx.effect(() => ctx.webServer.register({

@@ -135,7 +135,6 @@
     { "path": "./packages/client/ui-brand-official" },
     { "path": "./packages/client/ui-lepal-brand" },
     { "path": "./packages/client/ui-lepal-skill-explorer/tsconfig.client.json" },
-    { "path": "./packages/client/ui-lepal-feedback" },
     { "path": "./packages/client/ui-lepal-changelog" },
     { "path": "./packages/client/ui-lepal-weknora-config/tsconfig.client.json" },
     { "path": "./packages/client/ui-lepal-auth/tsconfig.client.json" },
