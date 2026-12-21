@@ -6,6 +6,11 @@
 
 发布日期：未发布 　基线：DeepSeek Harness `0.3.0-rc.1`
 
+### 压缩触发阈值按上下文窗口缩放（修复）
+
+- 小上下文模型按窗口比例计算压力余量，默认取 `min(65,536, 窗口 × 5%)`；新增 `headroomRatio`（全局与按模型均可配置，默认 0.05）。128k 窗口的默认压缩触发点从约 42% 恢复到 80%，避免过早压缩和反复压缩。
+- `headroomTokens` 仍是余量绝对上限与 `maxTokens` 默认值；依赖固定余量提前压缩的部署可降低 `thresholdRatio`，或在模型策略中设置 `headroomRatio: 1`。详见 [压缩余量说明](LEPAL_COMPACTION_HEADROOM.md)。
+
 ### 知识库配置（新）
 
 - 设置中新增「知识库配置」页面，可修改 WeKnora 地址、API Key、知识库范围、Agent ID、超时和工具开关；测试连接后保存立即生效。

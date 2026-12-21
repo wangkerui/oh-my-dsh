@@ -15,10 +15,12 @@
     root: !!js dshHomePath('sessions')
     compression: none
 
+# headroomRatio 1 keeps this scenario on its fixed headroom instead of the window-scaled default.
 - id: compaction-basic
   name: '@deepseek-ai/dsh-compaction-basic'
   config:
     thresholdRatio: 0.8
+    headroomRatio: 1
     headroomTokens: 1800
     retainTokens: 20
 

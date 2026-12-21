@@ -73,10 +73,12 @@ describe('real Loader composition', () => {
       "- name: '@deepseek-ai/dsh-compaction-basic'",
       '  config:',
       '    thresholdRatio: 0.5',
+      '    headroomRatio: 0.2',
       '    headroomTokens: 4000',
       '    modelPolicies:',
       '      - provider: mock',
       '        model: small',
+      '        headroomRatio: 0.3',
       '        headroomTokens: 0',
       '        maxTokens: 32',
       '    retainRatio: 0.125',
@@ -91,8 +93,15 @@ describe('real Loader composition', () => {
     expect(loaded.get('compaction')).toBeInstanceOf(BasicCompactionEngine)
     expect((loaded.compaction as BasicCompactionEngine).config).toMatchObject({
       thresholdRatio: 0.5,
+      headroomRatio: 0.2,
       headroomTokens: 4000,
-      modelPolicies: [{ provider: 'mock', model: 'small', headroomTokens: 0, maxTokens: 32 }],
+      modelPolicies: [{
+        provider: 'mock',
+        model: 'small',
+        headroomRatio: 0.3,
+        headroomTokens: 0,
+        maxTokens: 32,
+      }],
       retainRatio: 0.125,
       auto: false,
     })
@@ -134,6 +143,24 @@ describe('real Loader composition', () => {
         thresholdRatio: 0.1,
       }],
     })).rejects.toThrow(/modelPolicies\[0\]: retainRatio \(0.2\).*thresholdRatio \(0.1\)/)
+  })
+
+  it('rejects an invalid headroomRatio during plugin load', async () => {
+    context = new Context()
+    await context.plugin(LlmRuntime)
+    await context.plugin(SessionStore)
+    await context.plugin(PersistedSessionDataService)
+    await context.plugin(SessionProjectionRegistry)
+    await context.plugin(TokenMeter)
+    await expect(context.plugin(BasicCompactionEngine, {
+      modelPolicies: [{
+        provider: 'test-provider',
+        model: 'test-model',
+        headroomRatio: 0,
+      }],
+    })).rejects.toThrow(
+      /modelPolicies\[0\]\.headroomRatio \(0\) must be a number in \(0, 1\]/,
+    )
   })
 
   it('rejects an incomplete model-policy summarization pair during plugin load', async () => {

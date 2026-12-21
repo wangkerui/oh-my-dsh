@@ -19,12 +19,16 @@ import type {
 /** Default request-pressure fraction for every routed model. */
 const DEFAULT_THRESHOLD_RATIO = 0.8
 
+/** Default window fraction capping pressure headroom for every routed model. */
+const DEFAULT_HEADROOM_RATIO = 0.05
+
 /** Default verbatim-tail fraction for every routed model. */
 const DEFAULT_RETAIN_RATIO = 0.16
 
 /** Fields shared by top-level defaults and exact-target overrides. */
 const POLICY_CONFIG_KEYS = [
   'thresholdRatio',
+  'headroomRatio',
   'headroomTokens',
   'retainRatio',
   'retainTokens',
@@ -76,6 +80,7 @@ export function resolveConfig(config: BasicCompactionConfig = {}): ResolvedConfi
   const maxTokens = config.maxTokens ?? headroomTokens
   assertPositiveInteger('BasicCompactionConfig.maxTokens (explicit or from headroomTokens)', maxTokens)
   const thresholdRatio = config.thresholdRatio ?? DEFAULT_THRESHOLD_RATIO
+  const headroomRatio = config.headroomRatio ?? DEFAULT_HEADROOM_RATIO
   const retention = resolveRetention(config, { retainRatio: DEFAULT_RETAIN_RATIO })
   validateRatioRetention(thresholdRatio, retention, 'BasicCompactionConfig')
   const modelPolicies = resolveModelPolicies(config.modelPolicies)
@@ -97,6 +102,7 @@ export function resolveConfig(config: BasicCompactionConfig = {}): ResolvedConfi
 
   return deepFreeze({
     thresholdRatio,
+    headroomRatio,
     headroomTokens,
     ...retention,
     summarizationProvider: config.summarizationProvider ?? '',
@@ -128,6 +134,7 @@ export function resolveTargetPolicy(
   return deepFreeze({
     target: { provider: target.provider, model: target.model },
     thresholdRatio: override?.thresholdRatio ?? config.thresholdRatio,
+    headroomRatio: override?.headroomRatio ?? config.headroomRatio,
     headroomTokens: override?.headroomTokens ?? config.headroomTokens,
     ...resolveRetention(override ?? {}, inheritedRetention),
     summarizationProvider: override?.summarizationProvider ?? config.summarizationProvider,
@@ -142,7 +149,8 @@ export function resolveTargetPolicy(
  * Scale one routed policy into concrete token budgets for its model capacity.
  *
  * Pressure is capped by both the window fraction and the capacity remaining
- * after the routed output reservation plus compaction headroom. Retention scales
+ * after the routed output reservation plus the effective compaction headroom,
+ * `min(headroomTokens, floor(contextWindow × headroomRatio))`. Retention scales
  * the message budget before headroom is deducted.
  *
  * @param policy - merged policy for the exact routed target.
@@ -178,14 +186,20 @@ export function resolveCompactSpec(
       + "the adapter model's contextWindow above the effective request maxTokens",
     )
   }
-  const pressureBudgetTokens = messageBudgetTokens - policy.headroomTokens
+  const effectiveHeadroomTokens = Math.min(
+    policy.headroomTokens,
+    Math.floor(contextWindow * policy.headroomRatio),
+  )
+  const pressureBudgetTokens = messageBudgetTokens - effectiveHeadroomTokens
   if (pressureBudgetTokens <= 0) {
     throw new TargetPressureConfigError(
       targetKey,
       `compaction-basic: ${targetKey} reserves ${reservedCompletionTokens} completion tokens `
-      + `and ${policy.headroomTokens} headroom tokens of its ${contextWindow}-token context `
-      + 'window, leaving no pressure budget; reduce the effective request maxTokens or '
-      + 'compaction headroomTokens, or configure a larger adapter model contextWindow',
+      + `and ${effectiveHeadroomTokens} effective headroom tokens (headroomTokens `
+      + `${policy.headroomTokens}, headroomRatio ${policy.headroomRatio}) of its `
+      + `${contextWindow}-token context window, leaving no pressure budget; reduce the effective `
+      + 'request maxTokens, compaction headroomTokens, or headroomRatio, or configure a larger '
+      + 'adapter model contextWindow',
     )
   }
   const thresholdTokens = Math.floor(Math.min(
@@ -279,6 +293,7 @@ function validatePolicy(
   name: string,
 ): void {
   const thresholdRatio = config.thresholdRatio
+  const headroomRatio = config.headroomRatio
   const headroomTokens = config.headroomTokens
   const retainRatio = config.retainRatio
   const retainTokens = config.retainTokens
@@ -286,6 +301,7 @@ function validatePolicy(
   const compactionRetries = config.compactionRetries
   const maxOverflowRetries = config.maxOverflowRetries
   if (thresholdRatio !== undefined) assertRatio(`${name}.thresholdRatio`, thresholdRatio)
+  if (headroomRatio !== undefined) assertRatio(`${name}.headroomRatio`, headroomRatio)
   if (headroomTokens !== undefined) assertNonNegativeInteger(`${name}.headroomTokens`, headroomTokens)
   if (retainRatio !== undefined) assertRatio(`${name}.retainRatio`, retainRatio)
   if (retainTokens !== undefined) assertNonNegativeInteger(`${name}.retainTokens`, retainTokens)

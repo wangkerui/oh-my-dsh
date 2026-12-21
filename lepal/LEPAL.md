@@ -83,6 +83,7 @@ Windows 命令在 Windows 环境执行。如果打包主机无法访问 GitHub�
 ### 产品行为与变更
 
 - [LEPAL_CHANGELOG.md](LEPAL_CHANGELOG.md) — 各版本的用户可感知变更。
+- [LEPAL_COMPACTION_HEADROOM.md](LEPAL_COMPACTION_HEADROOM.md) — 压缩触发余量按上下文窗口缩放的当前默认行为与调优。
 - [LEPAL_DESKTOP_STARTUP.md](LEPAL_DESKTOP_STARTUP.md) — 每次启动的启动页、文案与进入工作区。
 - [LEPAL_PLUGIN_EXCEPTIONS.md](LEPAL_PLUGIN_EXCEPTIONS.md) — 默认启用的可选插件、隐藏的官方连接器目录和内置内部插件索引。
 - [LePal 账号插件包](../packages/client/ui-lepal-auth/README.zh.md) — 浏览器登录入口、本地回调与保存的授权。
