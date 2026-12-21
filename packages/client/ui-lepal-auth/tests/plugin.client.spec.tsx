@@ -6,7 +6,7 @@ import * as plugin from '../src/client/index.ts'
 import { AuthAction, type AuthActionProps } from '../src/client/AuthAction.tsx'
 import { LePalAuthApiError, type AuthApi } from '../src/client/api.ts'
 import { en, zh, type LePalAuthKey } from '../src/client/locales.ts'
-import type { AuthState } from '../src/contract.ts'
+import { LEPAL_AUTH_DEFAULT_FEEDBACK_URL, type AuthState } from '../src/contract.ts'
 
 afterEach(() => {
   cleanup()
@@ -16,6 +16,7 @@ afterEach(() => {
 
 const ISSUER = 'http://127.0.0.1:4400'
 const USER = { id: 'user-1', username: 'lin.xiao', displayName: 'Lin Xiao' }
+const SETTINGS_SHORTCUT = { keys: ['⌘', ','], aria: 'Meta+,' }
 
 function signedOut(): AuthState {
   return { ok: true, signedIn: false, issuer: ISSUER }
@@ -55,40 +56,85 @@ function makeApi(initial: AuthState, overrides: Partial<AuthApi> = {}): AuthApi 
   }
 }
 
-function renderAction(api: AuthApi, wide = true) {
-  const props = { wide, api, t: translate } as AuthActionProps
-  return render(<AuthAction {...props} />)
+function renderAction(api: AuthApi, options: {
+  wide?: boolean
+  settingsShortcut?: { keys: readonly string[]; aria?: string }
+} = {}) {
+  const openSettings = vi.fn()
+  const openFeedback = vi.fn()
+  const props = {
+    wide: options.wide ?? true,
+    settingsOpen: false,
+    settingsShortcut: options.settingsShortcut,
+    openSettings,
+    openOnboarding: vi.fn(),
+    api,
+    t: translate,
+    openFeedback,
+  } as AuthActionProps
+  return { ...render(<AuthAction {...props} />), openSettings, openFeedback }
+}
+
+function fakeContext() {
+  interface RegistrationOptions {
+    name: string
+    id?: string
+    order?: number
+    locale?: string
+    inject?: () => { api: unknown; t: unknown; openFeedback: () => void }
+  }
+  const register = vi.fn((_options: RegistrationOptions, _component: unknown) => () => {})
+  const inject = vi.fn((_name: string, install: () => unknown) => install())
+  const ctx = new Context()
+  ctx.provide('locale', { register: () => () => {}, bind: () => (key: string) => key } as never)
+  ctx.provide('slots', { inject, register } as never)
+  return { ctx, inject, register }
+}
+
+function syncedConfig(feedbackUrl: string | undefined = LEPAL_AUTH_DEFAULT_FEEDBACK_URL) {
+  return { feedbackUrl: { get: () => feedbackUrl } } as never
 }
 
 describe('LePal auth client registration', () => {
-  it('registers the footer entry above Settings with bundled dictionaries', () => {
-    interface RegistrationOptions {
-      name: string
-      id?: string
-      order?: number
-      locale?: string
-      inject?: () => { api: unknown; t: unknown }
-    }
-    const register = vi.fn((_options: RegistrationOptions, _component: unknown) => () => {})
-    const inject = vi.fn((_name: string, install: () => unknown) => install())
-    const ctx = new Context()
-    ctx.provide('locale', { register: () => () => {}, bind: () => (key: string) => key } as never)
-    ctx.provide('slots', { inject, register } as never)
-    plugin.apply(ctx)
-    expect(inject).toHaveBeenCalledWith('sidebar.footer.action', expect.any(Function))
+  it('registers the account menu in the settings launcher with bundled dictionaries', () => {
+    const { ctx, inject, register } = fakeContext()
+    plugin.apply(ctx, syncedConfig())
+    expect(inject).toHaveBeenCalledWith('settings.launcher', expect.any(Function))
     const entry = register.mock.calls[0]
     expect(entry).toBeDefined()
-    if (entry === undefined) throw new Error('footer entry was not registered')
+    if (entry === undefined) throw new Error('account menu was not registered')
     expect(entry[0]).toEqual(expect.objectContaining({
-      name: 'sidebar.footer.action',
-      id: 'lepal-auth',
-      order: 60,
+      name: 'settings.launcher',
       locale: 'lepalAuth',
     }))
     expect(entry[1]).toBe(AuthAction)
     const injected = entry[0].inject?.()
     expect(typeof injected?.api).toBe('object')
     expect(typeof injected?.t).toBe('function')
+    expect(typeof injected?.openFeedback).toBe('function')
+  })
+
+  it('opens the configured HTTPS feedback form and defaults when the synced value is absent', () => {
+    const open = vi.spyOn(window, 'open').mockReturnValue(null)
+    const first = fakeContext()
+    plugin.apply(first.ctx, syncedConfig('https://feedback.example.test/form'))
+    const firstEntry = first.register.mock.calls[0]
+    if (firstEntry === undefined) throw new Error('account menu was not registered')
+    firstEntry[0].inject?.().openFeedback()
+    expect(open).toHaveBeenCalledWith('https://feedback.example.test/form', '_blank', 'noopener,noreferrer')
+
+    const second = fakeContext()
+    plugin.apply(second.ctx, syncedConfig(undefined))
+    const secondEntry = second.register.mock.calls[0]
+    if (secondEntry === undefined) throw new Error('account menu was not registered')
+    secondEntry[0].inject?.().openFeedback()
+    expect(open).toHaveBeenCalledWith(new URL(LEPAL_AUTH_DEFAULT_FEEDBACK_URL).toString(), '_blank', 'noopener,noreferrer')
+  })
+
+  it('rejects a non-HTTPS feedback destination before registering the menu', () => {
+    const { ctx, inject } = fakeContext()
+    expect(() => { plugin.apply(ctx, syncedConfig('http://insecure.example')) }).toThrow(/https/u)
+    expect(inject).not.toHaveBeenCalled()
   })
 
   it('keeps the English and Chinese dictionaries key-for-key', () => {
@@ -96,16 +142,62 @@ describe('LePal auth client registration', () => {
   })
 })
 
-describe('LePal auth dialog', () => {
-  it('opens the system-browser flow from the compact entry, shows pending state, and cancels', async () => {
+describe('LePal account menu', () => {
+  it('offers Settings, Feedback, and Sign in from the signed-out menu and opens the browser dialog', async () => {
+    const api = makeApi(signedOut())
+    const { openSettings, openFeedback } = renderAction(api)
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in' }))
+    expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual(['Settings', 'Feedback', 'Sign in'])
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Feedback' }))
+    expect(openFeedback).toHaveBeenCalledOnce()
+    expect(screen.queryByRole('menu')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Settings' }))
+    expect(openSettings).toHaveBeenCalledOnce()
+    expect(screen.queryByRole('menu')).toBeNull()
+  })
+
+  it('shows the signed-in identity, exposes the settings shortcut, and signs out from the menu', async () => {
+    const api = makeApi(signedIn())
+    const { openSettings } = renderAction(api, { settingsShortcut: SETTINGS_SHORTCUT })
+    const entry = await screen.findByRole('button', { name: 'Lin Xiao — LePal account' })
+    expect(entry.textContent).toBe('LLin Xiao')
+    fireEvent.click(entry)
+    expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual(['Settings⌘,', 'Feedback', 'Sign out'])
+    expect(screen.getByRole('menuitem', { name: 'Settings' }).getAttribute('aria-keyshortcuts')).toBe('Meta+,')
+    expect(screen.getAllByText('Lin Xiao').length).toBeGreaterThan(0)
+    expect(screen.getByText('@lin.xiao')).toBeTruthy()
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Settings' }))
+    expect(openSettings).toHaveBeenCalledOnce()
+    expect(screen.queryByRole('menu')).toBeNull()
+    fireEvent.click(entry)
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Sign out' }))
+    await waitFor(() => { expect(api['logout']).toHaveBeenCalledOnce() })
+    expect(await screen.findByRole('button', { name: 'Sign in' })).toBeTruthy()
+  })
+
+  it('shows a toast when signing out fails and keeps the signed-in entry', async () => {
+    const api = makeApi(signedIn(), {
+      logout: vi.fn(async () => { throw new LePalAuthApiError('LEPAL_AUTH_NETWORK', 'offline') }),
+    })
+    renderAction(api)
+    const entry = await screen.findByRole('button', { name: 'Lin Xiao — LePal account' })
+    fireEvent.click(entry)
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Sign out' }))
+    expect(await screen.findByRole('alert')).toHaveProperty('textContent', 'Could not reach the local LePal sign-in route.')
+    expect(screen.getByRole('button', { name: 'Lin Xiao — LePal account' })).toBeTruthy()
+  })
+
+  it('opens the system-browser flow from the compact rail, shows pending state, and cancels', async () => {
     const api = makeApi(signedOut())
     const popup = { closed: false, opener: {}, location: { replace: vi.fn() }, close: vi.fn() }
     const open = vi.spyOn(window, 'open').mockReturnValue(popup as never)
-    renderAction(api, false)
+    renderAction(api, { wide: false })
     expect(api['state']).toHaveBeenCalledOnce()
     const entry = screen.getByRole('button', { name: 'Sign in' })
     expect(screen.queryByText('Sign in')).toBeNull()
     fireEvent.click(entry)
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Sign in' }))
     expect(await screen.findByRole('dialog', { name: 'LePal account' })).toBeTruthy()
     expect(await screen.findByText('Sign in to LePal')).toBeTruthy()
     expect(screen.getByText('Sign-in service: http://127.0.0.1:4400')).toBeTruthy()
@@ -133,6 +225,7 @@ describe('LePal auth dialog', () => {
     const open = vi.spyOn(window, 'open').mockReturnValue(null)
     renderAction(api)
     fireEvent.click(screen.getByRole('button', { name: 'Sign in' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Sign in' }))
     fireEvent.click(await screen.findByRole('button', { name: 'Sign in with browser' }))
     await waitFor(() => {
       expect(open).toHaveBeenCalledWith(`${ISSUER}/oauth/authorize?state=secret`, '_blank', 'noopener,noreferrer')
@@ -141,20 +234,15 @@ describe('LePal auth dialog', () => {
     expect(await screen.findByText('Continue in your browser')).toBeTruthy()
   })
 
-  it('shows the signed-in identity and signs out from the dialog', async () => {
-    const api = makeApi(signedIn())
+  it('closes the dialog when the browser sign-in completes and shows the signed-in name', async () => {
+    const api = makeApi(signedOut(), { start: vi.fn(async () => signedIn()) })
     vi.spyOn(window, 'open').mockReturnValue(null)
     renderAction(api)
-    const entry = await screen.findByRole('button', { name: 'Lin Xiao — LePal account' })
-    expect(entry.textContent).toBe('Lin Xiao — LePal account')
-    fireEvent.click(entry)
-    expect(await screen.findByText('Signed in')).toBeTruthy()
-    expect(screen.getByText('Lin Xiao')).toBeTruthy()
-    expect(screen.getByText('@lin.xiao')).toBeTruthy()
-    expect(screen.getByText('You are signed in to LePal.')).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: 'Sign out' }))
-    await waitFor(() => { expect(api['logout']).toHaveBeenCalledOnce() })
-    expect(await screen.findByText('Sign in to LePal')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Sign in' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Sign in with browser' }))
+    await waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull() })
+    expect(await screen.findByRole('button', { name: 'Lin Xiao — LePal account' })).toBeTruthy()
   })
 
   it('localizes start failures and terminal attempt errors', async () => {
@@ -164,6 +252,7 @@ describe('LePal auth dialog', () => {
     vi.spyOn(window, 'open').mockReturnValue(null)
     const view = renderAction(api)
     fireEvent.click(screen.getByRole('button', { name: 'Sign in' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Sign in' }))
     fireEvent.click(await screen.findByRole('button', { name: 'Sign in with browser' }))
     expect(await screen.findByRole('alert')).toHaveProperty('textContent', 'Could not reach the local LePal sign-in route.')
     view.unmount()
@@ -174,6 +263,7 @@ describe('LePal auth dialog', () => {
     })
     renderAction(failedApi)
     fireEvent.click(screen.getByRole('button', { name: 'Sign in' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Sign in' }))
     expect(await screen.findByRole('alert')).toHaveProperty('textContent', 'The browser sign-in could not be verified. Start again.')
   })
 
@@ -184,6 +274,7 @@ describe('LePal auth dialog', () => {
     const api = makeApi(signedOut(), { state })
     renderAction(api)
     fireEvent.click(screen.getByRole('button', { name: 'Sign in' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Sign in' }))
     expect(await screen.findByText('Could not reach the local LePal sign-in route.')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
     await waitFor(() => { expect(state).toHaveBeenCalledTimes(3) })

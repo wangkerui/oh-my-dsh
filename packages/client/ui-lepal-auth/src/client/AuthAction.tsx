@@ -1,26 +1,36 @@
-/** Sidebar account entry and dialog; the password is only entered in the system browser. */
+/** Sidebar account launcher, its menu, and the localized browser sign-in dialog. */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   Button,
+  IconChevronDownOutlineRegular,
   IconCloseOutlineRegular,
   IconLoadingOutlineRegular,
+  IconPaperPlaneOutlineRegular,
+  IconSettingsOutlineRegular,
+  IconUserOutlineRegular,
+  Menu,
+  MenuItemButton,
   Modal,
+  Toast,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
+import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
 import type { AuthAttempt, AuthState } from '../contract.ts'
 import { LePalAuthApiError, type AuthApi } from './api.ts'
 import type { LePalAuthKey } from './locales.ts'
 import css from './AuthAction.module.css'
 
-/** Business operations injected into the footer entry. */
+/** Business operations injected into the account menu. */
 export interface AuthActionInjected {
   /** Local account API. */
   api: AuthApi
+  /** Open the configured feedback collection form. */
+  openFeedback: () => void
 }
 
-/** Props supplied by the sidebar footer action slot. */
+/** Props supplied by the settings launcher slot. */
 export type AuthActionProps =
-  PropsRuntime<'sidebar.footer.action'>
+  PropsRuntime<'settings.launcher'>
   & PropsLocale<'lepalAuth'>
   & InjectFace<AuthActionInjected>
 
@@ -82,16 +92,20 @@ function openBlankPopup(): Window | null {
 }
 
 /**
- * Render the sidebar account entry and its dialog.
- * @param props - slot column state, copy, and injected local API.
- * @returns the footer action and an optional portaled dialog.
+ * Render the single sidebar account launcher, its menu, and the sign-in dialog.
+ * @param props - settings launcher geometry and callbacks, copy, and injected local API.
+ * @returns the launcher menu and an optional portaled sign-in dialog.
  */
-export function AuthAction({ wide, api, t }: AuthActionProps) {
-  const [open, setOpen] = useState(false)
+export function AuthAction({ wide, settingsShortcut, openSettings, api, t, openFeedback }: AuthActionProps) {
+  const [menuOpen, setMenuOpen] = useState(false)
+  const [dialogOpen, setDialogOpen] = useState(false)
   const [state, setState] = useState<AuthState | null>(null)
   const [failed, setFailed] = useState(false)
   const [busy, setBusy] = useState<Busy>('')
   const [actionError, setActionError] = useState<LePalAuthKey | undefined>(undefined)
+  const [toast, setToast] = useState<{ key: number; text: string } | null>(null)
+  const toastKey = useRef(0)
+  const triggerRef = useRef<HTMLButtonElement>(null)
   const mounted = useRef(true)
   const popupRef = useRef<Window | null>(null)
 
@@ -141,12 +155,38 @@ export function AuthAction({ wide, api, t }: AuthActionProps) {
     if (state?.signedIn === true) popupRef.current = null
   }, [state?.signedIn])
 
+  useEffect(() => {
+    // Successful browser sign-in is visible in the trigger; the waiting dialog is no longer needed.
+    if (dialogOpen && state?.signedIn === true) setDialogOpen(false)
+  }, [dialogOpen, state?.signedIn])
+
+  const notifyError = useCallback((key: LePalAuthKey) => {
+    toastKey.current += 1
+    setToast({ key: toastKey.current, text: t(key) })
+  }, [t])
+  const dismissToast = useCallback(() => { setToast(null) }, [])
+
+  const toggleMenu = useCallback(() => {
+    setMenuOpen(open => !open)
+  }, [])
+  const closeMenu = useCallback(() => { setMenuOpen(false) }, [])
+
   const openDialog = useCallback(() => {
-    setOpen(true)
+    setMenuOpen(false)
+    setDialogOpen(true)
     void refresh()
   }, [refresh])
+  const dismiss = useCallback(() => { setDialogOpen(false) }, [])
 
-  const dismiss = useCallback(() => { setOpen(false) }, [])
+  const selectSettings = useCallback(() => {
+    setMenuOpen(false)
+    triggerRef.current?.focus()
+    openSettings()
+  }, [openSettings])
+  const selectFeedback = useCallback(() => {
+    setMenuOpen(false)
+    openFeedback()
+  }, [openFeedback])
 
   const start = useCallback(async () => {
     if (busy !== '') return
@@ -214,46 +254,97 @@ export function AuthAction({ wide, api, t }: AuthActionProps) {
       setState(next)
       closePopup()
     } catch (error) {
-      if (mounted.current) setActionError(apiErrorKey(error))
+      if (mounted.current) notifyError(apiErrorKey(error))
     } finally {
       if (mounted.current) setBusy('')
     }
-  }, [api, busy, closePopup])
+  }, [api, busy, closePopup, notifyError])
 
   const retryLoad = useCallback(() => { void refresh() }, [refresh])
   const startLogin = useCallback(() => { void start() }, [start])
   const cancelLogin = useCallback(() => { void cancel() }, [cancel])
-  const signOut = useCallback(() => { void logout() }, [logout])
+  const selectSignOut = useCallback(() => {
+    setMenuOpen(false)
+    void logout()
+  }, [logout])
 
-  const entryLabel = state?.signedIn === true && state.user !== undefined
-    ? t('signedInAs', { name: state.user.displayName })
+  const signedIn = state?.signedIn === true && state.user !== undefined
+  const user = state?.user
+  const displayName = user?.displayName ?? ''
+  const entryLabel = signedIn
+    ? t('signedInAs', { name: displayName })
     : active ? t('entry.signingIn') : t('entry.signIn')
+  const triggerText = signedIn ? displayName : active ? t('entry.signingIn') : t('entry.signIn')
   const attempt = state?.attempt
   const errorKey = actionError ?? attemptErrorKey(attempt)
   const loading = state === null && !failed
-  const displayName = state?.user?.displayName ?? ''
   const viewState = viewStateOf(loading, state, active)
 
   return (
-    <div className={css.layer} data-lepal-auth="">
-      <button
-        type="button"
-        className={wide ? css.action : `${css.action} ${css.compact}`}
-        aria-label={entryLabel}
-        title={entryLabel}
-        aria-haspopup="dialog"
-        aria-expanded={open}
-        onClick={openDialog}
+    <div className={css.root} data-lepal-auth="">
+      {toast !== null && <Toast key={toast.key} text={toast.text} onDone={dismissToast} />}
+      <Menu
+        open={menuOpen}
+        side="top"
+        portal
+        autoFocus
+        className={css.anchor}
+        listClassName={css.menu}
+        anchor={(
+          <button
+            ref={triggerRef}
+            type="button"
+            className={css.trigger}
+            data-collapsed={!wide}
+            aria-label={entryLabel}
+            aria-haspopup="menu"
+            aria-expanded={menuOpen}
+            onClick={toggleMenu}
+          >
+            {signedIn
+              ? <span className={css.avatar} aria-hidden="true">{initialFor(displayName)}</span>
+              : <IconUserOutlineRegular size={18} className={css.triggerIcon} />}
+            {wide && <span className={css.label}>{triggerText}</span>}
+            {wide && <IconChevronDownOutlineRegular size={14} className={css.chevron} />}
+          </button>
+        )}
+        onClose={closeMenu}
       >
-        <svg viewBox="0 0 18 18" width="18" height="18" fill="none" stroke="currentColor"
-          strokeWidth="1.35" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-          <circle cx="9" cy="9" r="6.75" />
-          <circle cx="9" cy="7.2" r="2.15" />
-          <path d="M4.9 14.1c.75-1.75 2.25-2.65 4.1-2.65s3.35.9 4.1 2.65" />
-        </svg>
-        {wide ? <span className={css.label}>{entryLabel}</span> : null}
-      </button>
-      {open && (
+        {signedIn && user !== undefined && (
+          <div className={css.identity} role="presentation" data-lepal-auth-identity="">
+            <span className={css.avatar} aria-hidden="true">{initialFor(displayName)}</span>
+            <span className={css.identityCopy}>
+              <strong>{displayName}</strong>
+              <span>{t('username', { username: user.username })}</span>
+            </span>
+          </div>
+        )}
+        <MenuItemButton
+          icon={<IconSettingsOutlineRegular size={14} />}
+          {...(settingsShortcut === undefined ? {} : { shortcut: settingsShortcut })}
+          onSelect={selectSettings}
+        >
+          {t('menu.settings')}
+        </MenuItemButton>
+        <MenuItemButton icon={<IconPaperPlaneOutlineRegular size={14} />} onSelect={selectFeedback}>
+          {t('menu.feedback')}
+        </MenuItemButton>
+        {signedIn ? (
+          <MenuItemButton
+            icon={<span aria-hidden="true" />}
+            separatorBefore
+            disabled={busy !== ''}
+            onSelect={selectSignOut}
+          >
+            {t('signOut')}
+          </MenuItemButton>
+        ) : (
+          <MenuItemButton icon={<IconUserOutlineRegular size={14} />} separatorBefore onSelect={openDialog}>
+            {t('entry.signIn')}
+          </MenuItemButton>
+        )}
+      </Menu>
+      {dialogOpen && (
         <Modal open headless title={t('title')} onClose={dismiss} className={css.dialog as string}>
           <div className={css.content}>
             <div className={css.header}>
@@ -273,26 +364,6 @@ export function AuthAction({ wide, api, t }: AuthActionProps) {
                 <>
                   <p className={css.alert} role="alert">{t('networkError')}</p>
                   <Button variant="outline" size="sm" data-lepal-auth-action="retry" onClick={retryLoad}>{t('retry')}</Button>
-                </>
-              )}
-              {state?.signedIn === true && state.user !== undefined && (
-                <>
-                  <h3 className={css.statusTitle}>{t('signedInTitle')}</h3>
-                  <div className={css.identity}>
-                    <span className={css.avatar} aria-hidden="true">{initialFor(displayName)}</span>
-                    <div className={css.identityCopy}>
-                      <strong>{displayName}</strong>
-                      <span>{t('username', { username: state.user.username })}</span>
-                    </div>
-                  </div>
-                  <p className={css.description}>{t('signedInDescription')}</p>
-                  {errorKey !== undefined && <p className={css.alert} role="alert">{t(errorKey)}</p>}
-                  <p className={css.meta}>{t('accountService', { issuer: state.issuer })}</p>
-                  <div className={css.actions}>
-                    <Button variant="outline" size="sm" data-lepal-auth-action="sign-out" disabled={busy !== ''} onClick={signOut}>
-                      {busy === 'logout' ? t('signingOut') : t('signOut')}
-                    </Button>
-                  </div>
                 </>
               )}
               {state !== null && !state.signedIn && (

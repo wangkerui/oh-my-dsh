@@ -202,9 +202,9 @@ flowchart TD
     pkg_client_ui_input_trigger["client-ui-input-trigger"]
     pkg_client_ui_jobs["client-ui-jobs"]
     pkg_client_ui_layout["client-ui-layout"]
+    pkg_client_ui_lepal_auth["client-ui-lepal-auth"]
     pkg_client_ui_lepal_brand["client-ui-lepal-brand"]
     pkg_client_ui_lepal_changelog["client-ui-lepal-changelog"]
-    pkg_client_ui_lepal_feedback["client-ui-lepal-feedback"]
     pkg_client_ui_lepal_skill_explorer["client-ui-lepal-skill-explorer"]
     pkg_client_ui_lepal_weknora_config["client-ui-lepal-weknora-config"]
     pkg_client_ui_message_feedback["client-ui-message-feedback"]
@@ -613,6 +613,8 @@ flowchart TD
   pkg_client_remote_connection --> pkg_device_hub
   pkg_client_remote_connection --> pkg_error
   pkg_client_remote_connection --> pkg_host_webserver
+  pkg_client_ui_lepal_auth --> pkg_credentials
+  pkg_client_ui_lepal_auth --> pkg_error
   pkg_authorization --> pkg_credentials
   pkg_authorization --> pkg_error
   pkg_credentials_local --> pkg_atomic_write
@@ -1896,7 +1898,6 @@ flowchart TD
 | [`client-ui-layout`](../packages/client/ui-layout) | `client` | — |
 | [`client-ui-lepal-brand`](../packages/client/ui-lepal-brand) | `client` | — |
 | [`client-ui-lepal-changelog`](../packages/client/ui-lepal-changelog) | `client` | — |
-| [`client-ui-lepal-feedback`](../packages/client/ui-lepal-feedback) | `client` | — |
 | [`client-ui-lepal-skill-explorer`](../packages/client/ui-lepal-skill-explorer) | `client` | — |
 | [`client-ui-message-feedback`](../packages/client/ui-message-feedback) | `client` | — |
 | [`client-ui-model-selection`](../packages/client/ui-model-selection) | `client` | — |
@@ -2028,6 +2029,7 @@ flowchart TD
 | [`hmr`](../packages/boot/hmr) | `boot` | [`app-boot`](../packages/boot/app-boot), [`cmdline`](../packages/boot/cmdline) |
 | [`remote-config`](../packages/boot/remote-config) | `boot` | [`storage-domain`](../packages/storage/storage-domain) |
 | [`client-remote-connection`](../packages/client/remote-connection) | `client` | [`credentials`](../packages/credentials/credentials), [`device-hub`](../packages/host/device-hub), [`error`](../packages/util/error), [`host-webserver`](../packages/host/webserver) |
+| [`client-ui-lepal-auth`](../packages/client/ui-lepal-auth) | `client` | [`credentials`](../packages/credentials/credentials), [`error`](../packages/util/error) |
 | [`authorization`](../packages/credentials/authorization) | `credentials` | [`credentials`](../packages/credentials/credentials), [`error`](../packages/util/error) |
 | [`credentials-local`](../packages/credentials/credentials-local) | `credentials` | [`atomic-write`](../packages/util/atomic-write), [`credentials`](../packages/credentials/credentials), [`home-paths`](../packages/util/home-paths), [`launch-environment`](../packages/util/launch-environment) |
 | [`cua-mcp`](../packages/experimental/cua-mcp) | `experimental` | [`app-boot`](../packages/boot/app-boot), [`attachment`](../packages/attachment/attachment) |

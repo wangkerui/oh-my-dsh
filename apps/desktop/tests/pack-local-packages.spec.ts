@@ -88,7 +88,7 @@ it('includes the LePal client packages in the local Desktop pack family', () => 
   const names = releaseFamily('dsh').members(root).map(member => member.name)
   expect(names).toEqual(expect.arrayContaining([
     '@deepseek-ai/dsh-client-ui-lepal-brand',
-    '@deepseek-ai/dsh-client-ui-lepal-feedback',
+    '@deepseek-ai/dsh-client-ui-lepal-auth',
     '@deepseek-ai/dsh-client-ui-lepal-skill-explorer',
   ]))
 })

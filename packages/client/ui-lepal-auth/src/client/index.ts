@@ -1,12 +1,14 @@
 /**
- * LePal auth browser half: registers its dictionaries and the account entry
- * above Settings in the sidebar footer.
+ * LePal auth browser half: registers its dictionaries and the single sidebar
+ * account launcher menu, which also carries the feedback entry.
  */
 import type { Context } from '@deepseek-ai/cordis'
+import type { SyncedConfig } from '@deepseek-ai/dsh-client-config/types'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
-import type {} from '@deepseek-ai/dsh-client-ui-sidebar/client'
+import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
 import type {} from '@deepseek-ai/dsh-client-ui-slots/client'
+import { LEPAL_AUTH_DEFAULT_FEEDBACK_URL, type LePalAuthSyncedConfig } from '../contract.ts'
 import { api } from './api.ts'
 import { AuthAction } from './AuthAction.tsx'
 import { en, zh, type LePalAuthKey } from './locales.ts'
@@ -15,7 +17,7 @@ const NS = 'lepalAuth'
 
 declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
-    /** LePal account entry and browser sign-in dialog copy. */
+    /** LePal account menu, feedback entry, and browser sign-in dialog copy. */
     lepalAuth: LePalAuthKey
   }
 }
@@ -24,22 +26,29 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
 export const inject = ['slots', 'locale']
 
 /**
- * Register the dictionaries and the footer entry.
- *
- * The entry uses the existing `sidebar.footer.action` seat shared with the
- * LePal feedback entry. Order 60 places the account row below feedback and
- * directly above Settings.
+ * Register the dictionaries and the account launcher menu in the sidebar's
+ * settings seat. The launcher shows the signed-in name and opens the Settings,
+ * feedback, and account actions as one menu; registering it replaces the
+ * default Settings trigger row content.
  *
  * @param ctx - browser plugin context.
+ * @param config - Host-synced feedback destination.
  */
-export function apply(ctx: Context): void {
+export function apply(ctx: Context, config: SyncedConfig<LePalAuthSyncedConfig>): void {
   ctx.effect(() => ctx.locale.register(NS, { en, zh }), 'ui-lepal-auth: dictionaries')
   const t = ctx.locale.bind(NS) as (key: LePalAuthKey, params?: Record<string, unknown>) => string
-  ctx.slots.inject('sidebar.footer.action', () => ctx.slots.register({
-    name: 'sidebar.footer.action',
-    id: 'lepal-auth',
-    order: 60,
+  const readFeedbackUrl = (): URL => {
+    const target = new URL(config.feedbackUrl.get() ?? LEPAL_AUTH_DEFAULT_FEEDBACK_URL)
+    if (target.protocol !== 'https:') throw new Error('lepal-auth: feedbackUrl must use https')
+    return target
+  }
+  readFeedbackUrl()
+  const openFeedback = (): void => {
+    window.open(readFeedbackUrl().toString(), '_blank', 'noopener,noreferrer')
+  }
+  ctx.slots.inject('settings.launcher', () => ctx.slots.register({
+    name: 'settings.launcher',
     locale: NS,
-    inject: () => ({ api, t }),
+    inject: () => ({ api, t, openFeedback }),
   }, AuthAction as never))
 }

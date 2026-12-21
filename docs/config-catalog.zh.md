@@ -761,13 +761,43 @@ export interface ContextMenuConfig {
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-client-ui-context-menu -->
 
+<!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-client-ui-lepal-auth -->
+<a id="deepseek-aidsh-client-ui-lepal-auth"></a>
+
+## `@deepseek-ai/dsh-client-ui-lepal-auth`
+
+- `inject`: `webServer` · `credentials`
+- `refs`: `Volatile` (`@deepseek-ai/cordis`)
+- `source`: [`packages/client/ui-lepal-auth/src/index.ts:29`](../packages/client/ui-lepal-auth/src/index.ts)
+
+```ts config-catalog
+/** Host deployment choices; every timing and origin is configurable from cordis.yml. */
+export interface Config extends LePalAuthSyncedConfig {
+  /** Browser-facing auth server origin. HTTP is accepted only on loopback. */
+  issuer?: string
+  /** Deadline for token and userinfo HTTP requests. */
+  requestTimeoutMs?: number
+  /** Lifetime of one pending browser sign-in attempt. */
+  attemptTimeoutMs?: number
+  /** Deadline for best-effort remote revocation during sign-out. */
+  revokeTimeoutMs?: number
+}
+
+/** Host configuration fields projected to the browser account menu. */
+export interface LePalAuthSyncedConfig {
+  /** HTTPS collection form opened by the feedback menu row. */
+  feedbackUrl: Volatile<string | undefined>
+}
+```
+<!-- END GENERATED config-catalog:@deepseek-ai/dsh-client-ui-lepal-auth -->
+
 <!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-client-ui-lepal-skill-explorer -->
 <a id="deepseek-aidsh-client-ui-lepal-skill-explorer"></a>
 
 ## `@deepseek-ai/dsh-client-ui-lepal-skill-explorer`
 
 - `inject`: `skills`
-- `source`: [`packages/client/ui-lepal-skill-explorer/src/index.ts:1129`](../packages/client/ui-lepal-skill-explorer/src/index.ts)
+- `source`: [`packages/client/ui-lepal-skill-explorer/src/index.ts:1127`](../packages/client/ui-lepal-skill-explorer/src/index.ts)
 
 ```ts config-catalog
 /** Runtime controls for asynchronous import review. */
@@ -6692,7 +6722,6 @@ export interface Config {
 | `@deepseek-ai/dsh-client-ui-layout` | — | [`packages/client/ui-layout/src/index.ts`](../packages/client/ui-layout/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-lepal-brand` | — | [`packages/client/ui-lepal-brand/src/index.ts`](../packages/client/ui-lepal-brand/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-lepal-changelog` | — | [`packages/client/ui-lepal-changelog/src/index.ts`](../packages/client/ui-lepal-changelog/src/index.ts) |
-| `@deepseek-ai/dsh-client-ui-lepal-feedback` | — | [`packages/client/ui-lepal-feedback/src/index.ts`](../packages/client/ui-lepal-feedback/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-lepal-weknora-config` | `webServer` | [`packages/client/ui-lepal-weknora-config/src/index.ts`](../packages/client/ui-lepal-weknora-config/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-message-feedback` | — | [`packages/client/ui-message-feedback/src/index.ts`](../packages/client/ui-message-feedback/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-model-selection` | — | [`packages/client/ui-model-selection/src/index.ts`](../packages/client/ui-model-selection/src/index.ts) |
