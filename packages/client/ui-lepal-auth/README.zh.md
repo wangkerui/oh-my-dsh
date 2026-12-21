@@ -1,5 +1,5 @@
 ---
-description: "从设置下方的入口，通过系统浏览器登录 LePal。"
+description: "从设置上方的入口，通过系统浏览器登录 LePal。"
 kind: "package-reference"
 ---
 
@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-本包在侧边栏页脚的设置入口下方增加 LePal 自有浏览器登录入口。它在系统浏览器中打开 LePal 认证服务，通过回环回调接收一次性授权码，在本地 Host 使用 PKCE 换取令牌，并通过 credentials 服务保存授权。浏览器界面只收到安全的账号状态。LePal 的发布组合以内置插件方式挂载本包。
+本包在侧边栏页脚的设置入口上方增加 LePal 自有浏览器登录入口。它在系统浏览器中打开 LePal 认证服务，通过回环回调接收一次性授权码，在本地 Host 使用 PKCE 换取令牌，并通过 credentials 服务保存授权。浏览器界面只收到安全的账号状态。LePal 的发布组合以内置插件方式挂载本包。
 
 ## 目录
 
@@ -25,11 +25,11 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用本包
 
-LePal 的 Web 与 Desktop 发布组合会挂载本包，并在设置下方显示“登录”入口。点击入口打开 LePal 账号对话框。“使用浏览器登录”会打开配置的 LePal 认证服务；用户在浏览器中注册或登录后，浏览器回到本地回调，对话框自动更新。账号由认证服务保存，不在 LePal 本地保存。“退出登录”会删除本地授权，并请求服务撤销它。
+LePal 的 Web 与 Desktop 发布组合会挂载本包，并在反馈入口下方、紧邻设置上方显示“登录”入口。点击入口打开 LePal 账号对话框。“使用浏览器登录”会打开配置的 LePal 认证服务；用户在浏览器中注册或登录后，浏览器回到本地回调，对话框自动更新。账号由认证服务保存，不在 LePal 本地保存。“退出登录”会删除本地授权，并请求服务撤销它。
 
 ### 何时选择它
 
-当 LePal 构建需要通过自建 `lepal-auth-server` 提供自有账号登录时选择本包。它不是模型供应商的凭证流程，也不会替代模型 API Key 设置。本包注册 `sidebar.footer.after-settings` 入口、账号对话框、需要认证的本地账号 API 和匿名回环回调。
+当 LePal 构建需要通过自建 `lepal-auth-server` 提供自有账号登录时选择本包。它不是模型供应商的凭证流程，也不会替代模型 API Key 设置。本包注册 `sidebar.footer.action` 入口、账号对话框、需要认证的本地账号 API 和匿名回环回调。
 
 ### 最小配置
 
@@ -45,7 +45,7 @@ Host 还接受 `requestTimeoutMs`（默认 `15000`）、`attemptTimeoutMs`（默
 <details>
 <summary>实现细节——点击展开</summary>
 
-浏览器半边注册 `lepalAuth` 字典，以及一个带用户图标的 `sidebar.footer.after-settings` 入口和通过 Portal 渲染的账号对话框。Desktop 在本地 Host 创建尝试后，对授权 URL 调用 `window.open`，由现有 Electron 窗口打开处理器交给系统默认浏览器。普通浏览器在点击时预开标签页，并在 start 返回后跳转；如果弹窗被拦截，对话框保留可点击的授权链接。尝试处于等待或换取阶段时，对话框每秒轮询一次本地状态。
+浏览器半边注册 `lepalAuth` 字典，以及一个带用户图标的 `sidebar.footer.action` 入口和通过 Portal 渲染的账号对话框。Desktop 在本地 Host 创建尝试后，对授权 URL 调用 `window.open`，由现有 Electron 窗口打开处理器交给系统默认浏览器。普通浏览器在点击时预开标签页，并在 start 返回后跳转；如果弹窗被拦截，对话框保留可点击的授权链接。尝试处于等待或换取阶段时，对话框每秒轮询一次本地状态。
 
 Host 注册需要认证的 `GET /lepal-auth/api/state`、`POST /lepal-auth/api/start`、`/cancel`、`/logout`，以及匿名的精确回调 `/lepal-auth/callback`。`start` 生成随机 state 和 PKCE verifier，派生 S256 challenge，只返回授权 URL、尝试 id、阶段和过期时间。回调使用定长比较校验 state，消费当前唯一尝试，在 `/oauth/token` 用 verifier 换取授权码，再读取 `/oauth/userinfo`，并把授权保存到凭证键 `lepal-auth/account`。回调 HTML 是不含凭证材料的静态本地化完成页。
 
@@ -58,7 +58,7 @@ Host 注册需要认证的 `GET /lepal-auth/api/state`、`POST /lepal-auth/api/s
 <a id="further-exploration"></a>
 ## 进一步探索
 
-- [侧边栏](../../client/ui-sidebar/README.zh.md)——拥有设置上下的页脚席位。
+- [侧边栏](../../client/ui-sidebar/README.zh.md)——拥有设置附近的页脚席位。
 - [凭证](../../credentials/credentials/README.zh.md)——拥有本地授权记录。
 - [LePal 产品补充说明](../../../lepal/LEPAL.md)——记录产品层及认证部署。
 

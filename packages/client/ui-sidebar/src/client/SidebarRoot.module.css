@@ -863,8 +863,8 @@
   flex: 1;
 }
 
-/* Footer seats: additive actions stack above Settings, and after-settings
-   actions stack below it. Each occupant owns its button geometry and hover chrome. */
+/* Footer seats: additive actions stack above Settings. Each occupant owns its
+   button geometry and hover chrome. */
 .footArea {
   flex: none;
   display: flex;
@@ -872,15 +872,13 @@
 }
 
 .settingsArea,
-.footerActions,
-.afterSettings {
+.footerActions {
   flex: none;
   min-width: 0;
   width: 100%;
 }
 
-.footerActions,
-.afterSettings {
+.footerActions {
   display: flex;
 }
 
@@ -889,8 +887,7 @@
 }
 
 .collapsed .settingsArea,
-.collapsed .footerActions,
-.collapsed .afterSettings {
+.collapsed .footerActions {
   display: flex;
   justify-content: center;
   width: auto;

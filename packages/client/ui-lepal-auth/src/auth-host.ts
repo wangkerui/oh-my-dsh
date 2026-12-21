@@ -429,7 +429,7 @@ export class LePalAuthHost {
         this.settle(attempt, 'expired', 'LOGIN_EXPIRED')
       }
     }, Math.max(1, this.attemptTimeoutMs))
-    attempt.timer.unref?.()
+    attempt.timer.unref()
     this.attempt = attempt
     return this.snapshot(undefined)
   }

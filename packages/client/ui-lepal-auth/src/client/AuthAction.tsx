@@ -18,9 +18,9 @@ export interface AuthActionInjected {
   api: AuthApi
 }
 
-/** Props supplied by the after-settings footer slot. */
+/** Props supplied by the sidebar footer action slot. */
 export type AuthActionProps =
-  PropsRuntime<'sidebar.footer.after-settings'>
+  PropsRuntime<'sidebar.footer.action'>
   & PropsLocale<'lepalAuth'>
   & InjectFace<AuthActionInjected>
 
@@ -130,7 +130,7 @@ export function AuthAction({ wide, api, t }: AuthActionProps) {
   const active = state?.attempt?.phase === 'waiting-browser' || state?.attempt?.phase === 'exchanging'
 
   useEffect(() => {
-    if (active !== true) return undefined
+    if (!active) return undefined
     const timer = window.setTimeout(() => { void refresh() }, 1_000)
     return () => { window.clearTimeout(timer) }
   }, [active, refresh, state])
@@ -227,12 +227,12 @@ export function AuthAction({ wide, api, t }: AuthActionProps) {
 
   const entryLabel = state?.signedIn === true && state.user !== undefined
     ? t('signedInAs', { name: state.user.displayName })
-    : active === true ? t('entry.signingIn') : t('entry.signIn')
+    : active ? t('entry.signingIn') : t('entry.signIn')
   const attempt = state?.attempt
   const errorKey = actionError ?? attemptErrorKey(attempt)
   const loading = state === null && !failed
   const displayName = state?.user?.displayName ?? ''
-  const viewState = viewStateOf(loading, state, active === true)
+  const viewState = viewStateOf(loading, state, active)
 
   return (
     <div className={css.layer} data-lepal-auth="">
@@ -295,14 +295,14 @@ export function AuthAction({ wide, api, t }: AuthActionProps) {
                   </div>
                 </>
               )}
-              {state !== null && state.signedIn !== true && (
+              {state !== null && !state.signedIn && (
                 <>
-                  <h3 className={css.statusTitle}>{t(active === true ? 'waitingTitle' : 'signedOutTitle')}</h3>
+                  <h3 className={css.statusTitle}>{t(active ? 'waitingTitle' : 'signedOutTitle')}</h3>
                   {errorKey !== undefined && <p className={css.alert} role="alert">{t(errorKey)}</p>}
                   <p className={css.description}>
-                    {t(active === true ? 'waitingDescription' : 'signedOutDescription')}
+                    {t(active ? 'waitingDescription' : 'signedOutDescription')}
                   </p>
-                  {active === true && (
+                  {active && (
                     <p className={css.status} role="status">
                       <IconLoadingOutlineRegular size={16} className={css.spinner} />
                       <span>{t(attempt?.phase === 'exchanging' ? 'exchanging' : 'waiting')}</span>
@@ -310,7 +310,7 @@ export function AuthAction({ wide, api, t }: AuthActionProps) {
                   )}
                   {failed && errorKey === undefined && <p className={css.alert} role="alert">{t('networkError')}</p>}
                   <div className={css.actions}>
-                    {active === true ? (
+                    {active ? (
                       <>
                         {attempt?.phase === 'waiting-browser' && attempt.authorizeUrl !== undefined && (
                           <a className={css.linkButton} data-lepal-auth-action="open-browser" href={attempt.authorizeUrl} target="_blank" rel="noopener noreferrer">

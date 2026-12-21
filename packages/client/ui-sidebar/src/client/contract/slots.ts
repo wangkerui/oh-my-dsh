@@ -4,9 +4,8 @@
  * owns column geometry, the brand row, New Session, and global panel rows;
  * everything between the workspace section header and the list bottom is the
  * `sidebar.workspaces` registrant's (ui-workspace), and the foot is the
- * `sidebar.settings` registrant's (ui-settings), with optional footer actions
- * above it in `sidebar.footer.action` and below it in
- * `sidebar.footer.after-settings`.
+ * `sidebar.settings` registrant's (ui-settings), followed by optional footer
+ * actions in `sidebar.footer.action`.
  */
 import type { RefCallback } from 'react'
 import type {
@@ -88,11 +87,6 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
      * package's 'sidebar' entry; each action receives only the column state.
      */
     'sidebar.footer.action': { kind: 'list'; scope: 'root'; owner: SidebarFooterActionOwnerProps }
-    /**
-     * Optional actions below the Settings row at the sidebar foot. Declared by
-     * this package's 'sidebar' entry; each action receives only the column state.
-     */
-    'sidebar.footer.after-settings': { kind: 'list'; scope: 'root'; owner: SidebarFooterActionOwnerProps }
     /**
      * HOC layer around the inner content of the New-session row — the Tooltip
      * and button the shell passes as `children`, rendered only while the Peer
@@ -282,7 +276,6 @@ export type SidebarRootComponentProps =
     | 'sidebar.workspaces'
     | 'sidebar.settings'
     | 'sidebar.footer.action'
-    | 'sidebar.footer.after-settings'
     | 'sidebar.session.action'
   >
   & PropsRenderFactories & InjectFace<SidebarRootInjected> & PropsLocale<'sidebar'>

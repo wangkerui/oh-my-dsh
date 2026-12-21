@@ -61,7 +61,7 @@ function renderAction(api: AuthApi, wide = true) {
 }
 
 describe('LePal auth client registration', () => {
-  it('registers the footer entry below Settings with bundled dictionaries', () => {
+  it('registers the footer entry above Settings with bundled dictionaries', () => {
     interface RegistrationOptions {
       name: string
       id?: string
@@ -75,14 +75,14 @@ describe('LePal auth client registration', () => {
     ctx.provide('locale', { register: () => () => {}, bind: () => (key: string) => key } as never)
     ctx.provide('slots', { inject, register } as never)
     plugin.apply(ctx)
-    expect(inject).toHaveBeenCalledWith('sidebar.footer.after-settings', expect.any(Function))
+    expect(inject).toHaveBeenCalledWith('sidebar.footer.action', expect.any(Function))
     const entry = register.mock.calls[0]
     expect(entry).toBeDefined()
     if (entry === undefined) throw new Error('footer entry was not registered')
     expect(entry[0]).toEqual(expect.objectContaining({
-      name: 'sidebar.footer.after-settings',
+      name: 'sidebar.footer.action',
       id: 'lepal-auth',
-      order: 10,
+      order: 60,
       locale: 'lepalAuth',
     }))
     expect(entry[1]).toBe(AuthAction)
@@ -102,7 +102,7 @@ describe('LePal auth dialog', () => {
     const popup = { closed: false, opener: {}, location: { replace: vi.fn() }, close: vi.fn() }
     const open = vi.spyOn(window, 'open').mockReturnValue(popup as never)
     renderAction(api, false)
-    expect(api.state).toHaveBeenCalledOnce()
+    expect(api['state']).toHaveBeenCalledOnce()
     const entry = screen.getByRole('button', { name: 'Sign in' })
     expect(screen.queryByText('Sign in')).toBeNull()
     fireEvent.click(entry)
@@ -122,7 +122,7 @@ describe('LePal auth dialog', () => {
     expect(manual.getAttribute('rel')).toBe('noopener noreferrer')
 
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
-    await waitFor(() => { expect(api.cancel).toHaveBeenCalledWith('attempt-1') })
+    await waitFor(() => { expect(api['cancel']).toHaveBeenCalledWith('attempt-1') })
     expect(await screen.findByText('Sign in to LePal')).toBeTruthy()
     expect(popup.close).toHaveBeenCalled()
   })
@@ -153,7 +153,7 @@ describe('LePal auth dialog', () => {
     expect(screen.getByText('@lin.xiao')).toBeTruthy()
     expect(screen.getByText('You are signed in to LePal.')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Sign out' }))
-    await waitFor(() => { expect(api.logout).toHaveBeenCalledOnce() })
+    await waitFor(() => { expect(api['logout']).toHaveBeenCalledOnce() })
     expect(await screen.findByText('Sign in to LePal')).toBeTruthy()
   })
 

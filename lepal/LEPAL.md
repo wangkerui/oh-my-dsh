@@ -49,7 +49,7 @@ LePal 读作 /ˈlə pæl/（LUH-pal）。启动页主标题内联展示该音标
 
 ## LePal 自有账号登录
 
-LePal 在 Web 与 Desktop 组合中内置自有账号插件 `@deepseek-ai/dsh-client-ui-lepal-auth`。它的入口通过 `sidebar.footer.after-settings` 席位放在侧边栏页脚的设置下方。点击“登录”打开账号对话框；点击“使用浏览器登录”会让桌面应用跳转到系统默认浏览器中的 LePal 认证服务。用户在浏览器中登录或自助注册后，浏览器回到本地 LePal Host 的回环回调，对话框显示已登录身份，凭证不会传到浏览器界面。
+LePal 在 Web 与 Desktop 组合中内置自有账号插件 `@deepseek-ai/dsh-client-ui-lepal-auth`。它的入口复用上游既有的 `sidebar.footer.action` 席位，与“意见反馈”并列放在侧边栏页脚的设置入口上方；`order` 60 使它位于反馈入口之下、紧邻设置。点击“登录”打开账号对话框；点击“使用浏览器登录”会让桌面应用跳转到系统默认浏览器中的 LePal 认证服务。用户在浏览器中登录或自助注册后，浏览器回到本地 LePal Host 的回环回调，对话框显示已登录身份，凭证不会传到浏览器界面。
 
 Host 使用带一次性 state 和 S256 PKCE 的授权码，在配置的认证服务换取令牌、读取账号资料，并通过 credentials 服务保存到 `lepal-auth/account`。访问令牌在到期前用轮换的 refresh token 刷新；退出登录删除本地授权，并请求服务撤销整个授权族。模型供应商配置保持独立：登录 LePal 不会替代或提供模型 API Key。
 

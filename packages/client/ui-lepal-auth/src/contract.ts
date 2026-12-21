@@ -47,7 +47,7 @@ export const authAttemptSchema = z.object({
   id: z.string().min(1),
   phase: authAttemptPhaseSchema,
   authorizeUrl: z.url().optional(),
-  expiresAt: z.number().finite().optional(),
+  expiresAt: z.number().optional(),
   errorCode: z.string().min(1).optional(),
 })
 
@@ -82,9 +82,9 @@ export const errorResponseSchema = z.object({
 export const tokenResponseSchema = z.object({
   access_token: z.string().min(1),
   token_type: z.literal('Bearer'),
-  expires_in: z.number().finite().positive(),
+  expires_in: z.number().positive(),
   refresh_token: z.string().min(1),
-  refresh_expires_in: z.number().finite().positive().optional(),
+  refresh_expires_in: z.number().positive().optional(),
   scope: z.string().optional(),
 })
 
@@ -104,8 +104,8 @@ export const authGrantSchema = z.object({
   issuer: z.string().min(1),
   accessToken: z.string().min(1),
   refreshToken: z.string().min(1),
-  accessExpiresAt: z.number().finite(),
-  refreshExpiresAt: z.number().finite().optional(),
+  accessExpiresAt: z.number(),
+  refreshExpiresAt: z.number().optional(),
   user: authUserSchema,
 })
 

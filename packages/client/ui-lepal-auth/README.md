@@ -1,5 +1,5 @@
 ---
-description: "Sign in to LePal through the system browser from the entry below Settings."
+description: "Sign in to LePal through the system browser from the entry above Settings."
 kind: "package-reference"
 ---
 
@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-This package adds LePal's own browser sign-in entry below Settings in the sidebar footer. It opens the LePal authentication service in the system browser, receives the one-time authorization code on a loopback callback, exchanges it with PKCE on the local Host, and stores the resulting grant through the credentials service. The browser UI receives only safe account state. The shipped LePal compositions mount it as a built-in plugin.
+This package adds LePal's own browser sign-in entry above the Settings entry in the sidebar footer. It opens the LePal authentication service in the system browser, receives the one-time authorization code on a loopback callback, exchanges it with PKCE on the local Host, and stores the resulting grant through the credentials service. The browser UI receives only safe account state. The shipped LePal compositions mount it as a built-in plugin.
 
 ## Table of Contents
 
@@ -25,11 +25,11 @@ This package adds LePal's own browser sign-in entry below Settings in the sideba
 <a id="use-this-package"></a>
 ## Use this package
 
-The shipped LePal Web and Desktop compositions mount this package and expose a `Sign in` row below Settings. Activating the row opens the LePal account dialog. `Sign in with browser` opens the configured LePal authentication service; after the user registers or signs in there, the browser returns to the local callback and the dialog updates automatically. Accounts created on the service are stored by that service, not in LePal. `Sign out` removes the local grant and asks the service to revoke it.
+The shipped LePal Web and Desktop compositions mount this package and expose a `Sign in` row directly above Settings, below the feedback entry. Activating the row opens the LePal account dialog. `Sign in with browser` opens the configured LePal authentication service; after the user registers or signs in there, the browser returns to the local callback and the dialog updates automatically. Accounts created on the service are stored by that service, not in LePal. `Sign out` removes the local grant and asks the service to revoke it.
 
 ### When to choose it
 
-Choose this package when a LePal build should offer its own account sign-in through a self-hosted `lepal-auth-server`. It is not a model-provider credential flow and does not replace the model API-key settings. The package registers the `sidebar.footer.after-settings` entry, its account dialog, the authenticated local account API, and the anonymous loopback callback.
+Choose this package when a LePal build should offer its own account sign-in through a self-hosted `lepal-auth-server`. It is not a model-provider credential flow and does not replace the model API-key settings. The package registers the `sidebar.footer.action` entry, its account dialog, the authenticated local account API, and the anonymous loopback callback.
 
 ### Minimal configuration
 
@@ -45,7 +45,7 @@ The Host also accepts `requestTimeoutMs` (default `15000`), `attemptTimeoutMs` (
 <details>
 <summary>Implementation internals — click to expand</summary>
 
-The browser half registers the `lepalAuth` dictionaries and one `sidebar.footer.after-settings` entry with a user glyph and a portaled account dialog. Desktop calls `window.open` on the authorize URL after the local Host starts the attempt, which the existing Electron window-open handler sends to the system default browser. A plain browser preopens a tab during the click and navigates it after the start response; a blocked popup keeps the authorize link visible in the dialog. While an attempt is waiting or exchanging, the dialog polls the local state every second.
+The browser half registers the `lepalAuth` dictionaries and one `sidebar.footer.action` entry with a user glyph and a portaled account dialog. Desktop calls `window.open` on the authorize URL after the local Host starts the attempt, which the existing Electron window-open handler sends to the system default browser. A plain browser preopens a tab during the click and navigates it after the start response; a blocked popup keeps the authorize link visible in the dialog. While an attempt is waiting or exchanging, the dialog polls the local state every second.
 
 The Host registers authenticated `GET /lepal-auth/api/state` and `POST /lepal-auth/api/start`, `/cancel`, and `/logout` routes plus the anonymous exact callback `/lepal-auth/callback`. `start` creates a random state and PKCE verifier, derives the S256 challenge, and returns only the authorize URL, attempt id, phase, and expiry. The callback validates the state in constant time, consumes the single live attempt, exchanges the authorization code with the verifier at `/oauth/token`, reads `/oauth/userinfo`, and stores the grant under credential key `lepal-auth/account`. The callback HTML is a static localized completion page with no credential material.
 

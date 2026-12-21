@@ -8,9 +8,8 @@
  * same top-down order) on one fade that ends with the slide. The bottom-pinned
  * settings control only fades. The workspace/session browsing region between
  * global panel rows and the foot is the `sidebar.workspaces` registrant's,
- * and the foot holds `sidebar.footer.action` above `sidebar.settings` plus
- * `sidebar.footer.after-settings` below it; the shell hands them the wide flag
- * (plus an expand request callback for the browser).
+ * and the foot holds `sidebar.settings` plus `sidebar.footer.action`; the shell
+ * hands them the wide flag (plus an expand request callback for the browser).
  * Through the browser's hookContext, the shell also hands it the scroller hook
  * that continues wheel scrolling over the sidebar viewport into its list.
  *
@@ -445,9 +444,6 @@ export function SidebarRoot({
         </div>
         <div className={css.settingsArea}>
           {renderSlot('sidebar.settings', { wide })}
-        </div>
-        <div className={css.afterSettings}>
-          {renderSlot('sidebar.footer.after-settings', { wide })}
         </div>
       </div>
     </div>

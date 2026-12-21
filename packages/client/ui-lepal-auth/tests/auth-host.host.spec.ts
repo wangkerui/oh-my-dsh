@@ -13,6 +13,12 @@ function json(value: unknown, status = 200): Response {
   return new Response(JSON.stringify(value), { status, headers: { 'content-type': 'application/json' } })
 }
 
+function formBody(body: BodyInit | null | undefined): URLSearchParams {
+  if (body instanceof URLSearchParams) return body
+  if (typeof body === 'string') return new URLSearchParams(body)
+  throw new Error('expected a form request body')
+}
+
 function tokenPayload(access: string, refresh: string) {
   return {
     access_token: access,
@@ -81,7 +87,7 @@ function createHarness(options: {
     webServerOrigin: options.webServerOrigin ?? (() => CALLBACK_ORIGIN),
     credentials: credentials.provider,
     now: options.now ?? (() => NOW),
-    fetchImpl: fetchImpl as never,
+    fetchImpl,
     requestTimeoutMs: 2_000,
     attemptTimeoutMs: options.attemptTimeoutMs ?? 60_000,
     revokeTimeoutMs: 500,
@@ -176,7 +182,7 @@ describe('LePalAuthHost browser flow', () => {
 
     const calls = exchangeCalls(fetchImpl)
     const tokenCall = calls.find(call => call.url.pathname === '/oauth/token')
-    const body = new URLSearchParams(String(tokenCall?.init?.body))
+    const body = formBody(tokenCall?.init?.body)
     expect(tokenCall?.init?.method).toBe('POST')
     expect(body.get('grant_type')).toBe('authorization_code')
     expect(body.get('code')).toBe('good-code')
@@ -299,7 +305,7 @@ describe('LePalAuthHost token lifetime and sign-out', () => {
       initial: { kind: 'grant', payload: storedGrant({ accessExpiresAt: NOW + 1_000 }) },
       handler: (url, init) => {
         expect(url.pathname).toBe('/oauth/token')
-        expect(new URLSearchParams(String(init?.body)).get('grant_type')).toBe('refresh_token')
+        expect(formBody(init?.body).get('grant_type')).toBe('refresh_token')
         return gate
       },
     })
@@ -319,7 +325,7 @@ describe('LePalAuthHost token lifetime and sign-out', () => {
       accessExpiresAt: NOW + 3_600_000,
       user: { username: 'lin.xiao' },
     })
-    const body = new URLSearchParams(String(fetchImpl.mock.calls[0]?.[1]?.body))
+    const body = formBody(fetchImpl.mock.calls[0]?.[1]?.body)
     expect(body.get('refresh_token')).toBe('stored-refresh-token')
     expect(body.get('client_id')).toBe('lepal-desktop')
   })
@@ -363,7 +369,7 @@ describe('LePalAuthHost token lifetime and sign-out', () => {
     expect(state.user).toBeUndefined()
     expect(state.attempt).toBeUndefined()
     expect(credentials.current()).toBeUndefined()
-    const body = new URLSearchParams(String(fetchImpl.mock.calls[0]?.[1]?.body))
+    const body = formBody(fetchImpl.mock.calls[0]?.[1]?.body)
     expect(body.get('token')).toBe('stored-refresh-token')
     expect(body.get('client_id')).toBe('lepal-desktop')
   })

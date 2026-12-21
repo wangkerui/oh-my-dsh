@@ -481,7 +481,7 @@
     - id: ui-lepal-weknora-config
       name: '@deepseek-ai/dsh-client-ui-lepal-weknora-config'
 
-    # LePal browser sign-in entry below Settings; the Host owns PKCE, callback
+    # LePal browser sign-in entry beside Settings; the Host owns PKCE, callback
     # exchange, and the stored grant, and never sends tokens to the browser UI.
     - id: ui-lepal-auth
       name: '@deepseek-ai/dsh-client-ui-lepal-auth'
