@@ -14,6 +14,7 @@ afterEach(() => { vi.unstubAllEnvs() })
 
 interface PatchRow {
   id: string
+  name?: string
   disabled?: boolean
   config?: Record<string, unknown>
   insert?: PatchRow[]

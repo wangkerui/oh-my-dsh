@@ -138,6 +138,7 @@
     { "path": "./packages/client/ui-lepal-feedback" },
     { "path": "./packages/client/ui-lepal-changelog" },
     { "path": "./packages/client/ui-lepal-weknora-config/tsconfig.client.json" },
+    { "path": "./packages/client/ui-lepal-auth/tsconfig.client.json" },
     { "path": "./packages/client/ui-approval" },
     { "path": "./packages/client/ui-chat/tsconfig.client.json" },
     { "path": "./packages/client/ui-conversation/tsconfig.client.json" },

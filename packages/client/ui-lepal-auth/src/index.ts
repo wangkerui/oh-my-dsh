@@ -1,0 +1,145 @@
+/**
+ * LePal browser sign-in, Host half.
+ *
+ * Registers authenticated local state/start/cancel/logout routes and one
+ * anonymous loopback callback protected by a per-attempt state and PKCE.
+ * Grants live in the credentials service and never reach the browser client.
+ * @module @deepseek-ai/dsh-client-ui-lepal-auth
+ */
+import type { IncomingMessage, ServerResponse } from 'node:http'
+import type { Context } from '@deepseek-ai/cordis'
+import { errorMessage } from '@deepseek-ai/dsh-error'
+import z from '@deepseek-ai/schemastery'
+import type {} from '@deepseek-ai/dsh-credentials'
+import type { WebRoute } from '@deepseek-ai/dsh-host-webserver'
+import { LePalAuthHost } from './auth-host.ts'
+import {
+  LEPAL_AUTH_API_ROUTE,
+  LEPAL_AUTH_CALLBACK_PATH,
+  LEPAL_AUTH_DEFAULT_ISSUER,
+  cancelRequestSchema,
+} from './contract.ts'
+import { LePalAuthRouteError } from './errors.ts'
+
+const MAX_BODY_BYTES = 64 * 1024
+
+/** Host deployment choices; every timing and origin is configurable from cordis.yml. */
+export interface Config {
+  /** Browser-facing auth server origin. HTTP is accepted only on loopback. */
+  issuer?: string
+  /** Deadline for token and userinfo HTTP requests. */
+  requestTimeoutMs?: number
+  /** Lifetime of one pending browser sign-in attempt. */
+  attemptTimeoutMs?: number
+  /** Deadline for best-effort remote revocation during sign-out. */
+  revokeTimeoutMs?: number
+}
+
+/** Validated Host configuration. */
+export const Config: z<Config> = z.object({
+  issuer: z.string().default(LEPAL_AUTH_DEFAULT_ISSUER),
+  requestTimeoutMs: z.number().min(1).max(120_000).default(15_000),
+  attemptTimeoutMs: z.number().min(1).max(3_600_000).default(600_000),
+  revokeTimeoutMs: z.number().min(1).max(60_000).default(3_000),
+})
+
+/** Services required by the Host half. */
+export const inject = ['webServer', 'credentials']
+
+async function readJson(req: IncomingMessage): Promise<unknown> {
+  const chunks: Buffer[] = []
+  let size = 0
+  for await (const chunk of req) {
+    const buffer: Buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk as Uint8Array | string)
+    size += buffer.length
+    if (size > MAX_BODY_BYTES) {
+      throw new LePalAuthRouteError('Request body is too large.', 'LEPAL_AUTH_BODY_TOO_LARGE', 413)
+    }
+    chunks.push(buffer)
+  }
+  const text = Buffer.concat(chunks).toString('utf8')
+  if (text.trim() === '') throw new LePalAuthRouteError('A JSON body is required.', 'LEPAL_AUTH_INVALID_REQUEST', 400)
+  try {
+    return JSON.parse(text)
+  } catch (error) {
+    throw new LePalAuthRouteError('Request body must be valid JSON.', 'LEPAL_AUTH_INVALID_REQUEST', 400, { cause: error })
+  }
+}
+
+function sendJson(res: ServerResponse, status: number, body: unknown): void {
+  res.writeHead(status, {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Cache-Control': 'no-store',
+  })
+  res.end(JSON.stringify(body))
+}
+
+function handlerFor(host: LePalAuthHost): WebRoute['handler'] {
+  return async (req, res) => {
+    try {
+      const url = new URL(req.url ?? '/', 'http://localhost')
+      const action = url.pathname.slice(LEPAL_AUTH_API_ROUTE.length).replace(/^\/+/u, '').replace(/\/+$/u, '')
+      if (req.method === 'GET' && (action === '' || action === 'state')) {
+        sendJson(res, 200, await host.getState())
+        return
+      }
+      if (req.method === 'POST' && action === 'start') {
+        sendJson(res, 200, await host.start())
+        return
+      }
+      if (req.method === 'POST' && action === 'cancel') {
+        const parsed = cancelRequestSchema.safeParse(await readJson(req))
+        if (!parsed.success) {
+          throw new LePalAuthRouteError('attemptId is required.', 'LEPAL_AUTH_INVALID_REQUEST', 400, { cause: parsed.error })
+        }
+        sendJson(res, 200, await host.cancel(parsed.data.attemptId))
+        return
+      }
+      if (req.method === 'POST' && action === 'logout') {
+        sendJson(res, 200, await host.logout())
+        return
+      }
+      sendJson(res, 404, {
+        ok: false,
+        code: 'LEPAL_AUTH_UNKNOWN_ACTION',
+        error: `Unknown action: ${req.method ?? ''} ${action}`,
+      })
+    } catch (error) {
+      if (error instanceof LePalAuthRouteError) {
+        sendJson(res, error.status, { ok: false, code: error.code, error: error.message })
+        return
+      }
+      sendJson(res, 500, { ok: false, code: 'LEPAL_AUTH_INTERNAL', error: errorMessage(error) })
+    }
+  }
+}
+
+/**
+ * Register the local callback and authenticated account API.
+ * @param ctx - Host context with WebServer and credentials services.
+ * @param config - validated issuer and deadline configuration.
+ */
+export function apply(ctx: Context, config: Config = Config({})): void {
+  const resolved = Config(config)
+  const host = new LePalAuthHost({
+    issuer: resolved.issuer ?? LEPAL_AUTH_DEFAULT_ISSUER,
+    webServerOrigin: () => ctx.webServer.getOrigin(),
+    credentials: ctx.credentials,
+    requestTimeoutMs: resolved.requestTimeoutMs ?? 15_000,
+    attemptTimeoutMs: resolved.attemptTimeoutMs ?? 600_000,
+    revokeTimeoutMs: resolved.revokeTimeoutMs ?? 3_000,
+  })
+  ctx.effect(() => () => { host.dispose() }, 'ui-lepal-auth: attempt lifetime')
+  ctx.effect(() => ctx.webServer.register({
+    kind: 'exact',
+    path: LEPAL_AUTH_CALLBACK_PATH,
+    auth: 'anonymous',
+    handler: (req, res) => host.handleCallback(req, res),
+  }), 'ui-lepal-auth: callback route')
+  ctx.effect(() => ctx.webServer.register({
+    kind: 'prefix',
+    path: LEPAL_AUTH_API_ROUTE,
+    auth: 'required',
+    handler: handlerFor(host),
+  }), 'ui-lepal-auth: account route')
+}

@@ -35,7 +35,7 @@ lepal plugin --profile web list
 
 LePal 读作 /ˈlə pæl/（LUH-pal）。启动页主标题内联展示该音标，Desktop 的“关于”面板也会重复说明。
 
-账号路由和账号 UI 仍保留在源码中，但在 LePal Web 与 Desktop 组合中禁用。稍后在设置 → 模型中配置 provider。现有凭证和账号实现保留，避免上游合并时需要处理已删除模块。
+上游 DeepSeek 账号路由和账号 UI 仍保留在源码中，但在 LePal Web 与 Desktop 组合中禁用。稍后在设置 → 模型中配置 provider。现有凭证和账号实现保留，避免上游合并时需要处理已删除模块。
 
 自动更新默认关闭：打包版本不携带更新源、更新通道或强制更新策略，也不暴露 Web 更新设置。发布负责人可以在打包时选择 test 部署和显式配置的 LePal 自有 HTTP(S) origin 来启用共享更新器，支持未签名的 Windows 与 macOS 包；本地未签名默认仍在平台发布文件未显式设置 `DSH_DESKTOP_UPDATES_DISABLED=0` 时关闭更新。未签名 Windows 包使用共享 NSIS 更新器；未签名 macOS 包使用 ZIP 替换更新器，因为 Squirrel.Mac 要求稳定的代码签名要求；签名包使用共享 Electron 更新器。production 部署和上游 DeepSeek 的 origin 会被拒绝。
 
@@ -46,6 +46,14 @@ LePal 读作 /ˈlə pæl/（LUH-pal）。启动页主标题内联展示该音标
 产品分析和会话反馈遥测在 Desktop 与 Web composition 中默认关闭，`lepal` CLI 启动器也默认关闭。显式设置 `LEPAL_FEEDBACK_SERVER_URL` 后，LePal 会以仅反馈模式上传到你控制的收集端，例如配套的 `lepal-feedback-server`；`LEPAL_FEEDBACK_SERVER_TOKEN` 用于提供可选的 Bearer 凭据。任何非空的 `DSH_TELEMETRY_DISABLED` 仍是强制关闭开关，产品分析保持关闭。上传内容见 [LEPAL_PRIVACY.md](LEPAL_PRIVACY.md#产品分析和会话反馈遥测)。
 
 `packages/client/ui-lepal-*` 下的 LePal 专属 Client 包随 LePal 应用分发。
+
+## LePal 自有账号登录
+
+LePal 在 Web 与 Desktop 组合中内置自有账号插件 `@deepseek-ai/dsh-client-ui-lepal-auth`。它的入口复用上游既有的 `sidebar.footer.action` 席位，与“意见反馈”并列放在侧边栏页脚的设置入口上方；`order` 60 使它位于反馈入口之下、紧邻设置。点击“登录”打开账号对话框；点击“使用浏览器登录”会让桌面应用跳转到系统默认浏览器中的 LePal 认证服务。用户在浏览器中登录或自助注册后，浏览器回到本地 LePal Host 的回环回调，对话框显示已登录身份，凭证不会传到浏览器界面。
+
+Host 使用带一次性 state 和 S256 PKCE 的授权码，在配置的认证服务换取令牌、读取账号资料，并通过 credentials 服务保存到 `lepal-auth/account`。访问令牌在到期前用轮换的 refresh token 刷新；退出登录删除本地授权，并请求服务撤销整个授权族。模型供应商配置保持独立：登录 LePal 不会替代或提供模型 API Key。
+
+使用兄弟目录 `lepal-auth-server` 中的配套服务时，把 `LEPAL_AUTH_SERVER_URL` 设置为该服务对浏览器可见的源，默认是 `http://127.0.0.1:4400`。登录前在该服务目录执行 `npm start`。服务默认监听回环 HTTP；非回环部署必须提供 HTTPS 公网地址并置于反向代理之后。插件 README 记录本地路由、配置和凭证处理，配套服务 README 记录部署方式与 OAuth 端点。
 
 ## 文档与合并策略
 
@@ -77,6 +85,7 @@ Windows 命令在 Windows 环境执行。如果打包主机无法访问 GitHub�
 - [LEPAL_CHANGELOG.md](LEPAL_CHANGELOG.md) — 各版本的用户可感知变更。
 - [LEPAL_DESKTOP_STARTUP.md](LEPAL_DESKTOP_STARTUP.md) — 每次启动的启动页、文案与进入工作区。
 - [LEPAL_PLUGIN_EXCEPTIONS.md](LEPAL_PLUGIN_EXCEPTIONS.md) — 默认启用的可选插件、隐藏的官方连接器目录和内置内部插件索引。
+- [LePal 账号插件包](../packages/client/ui-lepal-auth/README.zh.md) — 浏览器登录入口、本地回调与保存的授权。
 
 ### 开发与发布
 
