@@ -12,11 +12,11 @@ LePal 默认把 home 放在 `~/.lepal`，其中包含 Session、工作区记录�
 
 ## 产品分析和会话反馈遥测
 
-LePal Desktop 和 Web composition 中的产品分析保持关闭：`desktop-product-telemetry` 与 `product-analytics` 均不启用。`session-telemetry-otel` 行默认使用 `DISABLED` 模式，并且绝不会回退到上游 DeepSeek 收集端。
+LePal Desktop 和 Web composition 中的产品分析保持关闭：`desktop-product-telemetry` 与 `product-analytics` 均不启用。`session-telemetry-otel` 在未配置收集端时使用 `DISABLED` 模式，并且绝不会回退到上游 DeepSeek 收集端。
 
-显式设置 `LEPAL_FEEDBACK_SERVER_URL` 后，LePal 会以 `FEEDBACK_ONLY` 模式上传到你指定的收集端，例如配套 `lepal-feedback-server` 的 `http://127.0.0.1:4318/v1/logs`。设置 `LEPAL_FEEDBACK_SERVER_TOKEN` 时，该令牌会作为 Bearer 凭据发送给收集端。每次显式提交反馈会让截至该反馈事件的规范 Session 前缀上传到已配置的收集端，其中包含对话、工具调用与结果、已捕获事件中的文件内容、Session 工作目录、主机环境信息、匿名用户 id 和应用版本。LePal 未挂载脱敏规则，因此只应配置你控制并信任的收集端。
+打包时设置 `LEPAL_PORTAL_URL` 后，发布产物会内置由该域名派生的 `<origin>/v1/logs` 收集端；如果打包时还设置了 `LEPAL_FEEDBACK_SERVER_TOKEN`，对应的 Bearer ingest token 也会内置，因此用户无需显式配置即可在提交反馈时上传。显式设置 `LEPAL_FEEDBACK_SERVER_URL` 或 `LEPAL_FEEDBACK_SERVER_TOKEN` 仍会覆盖内置默认值，例如指向本地 `lepal-feedback-server` 的 `http://127.0.0.1:4318/v1/logs`。设置 URL 后，LePal 会以 `FEEDBACK_ONLY` 模式上传；令牌会作为 Bearer 凭据发送给收集端。每次显式提交反馈会让截至该反馈事件的规范 Session 前缀上传到已配置的收集端，其中包含对话、工具调用与结果、已捕获事件中的文件内容、Session 工作目录、主机环境信息、匿名用户 id 和应用版本。LePal 未挂载脱敏规则，因此只应打包或配置你控制并信任的收集端。
 
-设置 `LEPAL_FEEDBACK_SERVER_URL` 也会解除 `lepal` CLI 启动器默认的遥测关闭开关。任何显式且非空的 `DSH_TELEMETRY_DISABLED` 仍然优先，即使已配置收集端 URL 也会禁用该行；URL 未设置或为空白时保持上传关闭。产品分析在任何情况下都保持关闭。
+设置收集端 URL（显式变量或打包内置默认值）也会解除 `lepal` CLI 启动器默认的遥测关闭开关。任何显式且非空的 `DSH_TELEMETRY_DISABLED` 仍然优先，即使已配置收集端 URL 也会禁用该行；URL 未设置或为空白时保持上传关闭。产品分析在任何情况下都保持关闭。
 
 ## 反馈入口
 
@@ -24,9 +24,9 @@ LePal Desktop 和 Web composition 中的产品分析保持关闭：`desktop-prod
 
 ## 更新与账号
 
-自动更新默认关闭；LePal 打包产物不携带更新 feed，也不会检查上游更新服务。上游 DeepSeek 账号登录和账号 UI 不在 LePal composition 中挂载。
+自动更新在本地未签名默认打包中关闭；LePal 打包产物不携带上游更新 feed，也不会检查上游更新服务。发布负责人在打包时提供统一前置域名并启用 test 更新模式后，产物会内置该域名的 LePal test 更新 feed 与强制更新策略，运行时从该域名检查更新与策略。上游 DeepSeek 账号登录和账号 UI 不在 LePal composition 中挂载。
 
-LePal 自己的账号入口只在用户发起登录后，才访问 `LEPAL_AUTH_SERVER_URL` 配置的认证服务源（默认 `http://127.0.0.1:4400`）。用户在浏览器页面输入的用户名、可选显示名称和密码只发送给这个配置的 LePal 认证服务。浏览器保存该服务的 `HttpOnly` 会话 Cookie；LePal 通过本地回环回调接收一次性授权码，使用 PKCE 换取令牌，并把访问令牌、刷新令牌、issuer、过期时间、用户名和显示名称保存到 `~/.lepal` 下的本地凭证文件。浏览器账号对话框只接收已登录身份和登录状态，密码与令牌不会进入该对话框。退出登录删除本地授权，并请求认证服务撤销整个令牌族。模型请求不会附带账号凭证，模型供应商的计费或 API Key 仍在“设置 → 模型”中单独配置。认证服务持有的账号数据由该服务的运营方控制。
+LePal 自己的账号入口只在用户发起登录后，才访问显式 `LEPAL_AUTH_SERVER_URL` 或打包内置默认认证源（源码运行默认 `http://127.0.0.1:4400`）。打包时设置 `LEPAL_PORTAL_URL` 后，产物内置同源认证地址，用户无需配置。用户在浏览器页面输入的用户名、可选显示名称和密码只发送给这个配置的 LePal 认证服务。浏览器保存该服务的 `HttpOnly` 会话 Cookie；LePal 通过本地回环回调接收一次性授权码，使用 PKCE 换取令牌，并把访问令牌、刷新令牌、issuer、过期时间、用户名和显示名称保存到 `~/.lepal` 下的本地凭证文件。浏览器账号对话框只接收已登录身份和登录状态，密码与令牌不会进入该对话框。退出登录删除本地授权，并请求认证服务撤销整个令牌族。模型请求不会附带账号凭证，模型供应商的计费或 API Key 仍在“设置 → 模型”中单独配置。认证服务持有的账号数据由该服务的运营方控制。
 
 ## 插件与工具
 

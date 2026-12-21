@@ -2,6 +2,7 @@
 
 import { basename, delimiter, dirname, join, resolve } from 'node:path'
 import { runCli } from '@deepseek-ai/dsh/lib/bin.js'
+import { installPackagedLePalPortalEnvironment } from './lepal-portal.ts'
 
 /**
  * Locate the archive containing a packaged runtime.
@@ -39,5 +40,6 @@ if (import.meta.main) {
     await installWindowsCliSignals()
   }
   const runtimeDir = resolve(import.meta.dirname, '../../../..')
+  installPackagedLePalPortalEnvironment(runtimeDir)
   await runDesktopCli(join(dirname(runtimeArchivePath(runtimeDir) ?? runtimeDir), 'runtime'))
 }

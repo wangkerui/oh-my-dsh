@@ -380,7 +380,7 @@ pnpm run prepare:primary-runtime -- --target win-x64 `
 | `ECONNREFUSED localhost:4873`、`FETCH_*` | 镜像未启动 / 端口或 `url_prefix` 不一致 / 离线机仍配了 uplink |
 | `self-signed certificate`、`UNABLE_TO_VERIFY_LEAF_SIGNATURE` | `NODE_EXTRA_CA_CERTS` 未设或指到了 key 文件 |
 | `desktop package: ... must be set to a non-empty value` | `.env.windows` 缺 `DSH_DESKTOP_APP_ID` |
-| `LePal requires DOWNLOAD_TEST_ORIGIN or ...` | `.env.windows` 缺 `DSH_DESKTOP_UPDATES_DISABLED=1` |
+| `LePal requires DOWNLOAD_TEST_ORIGIN or ...` | 未设置 `LEPAL_PORTAL_URL` 时，`.env.windows` 需显式配置更新源，或设置 `DSH_DESKTOP_UPDATES_DISABLED=1`；设置 `LEPAL_PORTAL_URL` 会自动派生更新地址 |
 | `Native installer helper compilation failed` | `cl.exe` / `vcvars32.bat` 不可用，或缺 Windows SDK |
 | electron-builder 卡在下载 `nsis-*` / `winCodeSign-*` | `D:\electron-builder-cache` 未还原，或 `ELECTRON_BUILDER_CACHE` 指向错误 |
 | `DSH_DESKTOP_ELECTRON_ARCHIVE does not exist` | 变量要指到 **zip 文件** |

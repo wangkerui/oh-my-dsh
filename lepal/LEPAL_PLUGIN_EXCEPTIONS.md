@@ -24,16 +24,8 @@ LePal 的「连接器」标签页隐藏官方连接器目录，但保留功能�
 
 ## 内置内部插件索引
 
-`plugin-market-bundle` 在 `packages/experimental/plugin-market-bundle/cordis.patch.yml` 中为 `plugin-market` 行配置一个内置内部索引源：
-
-```yaml
-config:
-  indexes:
-    - https://internal-plugin-index.invalid/index.json
-```
-
-该地址是占位值，等待 LePal 内部索引发布。提供真实地址时只需替换该条目。索引列表仍是 profile 设置，因此用户保存的索引源会覆盖组合包默认值。
+`plugin-market-bundle` 在 `packages/experimental/plugin-market-bundle/cordis.patch.yml` 中为 `plugin-market` 行按统一前置域名派生内置索引源：`<LEPAL_PORTAL_URL>/private/index.json`（LePal 官方插件）与 `<LEPAL_PORTAL_URL>/public/index.json`（公共插件），详见 [统一前置服务器域名](LEPAL_PORTAL.md)。打包把这两个 URL 写入制品的 `dshLePalPortal.pluginIndexUrls`，运行时通过 `LEPAL_PACKAGED_PLUGIN_INDEX_URLS` 回退提供，因此源码中没有实际索引域名或占位地址。源码直接运行时默认不配置任何索引；显式 `LEPAL_PLUGIN_INDEX_URLS`（JSON 字符串数组）可覆盖内置默认值。索引列表仍是 profile 设置，因此用户保存的索引源会覆盖组合包默认值。
 
 ## 验证
 
-[official-bundles 测试](../packages/util/official-bundles/tests/official-bundles.spec.ts)、[app-boot profile 测试](../packages/boot/app-boot/tests/profile.spec.ts)、[Desktop project-manager 测试](../apps/desktop/tests/project-manager.spec.ts)、[可选组合包组合测试](../scripts/optional-bundles.spec.ts)和[连接器标签页测试](../packages/experimental/client-ui-connectors/tests/connectors-tab.client.spec.tsx)覆盖这些例外。
+[official-bundles 测试](../packages/util/official-bundles/tests/official-bundles.spec.ts)、[app-boot profile 测试](../packages/boot/app-boot/tests/profile.spec.ts)、[Desktop project-manager 测试](../apps/desktop/tests/project-manager.spec.ts)、[可选组合包组合测试](../scripts/optional-bundles.spec.ts)和[连接器标签页测试](../packages/experimental/client-ui-connectors/tests/connectors-tab.client.spec.tsx)覆盖这些例外；[LePal 门户测试](../apps/desktop/tests/lepal-portal.spec.ts)、[Desktop Host 内置默认值测试](../apps/desktop-host/tests/lepal-portal.spec.ts)和 [Web 反馈与认证配置测试](../packages/bundle/web-app/tests/product-analytics.spec.ts)覆盖派生、内置和覆盖优先级。

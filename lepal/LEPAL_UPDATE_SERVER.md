@@ -21,6 +21,8 @@ LePal 安装包默认使用 `DSH_DESKTOP_UPDATES_DISABLED=1`。这种安装包�
 
 ### 立即启用 test 部署
 
+使用 LePal 统一前置服务器（兄弟目录 `lepal-portal`）时，打包只需在目标平台发布配置中设置一个 `LEPAL_PORTAL_URL`（例如 `http://127.0.0.1:8080`）。打包会从该 origin 派生 `DOWNLOAD_TEST_ORIGIN`、`DSH_DESKTOP_MANDATORY_UPDATE_TEST_ORIGIN`、`allowedAuthOrigins`，并使用与门户默认 test 部署一致的 `DOWNLOAD_TEST_RELEASE_ID=0123456789abcdef0123456789abcdef`；详见 [统一前置服务器域名](LEPAL_PORTAL.md)。下面的逐项配置仍然有效，显式非空值会覆盖派生值，适用于门户使用其他 release ID 或独立更新服务的部署。GitHub Actions 的 `lepal-package-windows` 工作流通过 `lepal_portal_url` 输入使用同一规则。
+
 在目标平台的发布配置（`.env.macos` 或 `.env.windows`，或所选机器预设）中设置以下值。打包从这些文件读取发布字段，不读取 shell 变量。
 
 ```sh

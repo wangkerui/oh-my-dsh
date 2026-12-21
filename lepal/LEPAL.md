@@ -37,13 +37,13 @@ LePal 读作 /ˈlə pæl/（LUH-pal）。启动页主标题内联展示该音标
 
 上游 DeepSeek 账号路由和账号 UI 仍保留在源码中，但在 LePal Web 与 Desktop 组合中禁用。稍后在设置 → 模型中配置 provider。现有凭证和账号实现保留，避免上游合并时需要处理已删除模块。
 
-自动更新默认关闭：打包版本不携带更新源、更新通道或强制更新策略，也不暴露 Web 更新设置。发布负责人可以在打包时选择 test 部署和显式配置的 LePal 自有 HTTP(S) origin 来启用共享更新器，支持未签名的 Windows 与 macOS 包；本地未签名默认仍在平台发布文件未显式设置 `DSH_DESKTOP_UPDATES_DISABLED=0` 时关闭更新。未签名 Windows 包使用共享 NSIS 更新器；未签名 macOS 包使用 ZIP 替换更新器，因为 Squirrel.Mac 要求稳定的代码签名要求；签名包使用共享 Electron 更新器。production 部署和上游 DeepSeek 的 origin 会被拒绝。
+自动更新默认关闭：本地未签名打包默认不携带更新源、更新通道或强制更新策略，也不暴露 Web 更新设置；平台发布文件显式设置 `DSH_DESKTOP_UPDATES_DISABLED=0` 时除外。发布负责人可以在打包时选择一个 LePal 统一前置服务器 `LEPAL_PORTAL_URL`，由它派生并内置更新 feed、强制更新策略以及认证、反馈和插件索引地址，详见 [统一前置服务器域名](LEPAL_PORTAL.md)。仍可显式配置 test 部署和 LePal 自有 HTTP(S) origin 来覆盖派生值，支持未签名的 Windows 与 macOS 包。未签名 Windows 包使用共享 NSIS 更新器；未签名 macOS 包使用 ZIP 替换更新器，因为 Squirrel.Mac 要求稳定的代码签名要求；签名包使用共享 Electron 更新器。production 部署和上游 DeepSeek 的 origin 会被拒绝。
 
 ## P1 产品身份
 
 模型身份是 LePal：系统提示词和运行时上下文使用 LePal 名称；在描述继承实现时仍如实说明引擎是 DeepSeek Harness。Desktop 设置页的版本来自 `app.getVersion()`；LePal 不单独发布产品版本。
 
-产品分析和会话反馈遥测在 Desktop 与 Web composition 中默认关闭，`lepal` CLI 启动器也默认关闭。显式设置 `LEPAL_FEEDBACK_SERVER_URL` 后，LePal 会以仅反馈模式上传到你控制的收集端，例如配套的 `lepal-feedback-server`；`LEPAL_FEEDBACK_SERVER_TOKEN` 用于提供可选的 Bearer 凭据。任何非空的 `DSH_TELEMETRY_DISABLED` 仍是强制关闭开关，产品分析保持关闭。上传内容见 [LEPAL_PRIVACY.md](LEPAL_PRIVACY.md#产品分析和会话反馈遥测)。
+产品分析和会话反馈遥测在 Desktop 与 Web composition 中默认关闭，`lepal` CLI 启动器也默认关闭。打包时设置 `LEPAL_PORTAL_URL` 会把派生的 `<origin>/v1/logs` 及可选 `LEPAL_FEEDBACK_SERVER_TOKEN` 内置到制品，用户无需配置；显式设置 `LEPAL_FEEDBACK_SERVER_URL` 仍可覆盖为其他收集端，例如配套的 `lepal-feedback-server`，`LEPAL_FEEDBACK_SERVER_TOKEN` 用于提供可选的 Bearer 凭据。任何非空的 `DSH_TELEMETRY_DISABLED` 仍是强制关闭开关，产品分析保持关闭。上传内容见 [LEPAL_PRIVACY.md](LEPAL_PRIVACY.md#产品分析和会话反馈遥测)。
 
 `packages/client/ui-lepal-*` 下的 LePal 专属 Client 包随 LePal 应用分发。
 
@@ -53,7 +53,7 @@ LePal 在 Web 与 Desktop 组合中内置自有账号插件 `@deepseek-ai/dsh-cl
 
 Host 使用带一次性 state 和 S256 PKCE 的授权码，在配置的认证服务换取令牌、读取账号资料，并通过 credentials 服务保存到 `lepal-auth/account`。访问令牌在到期前用轮换的 refresh token 刷新；退出登录删除本地授权，并请求服务撤销整个授权族。模型供应商配置保持独立：登录 LePal 不会替代或提供模型 API Key。
 
-使用兄弟目录 `lepal-auth-server` 中的配套服务时，把 `LEPAL_AUTH_SERVER_URL` 设置为该服务对浏览器可见的源，默认是 `http://127.0.0.1:4400`。登录前在该服务目录执行 `npm start`。服务默认监听回环 HTTP；非回环部署必须提供 HTTPS 公网地址并置于反向代理之后。插件 README 记录本地路由、配置和凭证处理，配套服务 README 记录部署方式与 OAuth 端点。
+使用兄弟目录 `lepal-auth-server` 中的配套服务时，把 `LEPAL_AUTH_SERVER_URL` 设置为该服务对浏览器可见的源，默认是 `http://127.0.0.1:4400`。打包时设置 `LEPAL_PORTAL_URL` 后，制品会内置派生的同源认证地址，用户无需配置；显式 `LEPAL_AUTH_SERVER_URL` 仍可覆盖。登录前在该服务目录执行 `npm start`。服务默认监听回环 HTTP；非回环部署必须提供 HTTPS 公网地址并置于反向代理之后。插件 README 记录本地路由、配置和凭证处理，配套服务 README 记录部署方式与 OAuth 端点。
 
 ## 文档与合并策略
 
@@ -94,6 +94,7 @@ Windows 命令在 Windows 环境执行。如果打包主机无法访问 GitHub�
 - [LEPAL_DESKTOP_WORKTREE_CACHE.md](LEPAL_DESKTOP_WORKTREE_CACHE.md) — 复用主工作根的 Electron 与 Desktop pnpm 缓存。
 - [LEPAL_MACOS_PACKAGING_ENVIRONMENT.md](LEPAL_MACOS_PACKAGING_ENVIRONMENT.md) — C++ 头文件、Electron 归档与主运行时缓存的 macOS 主机绕过方法。
 - [LEPAL_OFFLINE_WINDOWS_PACKAGING.md](LEPAL_OFFLINE_WINDOWS_PACKAGING.md) — 无外网 Windows x64 桌面安装包的缓存准备与离线打包步骤。
+- [LEPAL_PORTAL.md](LEPAL_PORTAL.md) — 统一前置服务器 `LEPAL_PORTAL_URL` 的派生规则、打包内置、生效优先级与自测。
 - [LEPAL_UPDATE_SERVER.md](LEPAL_UPDATE_SERVER.md) — 启用共享更新器与内部更新服务器协议。
 - [LEPAL_UPSTREAM_MERGE.md](LEPAL_UPSTREAM_MERGE.md) — 解决上游合并冲突、验证与 PR 交付。
 
