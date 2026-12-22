@@ -17,7 +17,7 @@ LePal 的桌面端服务统一由兄弟目录 `lepal-portal` 提供：一个 HTT
 | 强制更新策略 | `<origin>/api/v0/check_client_update` | 默认登录来源与允许页面来源均为 `<origin>` |
 | 下载页 | `<origin>/download` | 默认在策略的 `allowedPageOrigins` 内 |
 
-门户以 `LEPAL_UPDATE_SERVER_DEPLOYMENT=test` 与默认 `LEPAL_UPDATE_SERVER_RELEASE_ID` 启动时不需要额外配置。门户使用其他 release ID 时，打包可显式设置 `DOWNLOAD_TEST_RELEASE_ID`（32 位小写十六进制）。LePal 当前仍只支持 test 部署的更新地址，门户的 production 更新部署不在本规则的打包范围内。
+门户以 `LEPAL_UPDATE_SERVER_DEPLOYMENT=test` 与默认 `LEPAL_UPDATE_SERVER_RELEASE_ID` 启动时不需要额外配置。门户使用其他 release ID 时，打包可显式设置 `DOWNLOAD_TEST_RELEASE_ID`（32 位小写十六进制）；GitHub Actions 工作流使用 `lepal_update_release_id` 输入指定该值。LePal 当前仍只支持 test 部署的更新地址，门户的 production 更新部署不在本规则的打包范围内。
 
 ## 本地打包
 
@@ -37,12 +37,13 @@ DSH_DESKTOP_AUTO_UPDATE_ENV=test
 
 ## GitHub Actions
 
-`.github/workflows/lepal-windows-package.yml` 的 `workflow_dispatch` 新增必填输入 `lepal_portal_url`（前置服务器 origin）。工作流把它写入本次打包的 `apps/desktop/.env.windows`，再由同一条解析规则派生所有地址；不再读取 `LEPAL_UPDATE_ORIGIN`、`LEPAL_UPDATE_RELEASE_ID` 或 `LEPAL_AUTH_ORIGIN` 仓库变量。
+`.github/workflows/lepal-windows-package.yml` 的 `workflow_dispatch` 新增必填输入 `lepal_portal_url`（前置服务器 origin）。工作流把它写入本次打包的 `apps/desktop/.env.windows`，再由同一条解析规则派生所有地址；不再读取 `LEPAL_UPDATE_ORIGIN` 或 `LEPAL_AUTH_ORIGIN` 仓库变量。
 
 - `LEPAL_APP_ID` 仓库变量仍用于应用身份。
 - `auto_update` 默认 `true`，使用门户默认 test 更新部署；设为 `false` 时不写入更新 feed 和策略，但认证、反馈与插件索引仍嵌入门户域名。
+- 可选 `lepal_update_release_id` 输入（32 位小写十六进制）写入 `DOWNLOAD_TEST_RELEASE_ID`，覆盖门户默认 test release ID；留空时回退 `LEPAL_UPDATE_RELEASE_ID` 仓库变量，仍为空时使用门户默认值。非法值在配置阶段失败，不会静默回退。
 - 可选仓库环境 secret `LEPAL_FEEDBACK_SERVER_TOKEN` 与本地 `LEPAL_FEEDBACK_SERVER_TOKEN` 同义，会内置到制品；未配置时只内置 URL。
-- 工作流摘要显示填入的门户地址与更新模式；制品包含内嵌门户配置的安装包、blockmap 与 SHA256SUMS。
+- 工作流摘要显示填入的门户地址、更新 release ID 与更新模式；制品包含内嵌门户配置的安装包、blockmap 与 SHA256SUMS。
 
 ## 内置与生效方式
 
