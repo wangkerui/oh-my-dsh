@@ -393,10 +393,20 @@ describe('LePalAuthHost token lifetime and sign-out', () => {
 
   it('validates issuer and local callback origin at the configuration boundary', () => {
     const credentials = memoryCredentials()
+    const options = {
+      webServerOrigin: () => CALLBACK_ORIGIN,
+      credentials: credentials.provider,
+      requestTimeoutMs: 100,
+      attemptTimeoutMs: 100,
+      revokeTimeoutMs: 100,
+    }
     expect(() => new LePalAuthHost({
-      issuer: 'http://auth.example', webServerOrigin: () => CALLBACK_ORIGIN, credentials: credentials.provider,
-      requestTimeoutMs: 100, attemptTimeoutMs: 100, revokeTimeoutMs: 100,
-    })).toThrow(/issuer must be HTTPS/u)
+      ...options, issuer: 'ftp://auth.example',
+    })).toThrow(/issuer must be an HTTP\(S\) origin/u)
+    expect(() => new LePalAuthHost({
+      ...options, issuer: 'http://auth.example/path',
+    })).toThrow(/issuer must be an HTTP\(S\) origin/u)
+    expect(new LePalAuthHost({ ...options, issuer: 'http://auth.example/' }).issuer).toBe('http://auth.example')
     const { host } = createHarness({ webServerOrigin: () => 'https://public.example' })
     return expect(host.start()).rejects.toMatchObject({ code: 'LEPAL_AUTH_CALLBACK_UNAVAILABLE', status: 409 })
   })
