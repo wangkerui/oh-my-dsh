@@ -32,6 +32,16 @@ describe('resolveLePalTelemetryDisabledEnv', () => {
     expect(resolveLePalTelemetryDisabledEnv({ LEPAL_FEEDBACK_SERVER_URL: 'http://127.0.0.1:4318/v1/logs' })).toBe('')
   })
 
+  it('accepts the packaged portal feedback fallback as the collector opt-in', () => {
+    expect(resolveLePalTelemetryDisabledEnv({
+      LEPAL_PACKAGED_FEEDBACK_SERVER_URL: 'https://portal.example.com/v1/logs',
+    })).toBe('')
+    expect(resolveLePalTelemetryDisabledEnv({
+      LEPAL_FEEDBACK_SERVER_URL: '   ',
+      LEPAL_PACKAGED_FEEDBACK_SERVER_URL: 'https://portal.example.com/v1/logs',
+    })).toBe('')
+  })
+
   it('keeps every explicit DSH_TELEMETRY_DISABLED value authoritative', () => {
     for (const value of ['1', '0', 'false', '']) {
       expect(resolveLePalTelemetryDisabledEnv({

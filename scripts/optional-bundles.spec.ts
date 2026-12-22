@@ -4,8 +4,8 @@ import { globSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { describe, expect, it, onTestFinished } from 'vitest'
-import type { EntryOptions } from '@deepseek-ai/cordis-plugin-loader'
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
+import { interpolate, type EntryOptions } from '@deepseek-ai/cordis-plugin-loader'
 import { loadOverlayPatches } from '../packages/boot/app-boot/src/index.ts'
 import { readPluginMeta } from '../packages/boot/app-boot/src/package-meta.ts'
 import { bundlePatchPaths, composeEntries, initProfile, readProfileManifest } from '../packages/boot/app-boot/src/profile.ts'
@@ -15,6 +15,8 @@ import type { DshBundleManifest } from '../packages/util/package-manifest/src/ty
 import { createPluginProfile } from '../apps/desktop/src/project-manager.ts'
 
 const root = resolve(import.meta.dirname, '..')
+
+afterEach(() => { vi.unstubAllEnvs() })
 
 interface Manifest {
   name: string
@@ -109,10 +111,27 @@ describe('optional bundles', () => {
     expect(OPTIONAL_BUNDLES).not.toContain('@deepseek-ai/dsh-experimental-inspector')
   })
 
-  it('configures a built-in internal index source for the plugin market', () => {
+  function marketIndexes(): unknown {
     const composed = composeEntries([...shipped, bundle('@deepseek-ai/dsh-experimental-plugin-market-bundle').patches])
     const market = composed.find(row => row.id === 'plugin-market')
-    expect(market?.config).toMatchObject({ indexes: [expect.stringMatching(/^https:\/\/\S+$/u)] })
+    return (interpolate({}, market?.config) as { indexes?: unknown }).indexes
+  }
+
+  it('derives the built-in official and public plugin indexes from packaged portal defaults', () => {
+    const indexes = ['https://portal.example.com/private/index.json', 'https://portal.example.com/public/index.json']
+    vi.stubEnv('LEPAL_PLUGIN_INDEX_URLS', undefined)
+    vi.stubEnv('LEPAL_PACKAGED_PLUGIN_INDEX_URLS', JSON.stringify(indexes))
+    expect(marketIndexes()).toEqual(indexes)
+  })
+
+  it('lets explicit plugin indexes override packaged defaults and installs none without a portal', () => {
+    vi.stubEnv('LEPAL_PACKAGED_PLUGIN_INDEX_URLS', '["https://portal.example.com/private/index.json"]')
+    expect(marketIndexes()).toEqual(['https://portal.example.com/private/index.json'])
+    vi.stubEnv('LEPAL_PLUGIN_INDEX_URLS', '["https://custom.example.com/index.json"]')
+    expect(marketIndexes()).toEqual(['https://custom.example.com/index.json'])
+    vi.stubEnv('LEPAL_PLUGIN_INDEX_URLS', undefined)
+    vi.stubEnv('LEPAL_PACKAGED_PLUGIN_INDEX_URLS', undefined)
+    expect(marketIndexes()).toEqual([])
   })
 
   it.each(['web', 'desktop'] as const)('requires explicit selection of Timeline on %s', (surface) => {

@@ -7,8 +7,8 @@
       name: '@deepseek-ai/dsh-plugin-market'
       disabled: !!js "!ctx.get('profileContext')"
       config:
-        # LePal internal plugin index. Replace this placeholder with the index address when it is provided.
-        indexes:
-          - https://internal-plugin-index.invalid/index.json
+        # LePal derives the official and public indexes from its portal origin.
+        # Packaged builds embed both URLs; LEPAL_PLUGIN_INDEX_URLS overrides them with a JSON string array.
+        indexes: !!js "(() => { const raw = process.env.LEPAL_PLUGIN_INDEX_URLS?.trim() || process.env.LEPAL_PACKAGED_PLUGIN_INDEX_URLS?.trim(); return raw ? JSON.parse(raw) : [] })()"
     - id: ui-plugin-market
       name: '@deepseek-ai/dsh-client-ui-plugin-market'

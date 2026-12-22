@@ -21,19 +21,21 @@
 
 # LePal ships with upstream session telemetry disabled. An explicit
 # LEPAL_FEEDBACK_SERVER_URL opts into FEEDBACK_ONLY uploads to that collector;
-# LEPAL_FEEDBACK_SERVER_TOKEN adds its bearer credential. An unset or blank URL
+# LEPAL_FEEDBACK_SERVER_TOKEN adds its bearer credential. Packaged Desktop
+# builds embed the portal-derived collector URL and optional token as fallbacks
+# in LEPAL_PACKAGED_* variables; explicit values still win. An unset or blank URL
 # keeps the mode DISABLED. The launcher still honors any non-empty
 # DSH_TELEMETRY_DISABLED as a hard opt-out.
 - id: session-telemetry-otel
   config:
-    mode: !!js "process.env.LEPAL_FEEDBACK_SERVER_URL?.trim() ? 'FEEDBACK_ONLY' : 'DISABLED'"
+    mode: !!js "process.env.LEPAL_FEEDBACK_SERVER_URL?.trim() || process.env.LEPAL_PACKAGED_FEEDBACK_SERVER_URL?.trim() ? 'FEEDBACK_ONLY' : 'DISABLED'"
     shutdownTimeoutMillis: 5000
     maxRequestBytes: 4000000
     exporter:
-      url: !!js "process.env.LEPAL_FEEDBACK_SERVER_URL?.trim() || ''"
+      url: !!js "(process.env.LEPAL_FEEDBACK_SERVER_URL?.trim() || process.env.LEPAL_PACKAGED_FEEDBACK_SERVER_URL?.trim() || '')"
       compression: gzip
       timeoutMillis: 5000
-      headers: !!js "process.env.LEPAL_FEEDBACK_SERVER_TOKEN?.trim() ? { authorization: 'Bearer ' + process.env.LEPAL_FEEDBACK_SERVER_TOKEN.trim() } : {}"
+      headers: !!js "(() => { const token = process.env.LEPAL_FEEDBACK_SERVER_TOKEN?.trim() || process.env.LEPAL_PACKAGED_FEEDBACK_SERVER_TOKEN?.trim(); return token ? { authorization: 'Bearer ' + token } : {} })()"
     processor:
       scheduledDelayMillis: 1000
       maxQueueSize: 2048
@@ -483,7 +485,7 @@
     - id: ui-lepal-auth
       name: '@deepseek-ai/dsh-client-ui-lepal-auth'
       config:
-        issuer: !!js process.env.LEPAL_AUTH_SERVER_URL || 'http://127.0.0.1:4400'
+        issuer: !!js "process.env.LEPAL_AUTH_SERVER_URL?.trim() || process.env.LEPAL_PACKAGED_AUTH_SERVER_URL?.trim() || 'http://127.0.0.1:4400'"
 
     # WeKnora knowledge-base tools from the external package. The shipped
     # configuration layer reads the environment; a profile patch overrides the

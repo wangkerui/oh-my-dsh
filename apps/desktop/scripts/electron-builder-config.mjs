@@ -33,6 +33,7 @@ import { installWindowsDirectoryInstaller } from './windows-directory-installer.
 import { preserveWindowsRuntimeSignature, signWindowsCode } from './windows-runtime-signature.mjs'
 import { prepareWindowsAsarUnpack, verifyWindowsAsarUnpack } from './windows-asar-unpack.mjs'
 import { recordPackagingEvent } from './packaging-run.mjs'
+import { resolveLePalPortalPackagingEnvironment, resolveLePalPortalServices } from './lepal-portal.mjs'
 import {
   resolveMacOSAppUpdateFeed,
   verifyMacOSAppUpdateConfig,
@@ -53,6 +54,7 @@ export function createElectronBuilderConfig(
   hostArch = process.arch,
   preparedRuntime = undefined,
 ) {
+  env = resolveLePalPortalPackagingEnvironment(env)
   const appId = resolveDesktopAppId(env)
   const targetPlatform = env.DSH_DESKTOP_TARGET_PLATFORM
   const resolvedPlatform = targetPlatform ?? hostPlatform
@@ -114,6 +116,8 @@ export function createElectronBuilderConfig(
     installWindowsNsisBootstrapSigner({ sign: windowsSigner })
   }
   const update = updatesEnabled ? resolveDesktopAutoUpdateConfig(env, resolvedPlatform, resolvedArch) : undefined
+  const lepalPortal = env.LEPAL_PORTAL_URL?.trim() ? resolveLePalPortalServices(env.LEPAL_PORTAL_URL) : undefined
+  const lepalFeedbackToken = env.LEPAL_FEEDBACK_SERVER_TOKEN?.trim()
   if (preparedRuntime !== undefined) buildPaths.dsh = preparedRuntime
   // electron-builder merges extraMetadata into the packaged manifest, so a build version here reaches
   // the artifact names, the update feed, and the installed app.getVersion() the updater compares against.
@@ -136,6 +140,15 @@ export function createElectronBuilderConfig(
       ...typeof env.DSH_DESKTOP_PUBLISHER_NAME === 'string' && env.DSH_DESKTOP_PUBLISHER_NAME.trim() !== ''
         ? { author: { name: env.DSH_DESKTOP_PUBLISHER_NAME.trim() } } : {},
       ...(policy === undefined ? {} : { dshMandatoryUpdatePolicy: policy }),
+      ...lepalPortal === undefined ? {} : {
+        dshLePalPortal: {
+          origin: lepalPortal.origin,
+          authIssuer: lepalPortal.authIssuer,
+          feedbackUrl: lepalPortal.feedbackUrl,
+          pluginIndexUrls: lepalPortal.pluginIndexUrls,
+          ...lepalFeedbackToken ? { feedbackToken: lepalFeedbackToken } : {},
+        },
+      },
       ...buildVersion === productVersion ? {} : { version: buildVersion },
       ...packaged === undefined ? {} : { dshBuildCommit: packaged.commit, dshBuildDirty: packaged.dirty },
     },

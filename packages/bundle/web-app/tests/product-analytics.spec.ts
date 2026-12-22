@@ -4,7 +4,7 @@ import { createServer } from 'node:http'
 import { once } from 'node:events'
 import { fileURLToPath } from 'node:url'
 import { Context } from '@deepseek-ai/cordis'
-import Loader from '@deepseek-ai/cordis-plugin-loader'
+import Loader, { interpolate } from '@deepseek-ai/cordis-plugin-loader'
 import { loadOverlayPatches } from '@deepseek-ai/dsh-app-boot'
 import * as Telemetry from '@deepseek-ai/dsh-host-product-telemetry-otel'
 import Analytics from '@deepseek-ai/dsh-client-product-analytics'
@@ -48,11 +48,14 @@ it('ships upstream product and session analytics disabled for LePal', () => {
 })
 
 it.each([
-  { url: undefined, token: undefined, mode: 'DISABLED', exporterUrl: '', authorization: undefined },
-  { url: '   ', token: undefined, mode: 'DISABLED', exporterUrl: '', authorization: undefined },
+  { url: undefined, token: undefined, packagedUrl: undefined, packagedToken: undefined, mode: 'DISABLED', exporterUrl: '', authorization: undefined },
+  { url: '   ', token: undefined, packagedUrl: undefined, packagedToken: undefined, mode: 'DISABLED', exporterUrl: '', authorization: undefined },
+  { url: '   ', token: undefined, packagedUrl: '   ', packagedToken: '   ', mode: 'DISABLED', exporterUrl: '', authorization: undefined },
   {
     url: 'http://127.0.0.1:4318/v1/logs',
     token: undefined,
+    packagedUrl: undefined,
+    packagedToken: undefined,
     mode: 'FEEDBACK_ONLY',
     exporterUrl: 'http://127.0.0.1:4318/v1/logs',
     authorization: undefined,
@@ -60,15 +63,37 @@ it.each([
   {
     url: 'https://feedback.example.com/v1/logs',
     token: 'feedback-secret',
+    packagedUrl: undefined,
+    packagedToken: undefined,
     mode: 'FEEDBACK_ONLY',
     exporterUrl: 'https://feedback.example.com/v1/logs',
     authorization: 'Bearer feedback-secret',
   },
-])('configures LePal feedback uploads only from an explicit collector URL ($mode, token=$token)', async ({
-  url, token, mode, exporterUrl, authorization,
+  {
+    url: undefined,
+    token: undefined,
+    packagedUrl: 'https://portal.example.com/v1/logs',
+    packagedToken: 'portal-token',
+    mode: 'FEEDBACK_ONLY',
+    exporterUrl: 'https://portal.example.com/v1/logs',
+    authorization: 'Bearer portal-token',
+  },
+  {
+    url: 'https://feedback.example.com/v1/logs',
+    token: 'feedback-secret',
+    packagedUrl: 'https://portal.example.com/v1/logs',
+    packagedToken: 'portal-token',
+    mode: 'FEEDBACK_ONLY',
+    exporterUrl: 'https://feedback.example.com/v1/logs',
+    authorization: 'Bearer feedback-secret',
+  },
+])('configures LePal feedback uploads from explicit or packaged collectors ($mode, token=$token)', async ({
+  url, token, packagedUrl, packagedToken, mode, exporterUrl, authorization,
 }) => {
   vi.stubEnv('LEPAL_FEEDBACK_SERVER_URL', url)
   vi.stubEnv('LEPAL_FEEDBACK_SERVER_TOKEN', token)
+  vi.stubEnv('LEPAL_PACKAGED_FEEDBACK_SERVER_URL', packagedUrl)
+  vi.stubEnv('LEPAL_PACKAGED_FEEDBACK_SERVER_TOKEN', packagedToken)
   const row = patchRows().find(patch => patch.id === 'session-telemetry-otel')
   expect(row?.name).toBeUndefined()
   let captured: Record<string, unknown> | undefined
@@ -93,6 +118,20 @@ it.each([
     },
     processor: { scheduledDelayMillis: 1_000 },
   })
+})
+
+it.each([
+  { explicit: undefined, packaged: undefined, issuer: 'http://127.0.0.1:4400' },
+  { explicit: undefined, packaged: 'https://portal.example.com', issuer: 'https://portal.example.com' },
+  { explicit: '   ', packaged: 'https://portal.example.com', issuer: 'https://portal.example.com' },
+  { explicit: 'https://auth.example.com', packaged: 'https://portal.example.com', issuer: 'https://auth.example.com' },
+])('resolves the LePal account issuer from explicit or packaged configuration ($issuer)', ({ explicit, packaged, issuer }) => {
+  vi.stubEnv('LEPAL_AUTH_SERVER_URL', explicit)
+  vi.stubEnv('LEPAL_PACKAGED_AUTH_SERVER_URL', packaged)
+  const row = patchRows().flatMap(patch => patch.insert ?? []).find(candidate => candidate.id === 'ui-lepal-auth')
+  expect(row?.config).toBeDefined()
+  const config = interpolate({}, row?.config) as { issuer?: string }
+  expect(config.issuer).toBe(issuer)
 })
 
 it('collects selected events and bounds shutdown when a deployment enables analytics', async () => {

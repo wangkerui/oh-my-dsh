@@ -2,11 +2,14 @@ name: Package LePal Desktop · Windows · x64
 
 # Internal, unsigned LePal Windows desktop builds on GitHub-hosted runners.
 #
-# The default mode packages with updates disabled, which is the P0 product
-# behavior. Set auto_update=true to embed the shared updater's feed and
-# mandatory-update policy against explicit LePal-owned HTTP(S) test origins.
-# The fixed production deployment and upstream DeepSeek origins are rejected by
-# the packaging preflight.
+# Supply the single LePal portal origin in lepal_portal_url. Packaging derives
+# the account, feedback, plugin-index, update-feed, and mandatory-update
+# addresses from that origin and embeds them in the artifact. The default
+# auto_update=true enables the shared updater against the portal's default test
+# deployment; set it to false to keep updates disabled while the portal still
+# configures accounts, feedback, and plugin indexes. A custom test deployment
+# release ID can be supplied in lepal_update_release_id. The fixed production
+# deployment and upstream DeepSeek origins are rejected by the packaging preflight.
 #
 # This workflow is not a release path: it does not sign installers and it
 # creates no release tag, update feed, or retained package inventory.
@@ -36,10 +39,19 @@ on:
         default: '3'
         required: true
       auto_update:
-        description: '写入 LePal 自有 test 更新源和强制更新策略；关闭时写入 DSH_DESKTOP_UPDATES_DISABLED=1'
+        description: '使用前置域名对应的 test 更新源和强制更新策略；关闭时写入 DSH_DESKTOP_UPDATES_DISABLED=1，但认证、反馈与插件索引仍使用该域名'
         type: boolean
-        default: false
+        default: true
         required: true
+      lepal_portal_url:
+        description: 'LePal 前置服务器域名（统一域名，如 https://lepal.example.com）；认证、反馈、插件索引与更新地址由此按规则派生并内置到制品'
+        type: string
+        required: true
+      lepal_update_release_id:
+        description: '可选：test 更新 release ID（32 位小写十六进制）；留空回退仓库变量 LEPAL_UPDATE_RELEASE_ID，仍为空时使用门户默认 test 部署'
+        type: string
+        required: false
+        default: ''
 
 permissions:
   contents: write
@@ -87,13 +99,14 @@ jobs:
       - name: Configure LePal package settings
         env:
           LEPAL_APP_ID: ${{ vars.LEPAL_APP_ID }}
-          LEPAL_UPDATE_ORIGIN: ${{ vars.LEPAL_UPDATE_ORIGIN }}
-          LEPAL_UPDATE_RELEASE_ID: ${{ vars.LEPAL_UPDATE_RELEASE_ID }}
-          LEPAL_AUTH_ORIGIN: ${{ vars.LEPAL_AUTH_ORIGIN }}
+          LEPAL_PORTAL_URL: ${{ inputs.lepal_portal_url }}
+          LEPAL_FEEDBACK_SERVER_TOKEN: ${{ secrets.LEPAL_FEEDBACK_SERVER_TOKEN }}
           LEPAL_AUTO_UPDATE: ${{ inputs.auto_update }}
+          LEPAL_UPDATE_RELEASE_ID: ${{ inputs.lepal_update_release_id || vars.LEPAL_UPDATE_RELEASE_ID }}
         run: |
           @'
           import { writeFileSync } from 'node:fs'
+          import { resolveLePalPortalServices } from './apps/desktop/scripts/lepal-portal.mjs'
 
           function required(name) {
             const value = process.env[name]?.trim()
@@ -101,45 +114,29 @@ jobs:
             return value
           }
 
-          function serviceOrigin(name) {
-            const value = required(name)
-            let url
-            try {
-              url = new URL(value)
-            } catch {
-              throw new Error(`${name} must be an HTTP(S) origin`)
-            }
-            if ((url.protocol !== 'https:' && url.protocol !== 'http:')
-              || url.username || url.password || url.pathname !== '/' || url.search || url.hash) {
-              throw new Error(`${name} must be an HTTP(S) origin without credentials, path, query, or fragment`)
-            }
-            return url.origin
-          }
-
           const appId = required('LEPAL_APP_ID')
           if (appId.toLowerCase().startsWith('com.deepseek.')) {
             throw new Error('LEPAL_APP_ID must not reuse an upstream DeepSeek application identifier')
           }
-          const settings = [`DSH_DESKTOP_APP_ID=${appId}`]
+          const portal = resolveLePalPortalServices(required('LEPAL_PORTAL_URL'))
+          const settings = [`DSH_DESKTOP_APP_ID=${appId}`, `LEPAL_PORTAL_URL=${portal.origin}`]
+          const releaseId = process.env.LEPAL_UPDATE_RELEASE_ID?.trim()
+          if (releaseId && !/^[a-f0-9]{32}$/u.test(releaseId)) {
+            throw new Error('lepal_update_release_id must contain 32 lowercase hexadecimal characters')
+          }
+          if (releaseId) settings.push(`DOWNLOAD_TEST_RELEASE_ID=${releaseId}`)
+          const feedbackToken = process.env.LEPAL_FEEDBACK_SERVER_TOKEN?.trim()
+          if (feedbackToken) {
+            if (/[\r\n\0]/u.test(feedbackToken)) throw new Error('LEPAL_FEEDBACK_SERVER_TOKEN cannot contain a line break or NUL character')
+            settings.push(`LEPAL_FEEDBACK_SERVER_TOKEN=${JSON.stringify(feedbackToken)}`)
+          }
           let mode
           if (process.env.LEPAL_AUTO_UPDATE === 'true') {
-            const updateOrigin = serviceOrigin('LEPAL_UPDATE_ORIGIN')
-            const authOrigin = serviceOrigin('LEPAL_AUTH_ORIGIN')
-            const releaseId = required('LEPAL_UPDATE_RELEASE_ID')
-            if (!/^[a-f0-9]{32}$/u.test(releaseId)) {
-              throw new Error('LEPAL_UPDATE_RELEASE_ID must contain 32 lowercase hexadecimal characters')
-            }
-            settings.push(
-              'DSH_DESKTOP_AUTO_UPDATE_ENV=test',
-              `DOWNLOAD_TEST_ORIGIN=${updateOrigin}`,
-              `DOWNLOAD_TEST_RELEASE_ID=${releaseId}`,
-              `DSH_DESKTOP_MANDATORY_UPDATE_TEST_ORIGIN=${updateOrigin}`,
-              `DSH_DESKTOP_MANDATORY_UPDATE_CONFIG='${JSON.stringify({ allowedAuthOrigins: [authOrigin] })}'`,
-            )
-            mode = `update configuration through ${updateOrigin}`
+            settings.push('DSH_DESKTOP_AUTO_UPDATE_ENV=test')
+            mode = `portal services through ${portal.origin} with test updates enabled`
           } else {
             settings.push('DSH_DESKTOP_UPDATES_DISABLED=1')
-            mode = 'updates disabled'
+            mode = `portal services through ${portal.origin} with updates disabled`
           }
           writeFileSync('apps/desktop/.env.windows', `${settings.join('\n')}\n`, 'utf8')
           console.log(`Prepared unsigned Windows packaging with ${mode}`)
@@ -235,6 +232,8 @@ jobs:
           LEPAL_BUILD_VERSION: ${{ steps.settings.outputs.lepal_version }}
           PACKAGE_VERSION: ${{ steps.settings.outputs.version }}
           AUTO_UPDATE: ${{ inputs.auto_update }}
+          PORTAL_URL: ${{ inputs.lepal_portal_url }}
+          UPDATE_RELEASE_ID: ${{ inputs.lepal_update_release_id || vars.LEPAL_UPDATE_RELEASE_ID }}
         run: |
           $artifactDirectory = Join-Path $env:GITHUB_WORKSPACE 'apps/desktop/.desktop-build/targets/win-x64/unsigned-artifacts'
           $installers = @(Get-ChildItem -LiteralPath $artifactDirectory -Filter '*.exe' -File)
@@ -245,13 +244,16 @@ jobs:
           if (-not (Test-Path -LiteralPath $manifest -PathType Leaf)) { throw 'No SHA256SUMS manifest was produced' }
           $artifacts = @($installers + $blockmaps)
           $artifacts = @($artifacts | Sort-Object Name)
-          $updateMode = if ($env:AUTO_UPDATE -eq 'true') { 'LePal test service configuration (unsigned, feed-enabled)' } else { 'updates disabled' }
+          $updateMode = if ($env:AUTO_UPDATE -eq 'true') { 'LePal portal services with test updates (unsigned, feed-enabled)' } else { 'LePal portal services with updates disabled' }
+          $releaseId = if ($env:UPDATE_RELEASE_ID) { $env:UPDATE_RELEASE_ID } else { 'portal default' }
           $lines = @(
             '## lepal Windows x64 unsigned build',
             '',
             "- Fork version: $env:FORK_VERSION",
             "- lepal version: $env:LEPAL_BUILD_VERSION",
             "- Combined build version: $env:PACKAGE_VERSION",
+            "- Portal: $env:PORTAL_URL",
+            "- Update release ID: $releaseId",
             "- Update mode: $updateMode",
             "- Commit: $env:GITHUB_SHA",
             '',
