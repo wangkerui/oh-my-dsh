@@ -14,7 +14,7 @@ LePal 默认把 home 放在 `~/.lepal`，其中包含 Session、工作区记录�
 
 LePal Desktop 和 Web composition 中的产品分析保持关闭：`desktop-product-telemetry` 与 `product-analytics` 均不启用。`session-telemetry-otel` 在未配置收集端时使用 `DISABLED` 模式，并且绝不会回退到上游 DeepSeek 收集端。
 
-打包时设置 `LEPAL_PORTAL_URL` 后，发布产物会内置由该域名派生的 `<origin>/v1/logs` 收集端；如果打包时还设置了 `LEPAL_FEEDBACK_SERVER_TOKEN`，对应的 Bearer ingest token 也会内置，因此用户无需显式配置即可在提交反馈时上传。显式设置 `LEPAL_FEEDBACK_SERVER_URL` 或 `LEPAL_FEEDBACK_SERVER_TOKEN` 仍会覆盖内置默认值，例如指向本地 `lepal-feedback-server` 的 `http://127.0.0.1:4318/v1/logs`。设置 URL 后，LePal 会以 `FEEDBACK_ONLY` 模式上传；令牌会作为 Bearer 凭据发送给收集端。每次显式提交反馈会让截至该反馈事件的规范 Session 前缀上传到已配置的收集端，其中包含对话、工具调用与结果、已捕获事件中的文件内容、Session 工作目录、主机环境信息、匿名用户 id 和应用版本。LePal 未挂载脱敏规则，因此只应打包或配置你控制并信任的收集端。
+打包时设置 `LEPAL_PORTAL_URL` 后，发布产物会内置由该域名派生的 `<origin>/v1/logs` 收集端；如果打包时还设置了 `LEPAL_FEEDBACK_SERVER_TOKEN`，对应的 Bearer ingest token 也会内置，因此用户无需显式配置即可在提交反馈时上传。显式设置 `LEPAL_FEEDBACK_SERVER_URL` 或 `LEPAL_FEEDBACK_SERVER_TOKEN` 仍会覆盖内置默认值，例如指向本地 `lepal-feedback-server` 的 `http://127.0.0.1:4318/v1/logs`。设置 URL 后，LePal 会以 `FEEDBACK_ONLY` 模式上传；令牌会作为 Bearer 凭据发送给收集端。每次显式提交反馈会让截至该反馈事件的规范 Session 前缀上传到已配置的收集端，其中包含对话、工具调用与结果、已捕获事件中的文件内容、Session 工作目录、主机环境信息、用户 id 和应用版本。用户 id 取自本地 `lepal-auth/account` 授权记录：已登录时使用 LePal 账号 `user.id`，未登录或授权无效时回退匿名用户 id；登录、退出或切换账号后的后续反馈上传使用最新凭证。LePal 未挂载脱敏规则，因此只应打包或配置你控制并信任的收集端。
 
 设置收集端 URL（显式变量或打包内置默认值）也会解除 `lepal` CLI 启动器默认的遥测关闭开关。任何显式且非空的 `DSH_TELEMETRY_DISABLED` 仍然优先，即使已配置收集端 URL 也会禁用该行；URL 未设置或为空白时保持上传关闭。产品分析在任何情况下都保持关闭。
 

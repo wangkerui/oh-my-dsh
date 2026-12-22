@@ -29,6 +29,8 @@
 - id: session-telemetry-otel
   config:
     mode: !!js "process.env.LEPAL_FEEDBACK_SERVER_URL?.trim() || process.env.LEPAL_PACKAGED_FEEDBACK_SERVER_URL?.trim() ? 'FEEDBACK_ONLY' : 'DISABLED'"
+    # Report feedback under the signed-in LePal account when a valid grant exists.
+    accountUserIdCredentialKey: 'lepal-auth/account'
     shutdownTimeoutMillis: 5000
     maxRequestBytes: 4000000
     exporter:

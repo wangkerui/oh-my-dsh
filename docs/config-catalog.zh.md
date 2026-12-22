@@ -4633,7 +4633,7 @@ export interface Config {
 
 - `inject`: `sessions` · `otel`
 - `refs`: [`LogExporterOptions`](../packages/telemetry/otel/src/index.ts) · [`SessionLogProcessorOptions`](../packages/telemetry/otel/src/index.ts)
-- `source`: [`packages/session/session-telemetry-otel/src/index.ts:188`](../packages/session/session-telemetry-otel/src/index.ts)
+- `source`: [`packages/session/session-telemetry-otel/src/index.ts:205`](../packages/session/session-telemetry-otel/src/index.ts)
 
 ```ts config-catalog
 /**
@@ -4673,6 +4673,12 @@ export interface Config {
   maxBatchBytes?: number
   /** Maximum age of the oldest buffered event before a record is emitted. Defaults to 1,000. */
   batchDelayMillis?: number
+  /**
+   * Optional credential record whose signed-in `grant.payload.user.id` replaces
+   * the anonymous `user.id` Resource attribute. The record is read through the
+   * optional `credentials` service and refreshed when it changes.
+   */
+  accountUserIdCredentialKey?: string
 }
 
 /** Session-sharing policy selected by {@link Config.mode}. */

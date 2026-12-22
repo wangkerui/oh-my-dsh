@@ -52,6 +52,27 @@ describe('desktop welcome Web operations', () => {
     } finally { warn.mockRestore() }
   })
 
+  it('reads LePal sign-in state from the authenticated Host route', async () => {
+    let response = Response.json({ ok: true, signedIn: true, issuer: 'http://127.0.0.1:4400' })
+    const send = vi.fn<NonNullable<Parameters<typeof connectDesktopWelcome>[2]>>(async (input, init) => {
+      expect(input).toBe('http://127.0.0.1:19387/lepal-auth/api/state')
+      expect(init).toMatchObject({
+        method: 'GET',
+        redirect: 'error',
+        headers: { accept: 'application/json', cookie },
+      })
+      return response
+    })
+    const backend = connectDesktopWelcome(url, cookie, send)
+    expect(await backend.lepalAuthSignedIn()).toBe(true)
+    response = Response.json({ ok: true, signedIn: false, issuer: 'http://127.0.0.1:4400' })
+    expect(await backend.lepalAuthSignedIn()).toBe(false)
+    response = new Response('not found', { status: 404 })
+    await expect(backend.lepalAuthSignedIn()).rejects.toThrow('LePal auth state request failed')
+    response = Response.json({ ok: true, signedIn: 'yes' })
+    await expect(backend.lepalAuthSignedIn()).rejects.toThrow('invalid LePal auth state')
+  })
+
   it('authenticates with the explicit Host cookie and stores only through the configured credential reference', async () => {
     const host = transport()
     const backend = connectDesktopWelcome(url, cookie, host.send)

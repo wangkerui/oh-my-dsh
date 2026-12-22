@@ -25,6 +25,7 @@ import {
 } from '@deepseek-ai/dsh-session-telemetry'
 import { APP_IDENTITY } from '@deepseek-ai/dsh-llm'
 import { collectEnvironment, environmentTelemetryFields } from '@deepseek-ai/dsh-host-environment'
+import { parseCredentialKey, type CredentialRecord } from '@deepseek-ai/dsh-credentials'
 
 import { shellEnvironmentAttributes } from './environment.ts'
 import { getOrCreateAnonymousUserId } from '@deepseek-ai/dsh-anonymous-user-id'
@@ -56,6 +57,22 @@ export const DEFAULT_TELEMETRY_MODE = SessionTelemetryMode.FEEDBACK_ONLY
 
 const DISABLED_FEEDBACK_WARNING = 'OpenTelemetry session upload is DISABLED; this feedback is not uploaded through OpenTelemetry'
 const NON_CANONICAL_EVENT_WARNING = 'session telemetry ignored an event absent from the canonical session log'
+
+/**
+ * Read the signed-in account user id from its stored authorization grant.
+ * Missing or malformed user data falls back to the anonymous harness-home id.
+ * @param record - Stored credential record, when present.
+ * @returns The account user id, or undefined without a valid grant.
+ */
+function lepalAccountUserId(record: CredentialRecord | undefined): string | undefined {
+  if (record?.kind !== 'grant') return undefined
+  const payload: unknown = record.payload
+  if (typeof payload !== 'object' || payload === null) return undefined
+  const user: unknown = 'user' in payload ? payload.user : undefined
+  if (typeof user !== 'object' || user === null) return undefined
+  const id: unknown = 'id' in user ? user.id : undefined
+  return typeof id === 'string' && id.length > 0 ? id : undefined
+}
 
 /** Only this Session's explicit feedback authorizes replay; fork seeds do not. */
 function isFeedback(session: SessionInterface, event: SessionEvent): boolean {
@@ -217,6 +234,12 @@ export interface Config {
   maxBatchBytes?: number
   /** Maximum age of the oldest buffered event before a record is emitted. Defaults to 1,000. */
   batchDelayMillis?: number
+  /**
+   * Optional credential record whose signed-in `grant.payload.user.id` replaces
+   * the anonymous `user.id` Resource attribute. The record is read through the
+   * optional `credentials` service and refreshed when it changes.
+   */
+  accountUserIdCredentialKey?: string
 }
 
 /**
@@ -237,6 +260,7 @@ export const Config: z<Config> = z.object({
   maxBatchEvents: z.number().step(1).min(1),
   maxBatchBytes: z.number().step(1).min(1),
   batchDelayMillis: z.number().step(1).min(1).max(2_147_483_647),
+  accountUserIdCredentialKey: z.string(),
 })
 
 /** Default outer allowance for the SDK's complete shutdown sequence. */
@@ -272,12 +296,14 @@ export class OpenTelemetrySessionBackend extends SessionTelemetryBackend {
   static inject = ['sessions', 'otel']
   static Config = Config
 
-  private readonly provider: SessionLogReporter | undefined
+  private provider: SessionLogReporter | undefined
+  private readonly retiredProviders = new Set<SessionLogReporter>()
   private readonly batcher: SessionLogBatcher | undefined
   private readonly shutdownTimeoutMillis: number
   private readonly environmentLifetime = new AbortController()
   private environmentGathering: Promise<Readonly<Record<string, string | number>>> | undefined
   private deliveryTail: Promise<void> = Promise.resolve()
+  private identityRefresh: Promise<void> = Promise.resolve()
   override readonly sharing: SessionTelemetrySharingStatus
 
   constructor(ctx: Context, config: Config) {
@@ -340,8 +366,11 @@ export class OpenTelemetrySessionBackend extends SessionTelemetryBackend {
       )
     }
     const batchOptions = resolveBatchOptions(config)
+    const accountUserIdCredentialKey = config.accountUserIdCredentialKey === undefined
+      ? undefined
+      : parseCredentialKey(config.accountUserIdCredentialKey)
     const { version } = createRequire(import.meta.url)('../package.json') as { version: string }
-    const reporter = ctx.otel.createSessionLogReporter({
+    const createReporter = (userId: string): SessionLogReporter => ctx.otel.createSessionLogReporter({
       scope: { name: '@deepseek-ai/dsh-session-telemetry-otel', version },
       exporter: { ...config.exporter, url },
       ...(config.processor === undefined ? {} : { processor: config.processor }),
@@ -349,14 +378,15 @@ export class OpenTelemetrySessionBackend extends SessionTelemetryBackend {
       resourceAttributes: {
         'service.name': APP_IDENTITY.product,
         'service.version': APP_IDENTITY.version,
-        'user.id': getOrCreateAnonymousUserId(),
+        'user.id': userId,
       },
       onFailure: (message, error) => { ctx.logger.warn(message, error) },
     })
-    this.provider = reporter
+    const anonymousUserId = getOrCreateAnonymousUserId()
+    this.provider = createReporter(anonymousUserId)
     const batcher = new SessionLogBatcher(
       batchOptions,
-      (batch) => { reporter.reportSessionLogBatch(batch) },
+      (batch) => { this.provider?.reportSessionLogBatch(batch) },
       (message) => { ctx.logger.warn(message) },
     )
     this.batcher = batcher
@@ -365,6 +395,37 @@ export class OpenTelemetrySessionBackend extends SessionTelemetryBackend {
       this.deliveryTail = this.deliveryTail.then(task).catch((error: unknown) => {
         ctx.logger.warn('Session log delivery failed', error)
       })
+    }
+    let accountUserId: string | undefined
+    const refreshIdentity = (): void => {
+      this.identityRefresh = this.identityRefresh.then(async () => {
+        if (accountUserIdCredentialKey === undefined) return
+        if (this.environmentLifetime.signal.aborted) return
+        const credentials = ctx.get('credentials')
+        if (credentials === undefined) return
+        let record: CredentialRecord | undefined
+        try {
+          record = await credentials.readRecord(accountUserIdCredentialKey)
+        } catch (error) {
+          ctx.logger.warn('Session telemetry could not read the LePal account credential', error)
+          return
+        }
+        const userId = lepalAccountUserId(record)
+        if (userId === accountUserId) return
+        accountUserId = userId
+        const previous = this.provider
+        if (previous === undefined) return
+        this.provider = createReporter(userId ?? anonymousUserId)
+        this.retiredProviders.add(previous)
+      }).catch((error: unknown) => {
+        ctx.logger.warn('Session telemetry LePal account identity refresh failed', error)
+      })
+    }
+    if (accountUserIdCredentialKey !== undefined) {
+      ctx.on('credentials/record-updated', (key) => {
+        if (key === accountUserIdCredentialKey) refreshIdentity()
+      })
+      refreshIdentity()
     }
     const hostEnvironment = (): Promise<Readonly<Record<string, string | number>>> => {
       return this.environmentGathering ??= collectEnvironment({
@@ -385,6 +446,7 @@ export class OpenTelemetrySessionBackend extends SessionTelemetryBackend {
       const executionFacts = captureExecutionEnvironment
       const hostFacts = hostEnvironment()
       appendDelivery(async () => {
+        await this.identityRefresh
         const [snapshot, facts] = await Promise.all([hostFacts, executionFacts])
         const mergedEnvironment = { ...snapshot, ...facts }
         const event = { ...sourceEvent.envelope, data: record.body }
@@ -454,12 +516,14 @@ export class OpenTelemetrySessionBackend extends SessionTelemetryBackend {
     // Release queued records before batcher flush and provider drain.
     this.environmentLifetime.abort()
     await this.deliveryTail
+    await this.identityRefresh
     this.batcher?.shutdown()
-    const providerShutdown = this.provider.shutdown()
+    const providers = [this.provider, ...this.retiredProviders]
+    const providerShutdown = Promise.all(providers.map(provider => provider.shutdown())).then(() => undefined)
     let timer: ReturnType<typeof setTimeout> | undefined
     const deadline = new Promise<never>((_resolve, reject) => {
       timer = setTimeout(() => {
-        this.provider?.stopPending()
+        for (const provider of providers) provider.stopPending()
         reject(new Error(`session-telemetry-otel: provider shutdown exceeded ${this.shutdownTimeoutMillis}ms`))
       }, this.shutdownTimeoutMillis)
     })
