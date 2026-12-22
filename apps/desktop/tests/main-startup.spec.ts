@@ -72,6 +72,7 @@ const harness = await vi.hoisted(async () => {
   let policyBlocked = deferred()
   let embeddedPolicy: unknown
   let accountStatus: 'signed-out' | 'credential-stored' = 'signed-out'
+  let lepalAuthSignedIn = false
   let closeWindowsOnQuit = false
   let updateState: DesktopUpdateState = { phase: 'idle' }
   let platformDisposeDeferred: ReturnType<typeof deferred> | undefined
@@ -294,6 +295,8 @@ const harness = await vi.hoisted(async () => {
     set embeddedPolicy(value: unknown) { embeddedPolicy = value },
     get accountStatus() { return accountStatus },
     set accountStatus(value: 'signed-out' | 'credential-stored') { accountStatus = value },
+    get lepalAuthSignedIn() { return lepalAuthSignedIn },
+    set lepalAuthSignedIn(value: boolean) { lepalAuthSignedIn = value },
     nextNavigation() { navigated = deferred(); return navigated.promise },
     nextHostStart() { hostStarted = deferred(); return hostStarted.promise },
     deferPlatformDispose() { platformDisposeDeferred = deferred(); return platformDisposeDeferred },
@@ -329,6 +332,7 @@ const harness = await vi.hoisted(async () => {
       harness.packageChannel = undefined
       embeddedPolicy = undefined
       accountStatus = 'signed-out'
+      lepalAuthSignedIn = false
       fileDrag.install.mockReset()
       fileDrag.dispose.mockReset().mockResolvedValue(undefined)
       platformDisposeDeferred = undefined
@@ -475,6 +479,7 @@ vi.mock('../src/welcome-backend.ts', () => ({
       readStartupPreferences: async () => (await harness.hosts.at(-1)!.fetch()).json() as Promise<{ localePreference: string | null; themePreference: 'light' | 'dark' | 'system' }>,
       read: async (): Promise<unknown> => (await harness.hosts.at(-1)!.fetch()).json() as Promise<unknown>,
       save: async () => ({ ok: true }),
+      lepalAuthSignedIn: async () => harness.lepalAuthSignedIn,
       account: { watch: harness.watchAccount, state: async () => ({ status: harness.accountStatus, attempt: null }) },
     }
   },
@@ -601,7 +606,7 @@ describe('desktop main startup', () => {
     expect(await invoke(DESKTOP_IPC.startupPageSet, 'app', 'once')).toBe('once')
     expect(await invoke(DESKTOP_IPC.startupPageGet, 'app')).toBe('once')
     const path = join(harness.app.getPath('userData'), 'desktop', 'settings.json')
-    expect(JSON.parse(readFileSync(path, 'utf8')).startupPage).toBe('once')
+    expect((JSON.parse(readFileSync(path, 'utf8')) as { startupPage?: unknown }).startupPage).toBe('once')
     await expect(invoke(DESKTOP_IPC.startupPageSet, 'app', 'first-run')).rejects.toThrow('unsupported policy')
   })
 
@@ -636,10 +641,13 @@ describe('desktop main startup', () => {
   })
 
   it.each([
-    ['credential-stored', 1],
-    ['signed-out', 2],
-  ] as const)('applies the signed-out policy with account status %s', async (status, windowCount) => {
-    harness.accountStatus = status
+    { lepalSignedIn: true, accountStatus: 'signed-out', windowCount: 1 },
+    { lepalSignedIn: false, accountStatus: 'credential-stored', windowCount: 2 },
+  ] as const)('applies the signed-out policy from LePal auth state ($lepalSignedIn)', async ({
+    lepalSignedIn, accountStatus, windowCount,
+  }) => {
+    harness.lepalAuthSignedIn = lepalSignedIn
+    harness.accountStatus = accountStatus
     configureStartupPage('signed-out')
     await import('../src/main.ts')
     await harness.preparing.promise

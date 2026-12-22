@@ -1507,9 +1507,9 @@ async function main(): Promise<void> {
 
   const readSignedIn = async (): Promise<boolean> => {
     try {
-      return (await welcomeBackend?.account.state())?.status === 'credential-stored'
+      return await welcomeBackend?.lepalAuthSignedIn() === true
     } catch {
-      // An unavailable account surface cannot prove a signed-in user, so keep the brand entry.
+      // An unavailable LePal auth surface cannot prove a signed-in user, so keep the brand entry.
       return false
     }
   }

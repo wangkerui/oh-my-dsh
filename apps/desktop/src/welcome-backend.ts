@@ -19,6 +19,8 @@ export interface DesktopWelcomeBackend {
   /** @returns the current Host policy; every read observes live configuration. */
   analyticsEnabled(): Promise<boolean>
   readonly account: DesktopAccountBackend
+  /** @returns Whether the local LePal auth service reports a signed-in account. */
+  lepalAuthSignedIn(): Promise<boolean>
   /** @param event - desktop-owned fields. @returns after local Host intake. */
   report(event: ProductEvent): Promise<void>
   /** @returns Configured-key presence and the shared language and theme preferences, without credential values. */
@@ -131,8 +133,22 @@ export function connectDesktopWelcome(
       themePreference: themePreference(namespaces),
     }
   }
+  const lepalAuthSignedIn = async (): Promise<boolean> => {
+    const response = await send(new URL('/lepal-auth/api/state', origin).href, {
+      method: 'GET',
+      redirect: 'error',
+      headers: { accept: 'application/json', cookie },
+    })
+    if (!response.ok) throw new Error('desktop welcome: LePal auth state request failed')
+    const state: unknown = await response.json()
+    if (!record(state) || state.ok !== true || typeof state.signedIn !== 'boolean') {
+      throw new Error('desktop welcome: invalid LePal auth state')
+    }
+    return state.signedIn
+  }
   return {
     account,
+    lepalAuthSignedIn,
     read,
     async analyticsEnabled() {
       const enabled = await invoke({ namespace: 'productAnalytics', method: 'enabled', args: {} }, AbortSignal.timeout(1000))
