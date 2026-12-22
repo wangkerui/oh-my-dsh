@@ -8,7 +8,8 @@ name: Package LePal Desktop · Windows · x64
 # auto_update=true enables the shared updater against the portal's default test
 # deployment; set it to false to keep updates disabled while the portal still
 # configures accounts, feedback, and plugin indexes. A custom test deployment
-# release ID can be supplied in lepal_update_release_id. The fixed production
+# release ID can be supplied in lepal_update_release_id; otherwise the
+# LEPAL_UPDATE_RELEASE_ID repository secret is used. The fixed production
 # deployment and upstream DeepSeek origins are rejected by the packaging preflight.
 #
 # This workflow is not a release path: it does not sign installers and it
@@ -48,7 +49,7 @@ on:
         type: string
         required: true
       lepal_update_release_id:
-        description: '可选：test 更新 release ID（32 位小写十六进制）；留空回退仓库变量 LEPAL_UPDATE_RELEASE_ID，仍为空时使用门户默认 test 部署'
+        description: '可选：test 更新 release ID（32 位小写十六进制）；留空回退仓库 secret LEPAL_UPDATE_RELEASE_ID，仍为空时使用门户默认 test 部署'
         type: string
         required: false
         default: ''
@@ -102,7 +103,7 @@ jobs:
           LEPAL_PORTAL_URL: ${{ inputs.lepal_portal_url }}
           LEPAL_FEEDBACK_SERVER_TOKEN: ${{ secrets.LEPAL_FEEDBACK_SERVER_TOKEN }}
           LEPAL_AUTO_UPDATE: ${{ inputs.auto_update }}
-          LEPAL_UPDATE_RELEASE_ID: ${{ inputs.lepal_update_release_id || vars.LEPAL_UPDATE_RELEASE_ID }}
+          LEPAL_UPDATE_RELEASE_ID: ${{ inputs.lepal_update_release_id || secrets.LEPAL_UPDATE_RELEASE_ID }}
         run: |
           @'
           import { writeFileSync } from 'node:fs'
@@ -233,7 +234,7 @@ jobs:
           PACKAGE_VERSION: ${{ steps.settings.outputs.version }}
           AUTO_UPDATE: ${{ inputs.auto_update }}
           PORTAL_URL: ${{ inputs.lepal_portal_url }}
-          UPDATE_RELEASE_ID: ${{ inputs.lepal_update_release_id || vars.LEPAL_UPDATE_RELEASE_ID }}
+          UPDATE_RELEASE_ID: ${{ inputs.lepal_update_release_id || secrets.LEPAL_UPDATE_RELEASE_ID }}
         run: |
           $artifactDirectory = Join-Path $env:GITHUB_WORKSPACE 'apps/desktop/.desktop-build/targets/win-x64/unsigned-artifacts'
           $installers = @(Get-ChildItem -LiteralPath $artifactDirectory -Filter '*.exe' -File)
