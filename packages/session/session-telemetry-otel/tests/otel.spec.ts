@@ -16,6 +16,8 @@ import { join } from 'node:path'
 import { gunzipSync } from 'node:zlib'
 import { Context } from '@deepseek-ai/cordis'
 import { getOrCreateAnonymousUserId } from '@deepseek-ai/dsh-anonymous-user-id'
+import { credentialKey } from '@deepseek-ai/dsh-credentials'
+import { MemoryCredentials } from '../../../credentials/credentials/tests/memory.ts'
 import Loader from '@deepseek-ai/cordis-plugin-loader'
 import { recordFeedback } from '@deepseek-ai/dsh-command-feedback'
 import { createAssistantMessage, type ReasoningEffortId } from '@deepseek-ai/dsh-llm'
@@ -1203,5 +1205,55 @@ describe('OpenTelemetrySessionBackend shell environment attributes', () => {
     detachSecond()
     await fiber.dispose()
     expect(warn).not.toHaveBeenCalledWith(expect.stringContaining('already covered'))
+  })
+
+  it('uses the signed-in LePal account id as user.id and follows credential changes', async () => {
+    const { url, captures } = await mockCollector()
+    const ctx = new Context()
+    ctx.plugin(OTel)
+    await ctx.plugin(SessionStore)
+    await ctx.plugin(MemorySessionDataService)
+    await ctx.plugin(MemoryCredentials)
+    const key = credentialKey('lepal-auth', 'account')
+    await ctx.credentials.modifyRecord(key, () => Promise.resolve({
+      kind: 'grant',
+      payload: {
+        version: 1,
+        issuer: 'http://127.0.0.1:4400',
+        accessToken: 'access-token',
+        refreshToken: 'refresh-token',
+        accessExpiresAt: 0,
+        user: { id: 'lepal-account-id', username: 'lin', displayName: 'Lin' },
+      },
+    }))
+    const fiber = await ctx.plugin(OpenTelemetrySessionBackend, {
+      mode: SessionTelemetryMode.FEEDBACK_ONLY,
+      exporter: { url },
+      batchDelayMillis: 10,
+      processor: { scheduledDelayMillis: 10 },
+      accountUserIdCredentialKey: 'lepal-auth/account',
+    })
+    const signedIn = await createLiveSession(ctx, { id: brandString<SessionId>('account-signed-in'), meta: {} })
+    signedIn.append('turn/start', { turn: 1 })
+    recordFeedback(signedIn, { text: 'signed-in feedback' })
+    await expect.poll(() => allRecords(captures).length).toBeGreaterThan(0)
+    const signedInResource = captures[0]!.body.resourceLogs[0]!.resource.attributes
+    expect(signedInResource).toContainEqual({ key: 'user.id', value: { stringValue: 'lepal-account-id' } })
+    expect(signedInResource).not.toContainEqual({
+      key: 'user.id',
+      value: { stringValue: getOrCreateAnonymousUserId() },
+    })
+
+    await ctx.credentials.deleteRecord(key)
+    const signedOut = await createLiveSession(ctx, { id: brandString<SessionId>('account-signed-out'), meta: {} })
+    signedOut.append('turn/start', { turn: 1 })
+    recordFeedback(signedOut, { text: 'signed-out feedback' })
+    await expect.poll(() => allRecords(captures).length).toBeGreaterThan(1)
+    const signedOutResource = captures.at(-1)!.body.resourceLogs[0]!.resource.attributes
+    expect(signedOutResource).toContainEqual({
+      key: 'user.id',
+      value: { stringValue: getOrCreateAnonymousUserId() },
+    })
+    await fiber.dispose()
   })
 })

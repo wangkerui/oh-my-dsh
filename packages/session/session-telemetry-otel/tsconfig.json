@@ -27,6 +27,9 @@
       "path": "../../feedback/command-feedback"
     },
     {
+      "path": "../../credentials/credentials"
+    },
+    {
       "path": "../../feedback/message-feedback"
     },
     {

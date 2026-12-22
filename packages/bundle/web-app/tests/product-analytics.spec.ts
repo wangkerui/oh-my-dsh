@@ -35,6 +35,7 @@ it('ships upstream product and session analytics disabled for LePal', () => {
   })
   expect(rows.find(row => row.id === 'product-analytics')?.config).toMatchObject({ enabled: false })
   expect(patches.find(row => row.id === 'session-telemetry-otel')?.config).toMatchObject({
+    accountUserIdCredentialKey: 'lepal-auth/account',
     shutdownTimeoutMillis: 5_000,
     maxRequestBytes: 4_000_000,
     exporter: { compression: 'gzip', timeoutMillis: 5_000 },
