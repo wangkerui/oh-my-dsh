@@ -53,7 +53,7 @@ LePal 在 Web 与 Desktop 组合中内置自有账号插件 `@deepseek-ai/dsh-cl
 
 Host 使用带一次性 state 和 S256 PKCE 的授权码，在配置的认证服务换取令牌、读取账号资料，并通过 credentials 服务保存到 `lepal-auth/account`。访问令牌在到期前用轮换的 refresh token 刷新；退出登录删除本地授权，并请求服务撤销整个授权族。模型供应商配置保持独立：登录 LePal 不会替代或提供模型 API Key。会话反馈上传时，OTel Resource 的 `user.id` 使用该授权记录中的 LePal 账号 `user.id`；未登录或授权无效时回退匿名用户 id，登录、退出或切换账号后的后续反馈会使用最新凭证。启动页的“未登录时”策略也读取 LePal 登录状态，不再依赖上游账号。
 
-使用兄弟目录 `lepal-auth-server` 中的配套服务时，把 `LEPAL_AUTH_SERVER_URL` 设置为该服务对浏览器可见的源，默认是 `http://127.0.0.1:4400`。打包时设置 `LEPAL_PORTAL_URL` 后，制品会内置派生的同源认证地址，用户无需配置；显式 `LEPAL_AUTH_SERVER_URL` 仍可覆盖。登录前在该服务目录执行 `npm start`。服务默认监听回环 HTTP；非回环部署必须提供 HTTPS 公网地址并置于反向代理之后。插件 README 记录本地路由、配置和凭证处理，配套服务 README 记录部署方式与 OAuth 端点。
+使用兄弟目录 `lepal-auth-server` 中的配套服务时，把 `LEPAL_AUTH_SERVER_URL` 设置为该服务对浏览器可见的源，默认是 `http://127.0.0.1:4400`。打包时设置 `LEPAL_PORTAL_URL` 后，制品会内置派生的同源认证地址，用户无需配置；显式 `LEPAL_AUTH_SERVER_URL` 仍可覆盖。登录前在该服务目录执行 `npm start`。服务默认监听回环 HTTP；`issuer` 校验接受不带凭据、路径、查询或片段的 HTTP(S) 源，不以 HTTPS 或回环主机为前置条件。插件 README 记录本地路由、配置和凭证处理，配套服务 README 记录部署方式与 OAuth 端点。
 
 ## 文档与合并策略
 

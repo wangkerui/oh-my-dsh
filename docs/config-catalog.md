@@ -771,7 +771,7 @@ export interface ContextMenuConfig {
 ```ts config-catalog
 /** Host deployment choices; every timing and origin is configurable from cordis.yml. */
 export interface Config extends LePalAuthSyncedConfig {
-  /** Browser-facing auth server origin. HTTP is accepted only on loopback. */
+  /** Browser-facing HTTP(S) auth server origin without credentials, path, query, or fragment. */
   issuer?: string
   /** Deadline for token and userinfo HTTP requests. */
   requestTimeoutMs?: number

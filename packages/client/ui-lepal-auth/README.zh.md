@@ -33,7 +33,7 @@ LePal 的 Web 与 Desktop 发布组合会挂载本包，并占用侧边栏的 `s
 
 ### 最小配置
 
-发布组合从 `LEPAL_AUTH_SERVER_URL` 读取 `issuer`，默认值为 `http://127.0.0.1:4400`，即 `lepal-auth-server` 的默认地址。服务运行在其他地址时，在 LePal 进程环境变量或 profile 补丁中设置同一个变量。HTTP 地址只允许回环主机；远程部署请使用 HTTPS。
+发布组合从 `LEPAL_AUTH_SERVER_URL` 读取 `issuer`，默认值为 `http://127.0.0.1:4400`，即 `lepal-auth-server` 的默认地址。服务运行在其他地址时，在 LePal 进程环境变量或 profile 补丁中设置同一个变量。`issuer` 必须是不含凭据、路径、查询或片段的 HTTP(S) 源。
 
 Host 还接受 `feedbackUrl`，它必须是 HTTPS 地址，默认指向 LePal 意见反馈收集表。该值同步到浏览器账号菜单，并作为“意见反馈”菜单项的打开目标。
 

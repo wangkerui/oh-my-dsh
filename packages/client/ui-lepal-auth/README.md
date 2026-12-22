@@ -33,7 +33,7 @@ Choose this package when a LePal build should offer its own account menu and bro
 
 ### Minimal configuration
 
-The shipped bundle sets `issuer` from `LEPAL_AUTH_SERVER_URL` and defaults to `http://127.0.0.1:4400`, the default origin of `lepal-auth-server`. Set the same variable in the LePal process environment, or a profile patch, when the service runs elsewhere. HTTP issuers are accepted only on loopback; use HTTPS for a remote deployment.
+The shipped bundle sets `issuer` from `LEPAL_AUTH_SERVER_URL` and defaults to `http://127.0.0.1:4400`, the default origin of `lepal-auth-server`. Set the same variable in the LePal process environment, or a profile patch, when the service runs elsewhere. The issuer must be an HTTP(S) origin without credentials, path, query, or fragment.
 
 The Host also accepts `feedbackUrl`, an HTTPS address that defaults to the LePal feedback collection form. The value syncs to the browser account menu and is opened by the Feedback item.
 

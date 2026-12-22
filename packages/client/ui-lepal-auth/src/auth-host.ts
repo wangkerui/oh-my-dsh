@@ -84,11 +84,10 @@ function normalizeIssuer(raw: string): string {
   } catch {
     throw new Error('ui-lepal-auth: issuer must be an absolute HTTP(S) origin')
   }
-  const loopback = LOOPBACK_HOSTS.has(url.hostname)
-  if (!(url.protocol === 'https:' || (url.protocol === 'http:' && loopback))
+  if (!(url.protocol === 'https:' || url.protocol === 'http:')
     || url.username !== '' || url.password !== ''
     || url.pathname !== '/' || url.search !== '' || url.hash !== '') {
-    throw new Error('ui-lepal-auth: issuer must be HTTPS, or loopback HTTP, without credentials, path, query, or fragment')
+    throw new Error('ui-lepal-auth: issuer must be an HTTP(S) origin without credentials, path, query, or fragment')
   }
   return url.origin
 }
