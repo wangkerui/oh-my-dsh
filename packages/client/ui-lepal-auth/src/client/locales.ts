@@ -4,10 +4,10 @@ export const en = {
   'entry.signingIn': 'Signing in…',
   'menu.settings': 'Settings',
   'menu.feedback': 'Feedback',
-  title: 'LePal account',
+  title: 'Account',
   close: 'Close',
   signedOutTitle: 'Sign in to LePal',
-  signedOutDescription: 'Use your LePal account. Sign-in opens in your default browser, so your password is never entered in the desktop app.',
+  signedOutDescription: 'Use your account. Sign-in opens in your default browser, so your password is never entered in the desktop app.',
   signInWithBrowser: 'Sign in with browser',
   opening: 'Opening browser…',
   waitingTitle: 'Continue in your browser',
@@ -31,7 +31,7 @@ export const en = {
   loading: 'Loading account…',
   accountService: 'Sign-in service: {issuer}',
   username: '@{username}',
-  signedInAs: '{name} — LePal account',
+  signedInAs: 'Signed in as {name}',
 } as const
 
 /** Translation key union. */
@@ -43,10 +43,10 @@ export const zh: Record<LePalAuthKey, string> = {
   'entry.signingIn': '登录中…',
   'menu.settings': '设置',
   'menu.feedback': '意见反馈',
-  title: 'LePal 账号',
+  title: '账号',
   close: '关闭',
   signedOutTitle: '登录 LePal',
-  signedOutDescription: '使用你的 LePal 账号。登录会在默认浏览器中打开，密码不会输入到桌面应用中。',
+  signedOutDescription: '使用你的账号。登录会在默认浏览器中打开，密码不会输入到桌面应用中。',
   signInWithBrowser: '使用浏览器登录',
   opening: '正在打开浏览器…',
   waitingTitle: '请在浏览器中继续',
@@ -70,5 +70,5 @@ export const zh: Record<LePalAuthKey, string> = {
   loading: '正在加载账号…',
   accountService: '登录服务：{issuer}',
   username: '@{username}',
-  signedInAs: '{name} — LePal 账号',
+  signedInAs: '已登录：{name}',
 }

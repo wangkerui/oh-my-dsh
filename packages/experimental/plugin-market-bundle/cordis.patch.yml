@@ -8,7 +8,8 @@
       disabled: !!js "!ctx.get('profileContext')"
       config:
         # LePal derives the official and public indexes from its portal origin.
-        # Packaged builds embed both URLs; LEPAL_PLUGIN_INDEX_URLS overrides them with a JSON string array.
-        indexes: !!js "(() => { const raw = process.env.LEPAL_PLUGIN_INDEX_URLS?.trim() || process.env.LEPAL_PACKAGED_PLUGIN_INDEX_URLS?.trim(); return raw ? JSON.parse(raw) : [] })()"
+        # Explicit LEPAL_PLUGIN_INDEX_URLS wins; packaged builds embed both URLs.
+        # Source runs can set only LEPAL_PORTAL_URL to derive the same two indexes.
+        indexes: !!js "(() => { const raw = process.env.LEPAL_PLUGIN_INDEX_URLS?.trim() || process.env.LEPAL_PACKAGED_PLUGIN_INDEX_URLS?.trim(); if (raw) return JSON.parse(raw); const portal = process.env.LEPAL_PORTAL_URL?.trim(); return portal ? [new URL('/private/index.json', portal).href, new URL('/public/index.json', portal).href] : [] })()"
     - id: ui-plugin-market
       name: '@deepseek-ai/dsh-client-ui-plugin-market'

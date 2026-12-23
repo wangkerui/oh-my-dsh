@@ -4,6 +4,8 @@
 
 客户端行为由 [Desktop 更新](../apps/desktop/README.zh.md#updates)、[Desktop 发布](../apps/desktop/publishing/README.zh.md) 与[强制更新策略](../apps/desktop/README.zh.md#mandatory-update-policy)定义。LePal 打包限制记录在 [LEPAL.md](LEPAL.md)。
 
+当前实现是同级 `lepal-server` 的内嵌 update 模块（入口 `src/main.mjs`，与其他四个模块共用 `127.0.0.1:3100`）；原来的独立 `lepal-update-server` 仓库已并入并退役，不再单独部署。下文请求路径与协议仍是对客户端的规格。
+
 ## 当前能力与代码改动边界
 
 LePal 安装包默认使用 `DSH_DESKTOP_UPDATES_DISABLED=1`。这种安装包不包含更新 feed、强制更新策略和检查更新入口。LePal 安装包只有在 `DSH_DESKTOP_AUTO_UPDATE_ENV=test`，且更新 origin 与策略配置都指定显式 LePal 自有 HTTP(S) origin 时，才能启用共享更新器；支持未签名 Windows 与 macOS 包。`production` 部署固定为 `https://download.deepseek.com`，LePal 打包会拒绝它。
@@ -21,7 +23,7 @@ LePal 安装包默认使用 `DSH_DESKTOP_UPDATES_DISABLED=1`。这种安装包�
 
 ### 立即启用 test 部署
 
-使用 LePal 统一前置服务器（兄弟目录 `lepal-portal`）时，打包只需在目标平台发布配置中设置一个 `LEPAL_PORTAL_URL`（例如 `http://127.0.0.1:8080`）。打包会从该 origin 派生 `DOWNLOAD_TEST_ORIGIN`、`DSH_DESKTOP_MANDATORY_UPDATE_TEST_ORIGIN`、`allowedAuthOrigins`，并使用与门户默认 test 部署一致的 `DOWNLOAD_TEST_RELEASE_ID=0123456789abcdef0123456789abcdef`；详见 [统一前置服务器域名](LEPAL_PORTAL.md)。下面的逐项配置仍然有效，显式非空值会覆盖派生值，适用于门户使用其他 release ID 或独立更新服务的部署。GitHub Actions 的 `lepal-package-windows` 工作流通过 `lepal_portal_url` 输入使用同一规则。
+使用 LePal 统一前置服务器（兄弟目录 `lepal-portal` 的 Nginx 层）时，打包只需在目标平台发布配置中设置一个 `LEPAL_PORTAL_URL`（例如 `http://127.0.0.1:8080`）。打包会从该 origin 派生 `DOWNLOAD_TEST_ORIGIN`、`DSH_DESKTOP_MANDATORY_UPDATE_TEST_ORIGIN`、`allowedAuthOrigins`，并默认使用 `DOWNLOAD_TEST_RELEASE_ID=0123456789abcdef0123456789abcdef`；详见 [统一前置服务器域名](LEPAL_PORTAL.md)。`lepal-server` 内置的 test 默认 release ID 是 `740f6a3ed25188bf4ece93d7687e1395`，与打包默认值不同，配套部署时要显式把 `LEPAL_UPDATE_SERVER_RELEASE_ID` 与 `DOWNLOAD_TEST_RELEASE_ID` 设为同一个值。下面的逐项配置仍然有效，显式非空值会覆盖派生值。GitHub Actions 的 `lepal-package-windows` 工作流通过 `lepal_portal_url` 输入使用同一规则。
 
 在目标平台的发布配置（`.env.macos` 或 `.env.windows`，或所选机器预设）中设置以下值。打包从这些文件读取发布字段，不读取 shell 变量。
 

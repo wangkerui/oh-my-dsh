@@ -142,6 +142,11 @@ describe('LePal auth client registration', () => {
   it('keeps the English and Chinese dictionaries key-for-key', () => {
     expect(Object.keys(zh).sort()).toEqual(Object.keys(en).sort())
   })
+
+  it('does not describe sign-in as a LePal account', () => {
+    expect(Object.values(en).join('\n')).not.toMatch(/LePal account/iu)
+    expect(Object.values(zh).join('\n')).not.toMatch(/LePal 账号/u)
+  })
 })
 
 describe('LePal account menu', () => {
@@ -162,7 +167,7 @@ describe('LePal account menu', () => {
   it('shows the signed-in identity, exposes the settings shortcut, and signs out from the menu', async () => {
     const api = makeApi(signedIn())
     const { openSettings } = renderAction(api, { settingsShortcut: SETTINGS_SHORTCUT })
-    const entry = await screen.findByRole('button', { name: 'Lin Xiao — LePal account' })
+    const entry = await screen.findByRole('button', { name: 'Signed in as Lin Xiao' })
     expect(entry.textContent).toBe('LLin Xiao')
     fireEvent.click(entry)
     expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual(['Settings⌘,', 'Feedback', 'Sign out'])
@@ -183,11 +188,11 @@ describe('LePal account menu', () => {
       logout: vi.fn(async () => { throw new LePalAuthApiError('LEPAL_AUTH_NETWORK', 'offline') }),
     })
     renderAction(api)
-    const entry = await screen.findByRole('button', { name: 'Lin Xiao — LePal account' })
+    const entry = await screen.findByRole('button', { name: 'Signed in as Lin Xiao' })
     fireEvent.click(entry)
     fireEvent.click(screen.getByRole('menuitem', { name: 'Sign out' }))
     expect(await screen.findByRole('alert')).toHaveProperty('textContent', 'Could not reach the local LePal sign-in route.')
-    expect(screen.getByRole('button', { name: 'Lin Xiao — LePal account' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Signed in as Lin Xiao' })).toBeTruthy()
   })
 
   it('opens the system-browser flow from the compact rail, shows pending state, and cancels', async () => {
@@ -200,7 +205,7 @@ describe('LePal account menu', () => {
     expect(screen.queryByText('Sign in')).toBeNull()
     fireEvent.click(entry)
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Sign in' }))
-    expect(await screen.findByRole('dialog', { name: 'LePal account' })).toBeTruthy()
+    expect(await screen.findByRole('dialog', { name: 'Account' })).toBeTruthy()
     expect(await screen.findByText('Sign in to LePal')).toBeTruthy()
     expect(screen.getByText('Sign-in service: http://127.0.0.1:4400')).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Sign in with browser' }).hasAttribute('data-modal-autofocus')).toBe(true)
@@ -244,7 +249,7 @@ describe('LePal account menu', () => {
     fireEvent.click(screen.getByRole('menuitem', { name: 'Sign in' }))
     fireEvent.click(await screen.findByRole('button', { name: 'Sign in with browser' }))
     await waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull() })
-    expect(await screen.findByRole('button', { name: 'Lin Xiao — LePal account' })).toBeTruthy()
+    expect(await screen.findByRole('button', { name: 'Signed in as Lin Xiao' })).toBeTruthy()
   })
 
   it('localizes start failures and terminal attempt errors', async () => {

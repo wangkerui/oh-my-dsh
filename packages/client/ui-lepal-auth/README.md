@@ -25,7 +25,7 @@ This package turns the LePal sidebar footer into one account menu. The trigger s
 <a id="use-this-package"></a>
 ## Use this package
 
-The shipped LePal Web and Desktop compositions mount this package and occupy the sidebar's `settings.launcher` seat. Signed in, the launcher shows the account avatar and name; its upward menu contains Settings, Feedback, and Sign out. Signed out, the launcher shows Sign in; the menu contains Settings, Feedback, and Sign in. Selecting Sign in opens the LePal account dialog, where `Sign in with browser` opens the configured LePal authentication service. After the user registers or signs in there, the browser returns to the local callback and the launcher shows the account name. Accounts created on the service are stored by that service, not in LePal. Sign out removes the local grant and asks the service to revoke it.
+The shipped LePal Web and Desktop compositions mount this package and occupy the sidebar's `settings.launcher` seat. Signed in, the launcher shows the account avatar and name; its upward menu contains Settings, Feedback, and Sign out. Signed out, the launcher shows Sign in; the menu contains Settings, Feedback, and Sign in. Selecting Sign in opens the account sign-in dialog, where `Sign in with browser` opens the configured LePal authentication service. After the user registers or signs in there, the browser returns to the local callback and the launcher shows the account name. Accounts created on the service are stored by that service, not in LePal. Sign out removes the local grant and asks the service to revoke it.
 
 ### When to choose it
 
@@ -33,7 +33,7 @@ Choose this package when a LePal build should offer its own account menu and bro
 
 ### Minimal configuration
 
-The shipped bundle sets `issuer` from `LEPAL_AUTH_SERVER_URL` and defaults to `http://127.0.0.1:4400`, the default origin of `lepal-auth-server`. Set the same variable in the LePal process environment, or a profile patch, when the service runs elsewhere. The issuer must be an HTTP(S) origin without credentials, path, query, or fragment.
+The shipped bundle sets `issuer` from `LEPAL_AUTH_SERVER_URL`. Source runs may set only `LEPAL_PORTAL_URL`; the auth issuer is derived from that origin. With neither set, the local dev gateway default is `http://127.0.0.1:8080`. Set `LEPAL_AUTH_SERVER_URL` in the LePal process environment or a profile patch to override it. The issuer must be an HTTP(S) origin without credentials, path, query, or fragment.
 
 The Host also accepts `feedbackUrl`, an HTTPS address that defaults to the LePal feedback collection form. The value syncs to the browser account menu and is opened by the Feedback item.
 
@@ -82,7 +82,7 @@ None; no account state enters a model request.
 - **Loopback Host required** — the browser callback must reach the local Host, so a remote or non-loopback Web bind reports that browser sign-in is unavailable.
 - **Two languages** — the account menu and dialog ship English and Simplified Chinese; other locales fall back to English.
 - **Separate account service** — account registration, password reset, email verification, and MFA are owned by `lepal-auth-server`; this package has no account database.
-- **No model-provider integration** — LePal account state is not exchanged for model API keys, and model provider configuration remains in Settings → Models.
+- **No model-provider integration** — LePal sign-in state is not exchanged for model API keys, and model provider configuration remains in Settings → Models.
 
 <a id="dev-note"></a>
 ### Dev Note

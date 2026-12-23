@@ -14,8 +14,8 @@ export const LEPAL_AUTH_CALLBACK_PATH = '/lepal-auth/callback'
 /** Public native client id registered by the LePal auth server. */
 export const LEPAL_AUTH_CLIENT_ID = 'lepal-desktop'
 
-/** Default browser-facing auth server origin. */
-export const LEPAL_AUTH_DEFAULT_ISSUER = 'http://127.0.0.1:4400'
+/** Default browser-facing auth server origin for the local dev gateway. */
+export const LEPAL_AUTH_DEFAULT_ISSUER = 'http://127.0.0.1:8080'
 
 /** Default LePal feedback collection form opened from the account menu. */
 export const LEPAL_AUTH_DEFAULT_FEEDBACK_URL = 'https://infocol.paas.cmbchina.com/web/collectionDown.html?colId=0ffd5926-5bb7-44f5-aa20-40f50cf6adb3'
