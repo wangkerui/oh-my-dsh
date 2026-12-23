@@ -506,6 +506,30 @@ describe('connection node half', () => {
     await dispose()
   })
 
+  it('admits only a configured anonymous cross-origin document callback navigation', async () => {
+    const { ctx, routes, dispose } = await mounted({ crossOriginCallbackPaths: ['/lepal-auth/callback'] })
+    const handler = vi.fn(async (_req: IncomingMessage, res: ServerResponse) => { res.writeHead(200); res.end('callback') })
+    try {
+      ctx.webServer.register({ kind: 'exact', path: '/lepal-auth/callback', auth: 'anonymous', handler })
+      const route = routes.find(candidate => candidate.path === '/lepal-auth/callback')!
+      const headers = {
+        host: '127.0.0.1:3080', origin: 'http://lepal.cmb-leasing.com',
+        'sec-fetch-site': 'cross-site', 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'document',
+      }
+      const allowed = fakeResponse()
+      await route.handler(fakeRequest(headers, '/lepal-auth/callback?code=x&state=y'), allowed.response)
+      expect([allowed.state.status, handler.mock.calls.length]).toEqual([200, 1])
+      const plainFetch = fakeResponse()
+      await route.handler(fakeRequest({ ...headers, 'sec-fetch-mode': 'cors', 'sec-fetch-dest': 'empty' }, '/lepal-auth/callback?code=x&state=y'), plainFetch.response)
+      expect(plainFetch.state.status).toBe(403)
+      const wrongPath = fakeResponse()
+      await route.handler(fakeRequest(headers, '/api/other'), wrongPath.response)
+      expect(wrongPath.state.status).toBe(403)
+    } finally {
+      await dispose()
+    }
+  })
+
   it('shares its configured trust and authentication policy with sibling routes', async () => {
     const { ctx, connection, dispose } = await mounted({ trustedHosts: ['harness.example'] })
     const loopback = fakeRequest({ host: '127.0.0.1:3080' })

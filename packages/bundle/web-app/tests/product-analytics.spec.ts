@@ -49,14 +49,15 @@ it('ships upstream product and session analytics disabled for LePal', () => {
 })
 
 it.each([
-  { url: undefined, token: undefined, packagedUrl: undefined, packagedToken: undefined, mode: 'DISABLED', exporterUrl: '', authorization: undefined },
-  { url: '   ', token: undefined, packagedUrl: undefined, packagedToken: undefined, mode: 'DISABLED', exporterUrl: '', authorization: undefined },
-  { url: '   ', token: undefined, packagedUrl: '   ', packagedToken: '   ', mode: 'DISABLED', exporterUrl: '', authorization: undefined },
+  { url: undefined, token: undefined, packagedUrl: undefined, packagedToken: undefined, portal: undefined, mode: 'DISABLED', exporterUrl: '', authorization: undefined },
+  { url: '   ', token: undefined, packagedUrl: undefined, packagedToken: undefined, portal: undefined, mode: 'DISABLED', exporterUrl: '', authorization: undefined },
+  { url: '   ', token: undefined, packagedUrl: '   ', packagedToken: '   ', portal: undefined, mode: 'DISABLED', exporterUrl: '', authorization: undefined },
   {
     url: 'http://127.0.0.1:4318/v1/logs',
     token: undefined,
     packagedUrl: undefined,
     packagedToken: undefined,
+    portal: undefined,
     mode: 'FEEDBACK_ONLY',
     exporterUrl: 'http://127.0.0.1:4318/v1/logs',
     authorization: undefined,
@@ -66,6 +67,7 @@ it.each([
     token: 'feedback-secret',
     packagedUrl: undefined,
     packagedToken: undefined,
+    portal: undefined,
     mode: 'FEEDBACK_ONLY',
     exporterUrl: 'https://feedback.example.com/v1/logs',
     authorization: 'Bearer feedback-secret',
@@ -75,6 +77,7 @@ it.each([
     token: undefined,
     packagedUrl: 'https://portal.example.com/v1/logs',
     packagedToken: 'portal-token',
+    portal: undefined,
     mode: 'FEEDBACK_ONLY',
     exporterUrl: 'https://portal.example.com/v1/logs',
     authorization: 'Bearer portal-token',
@@ -84,17 +87,49 @@ it.each([
     token: 'feedback-secret',
     packagedUrl: 'https://portal.example.com/v1/logs',
     packagedToken: 'portal-token',
+    portal: undefined,
     mode: 'FEEDBACK_ONLY',
     exporterUrl: 'https://feedback.example.com/v1/logs',
     authorization: 'Bearer feedback-secret',
   },
-])('configures LePal feedback uploads from explicit or packaged collectors ($mode, token=$token)', async ({
-  url, token, packagedUrl, packagedToken, mode, exporterUrl, authorization,
+  {
+    url: undefined,
+    token: undefined,
+    packagedUrl: undefined,
+    packagedToken: 'portal-token',
+    portal: 'https://portal.example.com/',
+    mode: 'FEEDBACK_ONLY',
+    exporterUrl: 'https://portal.example.com/v1/logs',
+    authorization: 'Bearer portal-token',
+  },
+  {
+    url: 'https://feedback.example.com/v1/logs',
+    token: 'feedback-secret',
+    packagedUrl: undefined,
+    packagedToken: undefined,
+    portal: 'https://portal.example.com',
+    mode: 'FEEDBACK_ONLY',
+    exporterUrl: 'https://feedback.example.com/v1/logs',
+    authorization: 'Bearer feedback-secret',
+  },
+  {
+    url: undefined,
+    token: undefined,
+    packagedUrl: 'https://packaged.example.com/v1/logs',
+    packagedToken: undefined,
+    portal: 'https://portal.example.com',
+    mode: 'FEEDBACK_ONLY',
+    exporterUrl: 'https://packaged.example.com/v1/logs',
+    authorization: undefined,
+  },
+])('configures LePal feedback uploads from explicit, packaged or portal collectors ($mode, token=$token)', async ({
+  url, token, packagedUrl, packagedToken, portal, mode, exporterUrl, authorization,
 }) => {
   vi.stubEnv('LEPAL_FEEDBACK_SERVER_URL', url)
   vi.stubEnv('LEPAL_FEEDBACK_SERVER_TOKEN', token)
   vi.stubEnv('LEPAL_PACKAGED_FEEDBACK_SERVER_URL', packagedUrl)
   vi.stubEnv('LEPAL_PACKAGED_FEEDBACK_SERVER_TOKEN', packagedToken)
+  vi.stubEnv('LEPAL_PORTAL_URL', portal)
   const row = patchRows().find(patch => patch.id === 'session-telemetry-otel')
   expect(row?.name).toBeUndefined()
   let captured: Record<string, unknown> | undefined
@@ -122,17 +157,52 @@ it.each([
 })
 
 it.each([
-  { explicit: undefined, packaged: undefined, issuer: 'http://127.0.0.1:4400' },
-  { explicit: undefined, packaged: 'https://portal.example.com', issuer: 'https://portal.example.com' },
-  { explicit: '   ', packaged: 'https://portal.example.com', issuer: 'https://portal.example.com' },
-  { explicit: 'https://auth.example.com', packaged: 'https://portal.example.com', issuer: 'https://auth.example.com' },
-])('resolves the LePal account issuer from explicit or packaged configuration ($issuer)', ({ explicit, packaged, issuer }) => {
+  { explicit: undefined, packaged: undefined, portal: undefined, issuer: 'http://127.0.0.1:8080' },
+  { explicit: undefined, packaged: 'https://portal.example.com', portal: undefined, issuer: 'https://portal.example.com' },
+  { explicit: '   ', packaged: 'https://portal.example.com', portal: undefined, issuer: 'https://portal.example.com' },
+  { explicit: 'https://auth.example.com', packaged: 'https://portal.example.com', portal: undefined, issuer: 'https://auth.example.com' },
+  { explicit: undefined, packaged: undefined, portal: 'https://portal.example.com/', issuer: 'https://portal.example.com' },
+  { explicit: 'https://auth.example.com', packaged: undefined, portal: 'https://portal.example.com', issuer: 'https://auth.example.com' },
+  { explicit: undefined, packaged: 'https://packaged.example.com', portal: 'https://portal.example.com', issuer: 'https://packaged.example.com' },
+])('resolves the LePal account issuer from explicit, packaged or portal configuration ($issuer)', ({ explicit, packaged, portal, issuer }) => {
   vi.stubEnv('LEPAL_AUTH_SERVER_URL', explicit)
   vi.stubEnv('LEPAL_PACKAGED_AUTH_SERVER_URL', packaged)
+  vi.stubEnv('LEPAL_PORTAL_URL', portal)
   const row = patchRows().flatMap(patch => patch.insert ?? []).find(candidate => candidate.id === 'ui-lepal-auth')
   expect(row?.config).toBeDefined()
   const config = interpolate({}, row?.config) as { issuer?: string }
   expect(config.issuer).toBe(issuer)
+})
+
+it.each([
+  {
+    explicit: undefined,
+    packaged: undefined,
+    portal: 'https://portal.example.com/',
+    indexes: ['https://portal.example.com/private/index.json', 'https://portal.example.com/public/index.json'],
+  },
+  {
+    explicit: '["https://custom.example.com/index.json"]',
+    packaged: undefined,
+    portal: 'https://portal.example.com',
+    indexes: ['https://custom.example.com/index.json'],
+  },
+  {
+    explicit: undefined,
+    packaged: '["https://packaged.example.com/index.json"]',
+    portal: 'https://portal.example.com',
+    indexes: ['https://packaged.example.com/index.json'],
+  },
+])('resolves LePal plugin indexes from explicit, packaged or portal configuration', ({ explicit, packaged, portal, indexes }) => {
+  vi.stubEnv('LEPAL_PLUGIN_INDEX_URLS', explicit)
+  vi.stubEnv('LEPAL_PACKAGED_PLUGIN_INDEX_URLS', packaged)
+  vi.stubEnv('LEPAL_PORTAL_URL', portal)
+  const patchPath = fileURLToPath(new URL('../../../experimental/plugin-market-bundle/cordis.patch.yml', import.meta.url))
+  const rows = (loadOverlayPatches('plugin-market', patchPath) as PatchRow[]).flatMap(patch => patch.insert ?? [])
+  const row = rows.find(candidate => candidate.id === 'plugin-market')
+  expect(row?.config).toBeDefined()
+  const config = interpolate({}, row?.config) as { indexes?: string[] }
+  expect(config.indexes).toEqual(indexes)
 })
 
 it('collects selected events and bounds shutdown when a deployment enables analytics', async () => {

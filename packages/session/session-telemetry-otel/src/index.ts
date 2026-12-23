@@ -370,6 +370,7 @@ export class OpenTelemetrySessionBackend extends SessionTelemetryBackend {
       ? undefined
       : parseCredentialKey(config.accountUserIdCredentialKey)
     const { version } = createRequire(import.meta.url)('../package.json') as { version: string }
+    const serviceVersion = process.env.DSH_CLIENT_VERSION?.trim() || APP_IDENTITY.version
     const createReporter = (userId: string): SessionLogReporter => ctx.otel.createSessionLogReporter({
       scope: { name: '@deepseek-ai/dsh-session-telemetry-otel', version },
       exporter: { ...config.exporter, url },
@@ -377,7 +378,7 @@ export class OpenTelemetrySessionBackend extends SessionTelemetryBackend {
       ...(config.maxRequestBytes === undefined ? {} : { maxRequestBytes: config.maxRequestBytes }),
       resourceAttributes: {
         'service.name': APP_IDENTITY.product,
-        'service.version': APP_IDENTITY.version,
+        'service.version': serviceVersion,
         'user.id': userId,
       },
       onFailure: (message, error) => { ctx.logger.warn(message, error) },

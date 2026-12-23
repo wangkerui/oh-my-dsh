@@ -43,7 +43,7 @@ LePal 读作 /ˈlə pæl/（LUH-pal）。启动页主标题内联展示该音标
 
 模型身份是 LePal：系统提示词和运行时上下文使用 LePal 名称；在描述继承实现时仍如实说明引擎是 DeepSeek Harness。Desktop 设置页的版本来自 `app.getVersion()`；LePal 不单独发布产品版本。
 
-产品分析和会话反馈遥测在 Desktop 与 Web composition 中默认关闭，`lepal` CLI 启动器也默认关闭。打包时设置 `LEPAL_PORTAL_URL` 会把派生的 `<origin>/v1/logs` 及可选 `LEPAL_FEEDBACK_SERVER_TOKEN` 内置到制品，用户无需配置；显式设置 `LEPAL_FEEDBACK_SERVER_URL` 仍可覆盖为其他收集端，例如配套的 `lepal-feedback-server`，`LEPAL_FEEDBACK_SERVER_TOKEN` 用于提供可选的 Bearer 凭据。任何非空的 `DSH_TELEMETRY_DISABLED` 仍是强制关闭开关，产品分析保持关闭。上传内容见 [LEPAL_PRIVACY.md](LEPAL_PRIVACY.md#产品分析和会话反馈遥测)。
+产品分析和会话反馈遥测在 Desktop 与 Web composition 中默认关闭，`lepal` CLI 启动器也默认关闭。打包时设置 `LEPAL_PORTAL_URL` 会把派生的 `<origin>/v1/logs` 及可选 `LEPAL_FEEDBACK_SERVER_TOKEN` 内置到制品，用户无需配置；源码直跑时在 `.env` 或环境设置同一个 `LEPAL_PORTAL_URL` 也会派生 `<origin>/v1/logs`。显式设置 `LEPAL_FEEDBACK_SERVER_URL` 仍可覆盖为其他收集端，例如本地 lepal-server 的 `http://127.0.0.1:3100/v1/logs`，`LEPAL_FEEDBACK_SERVER_TOKEN` 用于提供可选的 Bearer 凭据。任何非空的 `DSH_TELEMETRY_DISABLED` 仍是强制关闭开关，产品分析保持关闭。上传内容见 [LEPAL_PRIVACY.md](LEPAL_PRIVACY.md#产品分析和会话反馈遥测)。
 
 `packages/client/ui-lepal-*` 下的 LePal 专属 Client 包随 LePal 应用分发。
 
@@ -53,7 +53,7 @@ LePal 在 Web 与 Desktop 组合中内置自有账号插件 `@deepseek-ai/dsh-cl
 
 Host 使用带一次性 state 和 S256 PKCE 的授权码，在配置的认证服务换取令牌、读取账号资料，并通过 credentials 服务保存到 `lepal-auth/account`。访问令牌在到期前用轮换的 refresh token 刷新；退出登录删除本地授权，并请求服务撤销整个授权族。模型供应商配置保持独立：登录 LePal 不会替代或提供模型 API Key。会话反馈上传时，OTel Resource 的 `user.id` 使用该授权记录中的 LePal 账号 `user.id`；未登录或授权无效时回退匿名用户 id，登录、退出或切换账号后的后续反馈会使用最新凭证。启动页的“未登录时”策略也读取 LePal 登录状态，不再依赖上游账号。
 
-使用兄弟目录 `lepal-auth-server` 中的配套服务时，把 `LEPAL_AUTH_SERVER_URL` 设置为该服务对浏览器可见的源，默认是 `http://127.0.0.1:4400`。打包时设置 `LEPAL_PORTAL_URL` 后，制品会内置派生的同源认证地址，用户无需配置；显式 `LEPAL_AUTH_SERVER_URL` 仍可覆盖。登录前在该服务目录执行 `npm start`。服务默认监听回环 HTTP；`issuer` 校验接受不带凭据、路径、查询或片段的 HTTP(S) 源，不以 HTTPS 或回环主机为前置条件。插件 README 记录本地路由、配置和凭证处理，配套服务 README 记录部署方式与 OAuth 端点。
+认证服务现在是同级 `lepal-server` 的内嵌模块，与门户 API、feedback、update、plugin-index 共用同一个进程和监听端口；旧的 `lepal-auth-server` 独立仓库已并入，不再单独部署。本地完整开发栈由 `lepal-server` 的 `npm run dev` 启动，统一开发域名为 `http://127.0.0.1:8080`。源码直跑和打包都只需配置 `LEPAL_PORTAL_URL`：源码放在启动目录或 `~/.lepal/.env` 的 `.env` 层（或进程环境变量），打包放在构建环境；认证、反馈与插件索引地址由该 origin 派生。显式 `LEPAL_AUTH_SERVER_URL` 等按服务变量仍可覆盖。`issuer` 校验接受不带凭据、路径、查询或片段的 HTTP(S) 源，不以 HTTPS 或回环主机为前置条件。服务端部署与路由见 [LEPAL_SERVER.md](LEPAL_SERVER.md) 和同级 `lepal-server` 的 README。
 
 ## 文档与合并策略
 
@@ -94,8 +94,10 @@ Windows 命令在 Windows 环境执行。如果打包主机无法访问 GitHub�
 - [LEPAL_DESKTOP_WORKTREE_CACHE.md](LEPAL_DESKTOP_WORKTREE_CACHE.md) — 复用主工作根的 Electron 与 Desktop pnpm 缓存。
 - [LEPAL_MACOS_PACKAGING_ENVIRONMENT.md](LEPAL_MACOS_PACKAGING_ENVIRONMENT.md) — C++ 头文件、Electron 归档与主运行时缓存的 macOS 主机绕过方法。
 - [LEPAL_OFFLINE_WINDOWS_PACKAGING.md](LEPAL_OFFLINE_WINDOWS_PACKAGING.md) — 无外网 Windows x64 桌面安装包的缓存准备与离线打包步骤。
+- [LEPAL_SERVER.md](LEPAL_SERVER.md) — 单 Node 服务 `lepal-server`：内嵌组件、唯一监听端口、三个令牌与数据边界。
 - [LEPAL_PORTAL.md](LEPAL_PORTAL.md) — 统一前置服务器 `LEPAL_PORTAL_URL` 的派生规则、打包内置、生效优先级与自测。
 - [LEPAL_UPDATE_SERVER.md](LEPAL_UPDATE_SERVER.md) — 启用共享更新器与内部更新服务器协议。
+- [LEPAL_STORAGE.md](LEPAL_STORAGE.md) — 三层持久化边界、storage 协议与最终架构状态。
 - [LEPAL_UPSTREAM_MERGE.md](LEPAL_UPSTREAM_MERGE.md) — 解决上游合并冲突、验证与 PR 交付。
 
 ### 计划与验收记录

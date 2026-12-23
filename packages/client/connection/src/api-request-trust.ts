@@ -123,6 +123,7 @@ export function isTrustedApiRequest(
   trustedHosts: readonly string[],
   bindHost?: string,
   protocol: 'http:' | 'https:' = 'http:',
+  crossOriginCallbackPaths: readonly string[] = [],
 ): boolean {
   // Host fence (DNS-rebinding defense), applied to every request: the browser
   // fills Host from the URL it believes it is talking to, so a rebound page
@@ -138,6 +139,11 @@ export function isTrustedApiRequest(
   if (!isLoopbackHostname(hostUrl.hostname)
     && !isTrustedAuthority(hostUrl, trustedHosts, protocol)
     && !isBindAddressAuthority(hostUrl, bindHost)) return false
+  // A configured OAuth callback is entered by a cross-site top-level browser
+  // navigation from the authorization origin. Its unguessable state is the
+  // CSRF check. Accept that navigation only for the exact configured path and
+  // only when the browser explicitly labels it as a document navigation.
+  if (isCrossOriginCallbackNavigation(request, crossOriginCallbackPaths)) return true
   // Cross-site fence: modern browsers label the initiator relationship on
   // every fetch; an explicit cross-site marker is refused regardless of Origin.
   if (header(request.headers, 'sec-fetch-site') === 'cross-site') return false
@@ -148,6 +154,41 @@ export function isTrustedApiRequest(
   const origin = header(request.headers, 'origin')
   if (origin === undefined) return true
   return isSameAuthorityOrigin(origin, host)
+}
+
+/**
+ * Whether this is a browser top-level navigation to an explicitly configured
+ * cross-site callback path. The route must still authenticate via its own
+ * unguessable state; this only grants the navigation a chance to reach it.
+ * @param request - request facts whose Host already passed the Host fence.
+ * @param callbackPaths - exact configured callback paths.
+ * @returns true for an allowed cross-origin document navigation.
+ */
+export function isCrossOriginCallbackNavigation(
+  request: ConnectionTrustRequest,
+  callbackPaths: readonly string[],
+): boolean {
+  if (callbackPaths.length === 0 || (request.method ?? '').toUpperCase() !== 'GET'
+    || typeof request.url !== 'string') return false
+  let pathname: string
+  try {
+    pathname = new URL(request.url).pathname
+  } catch {
+    return false
+  }
+  if (!callbackPaths.includes(pathname)) return false
+  const headers = request.headers
+  return header(headers, 'sec-fetch-site') === 'cross-site'
+    && header(headers, 'sec-fetch-mode') === 'navigate'
+    && header(headers, 'sec-fetch-dest') === 'document'
+}
+
+/** @param {string} path @returns {void} validates one configured callback path. */
+export function assertCrossOriginCallbackPath(path: string): void {
+  if (typeof path !== 'string' || !path.startsWith('/') || path === '/' || path.includes('?')
+    || path.includes('#') || path.includes('//') || path.endsWith('/')) {
+    throw new Error(`client-connection: crossOriginCallbackPaths entry ${JSON.stringify(path)} is not an absolute pathname`)
+  }
 }
 
 /**

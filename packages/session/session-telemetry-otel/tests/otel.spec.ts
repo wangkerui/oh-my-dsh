@@ -20,7 +20,7 @@ import { credentialKey } from '@deepseek-ai/dsh-credentials'
 import { MemoryCredentials } from '../../../credentials/credentials/tests/memory.ts'
 import Loader from '@deepseek-ai/cordis-plugin-loader'
 import { recordFeedback } from '@deepseek-ai/dsh-command-feedback'
-import { createAssistantMessage, type ReasoningEffortId } from '@deepseek-ai/dsh-llm'
+import { APP_IDENTITY, createAssistantMessage, type ReasoningEffortId } from '@deepseek-ai/dsh-llm'
 import {
   buildForkSeed, buildSessionHeader, SESSION_FORMAT_VERSION, type SessionId, SessionLogOffset, SessionSeq,
 } from '@deepseek-ai/dsh-session'
@@ -79,6 +79,7 @@ afterEach(async () => {
     server.closeAllConnections()
     await closed
   }
+  vi.unstubAllEnvs()
 })
 
 async function mockCollector(
@@ -166,6 +167,7 @@ function eventTypes(captures: Capture[]): string[] {
 
 describe('OpenTelemetrySessionBackend wire', () => {
   it('ships only the submitted prefix in one batch record through the real SDK pipeline', async () => {
+    vi.stubEnv('DSH_CLIENT_VERSION', undefined)
     const { url, captures } = await mockCollector()
     const { ctx, fiber } = await boot(url)
     const session = await createLiveSession(ctx, { id: brandString<SessionId>('wire'), meta: { cwd: '/tmp/w' } })
@@ -207,6 +209,7 @@ describe('OpenTelemetrySessionBackend wire', () => {
 
     const resource = first.body.resourceLogs[0]!.resource.attributes
     expect(resource).toContainEqual({ key: 'service.name', value: { stringValue: 'deepseek-harness' } })
+    expect(resource).toContainEqual({ key: 'service.version', value: { stringValue: APP_IDENTITY.version } })
     expect(resource).toContainEqual({ key: 'user.id', value: { stringValue: getOrCreateAnonymousUserId() } })
 
     const records = allRecords(captures)
@@ -223,6 +226,23 @@ describe('OpenTelemetrySessionBackend wire', () => {
     expect(batchEvents(record)).toEqual(submitted)
     expect(eventTypes(captures)).not.toContain('manual')
     expect(eventTypes(captures)).toEqual(submitted.map(event => event.type))
+  })
+
+  it('reports the Host application version as service.version', async () => {
+    vi.stubEnv('DSH_CLIENT_VERSION', '0.3.0-rc.1.20261223.1')
+    const { url, captures } = await mockCollector()
+    const { ctx, fiber } = await boot(url)
+    const session = await createLiveSession(ctx, { id: brandString<SessionId>('service-version'), meta: {} })
+    session.append('turn/start', { turn: 1 })
+    recordFeedback(session, { text: 'versioned feedback' })
+    await fiber.dispose()
+
+    expect(captures.length).toBeGreaterThan(0)
+    const resource = captures[0]!.body.resourceLogs[0]!.resource.attributes
+    expect(resource).toContainEqual({
+      key: 'service.version',
+      value: { stringValue: '0.3.0-rc.1.20261223.1' },
+    })
   })
 
   it('drains records enqueued after a timer export began: dispose during an in-flight batch', async () => {
