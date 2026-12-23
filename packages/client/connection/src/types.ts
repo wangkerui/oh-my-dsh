@@ -15,4 +15,11 @@ export interface ConnectionConfig {
   trustedHosts?: string[]
   /** Maximum buffered JSON body for every `/api` request. Default: 300 MiB. */
   maxRequestBodyBytes?: number
+  /**
+   * Exact anonymous GET paths that may receive a cross-site top-level browser
+   * navigation, such as an OAuth authorization callback. The route must still
+   * validate its own unguessable state; this does not exempt /api or other
+   * routes from the cross-site fence. A malformed path fails plugin load.
+   */
+  crossOriginCallbackPaths?: string[]
 }

@@ -104,6 +104,25 @@ describe('isTrustedApiRequest', () => {
     expect(isTrustedApiRequest(request({ host: '127.0.0.1:3080', origin: 'null' }), [])).toBe(false)
   })
 
+  it('accepts only a configured top-level cross-site callback navigation', () => {
+    const headers = {
+      host: '127.0.0.1:3080',
+      origin: 'http://lepal.cmb-leasing.com',
+      'sec-fetch-site': 'cross-site',
+      'sec-fetch-mode': 'navigate',
+      'sec-fetch-dest': 'document',
+    }
+    const url = 'http://127.0.0.1:3080/lepal-auth/callback?code=code&state=state'
+    const allowed = ['/lepal-auth/callback']
+    expect(isTrustedApiRequest({ method: 'GET', url, headers }, [], undefined, 'http:', allowed)).toBe(true)
+    expect(isTrustedApiRequest({ method: 'GET', url, headers }, [])).toBe(false)
+    expect(isTrustedApiRequest({ method: 'GET', url: 'http://127.0.0.1:3080/other', headers }, [], undefined, 'http:', allowed)).toBe(false)
+    expect(isTrustedApiRequest({ method: 'POST', url, headers }, [], undefined, 'http:', allowed)).toBe(false)
+    expect(isTrustedApiRequest({ method: 'GET', url, headers: { ...headers, 'sec-fetch-mode': 'cors' } }, [], undefined, 'http:', allowed)).toBe(false)
+    expect(isTrustedApiRequest({ method: 'GET', url, headers: { ...headers, 'sec-fetch-dest': 'empty' } }, [], undefined, 'http:', allowed)).toBe(false)
+    expect(isTrustedApiRequest({ method: 'GET', url, headers: { ...headers, host: 'evil.example:3080' } }, [], undefined, 'http:', allowed)).toBe(false)
+  })
+
   it('accepts a same-origin browser request, with or without an Origin header', () => {
     expect(isTrustedApiRequest(request({
       host: 'localhost:3080',

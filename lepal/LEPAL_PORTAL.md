@@ -70,6 +70,8 @@ DSH_DESKTOP_AUTO_UPDATE_ENV=test
 
 ## 源码直跑
 
+登录完成后，统一域名的授权页会跨站跳回本机回环 Host 的 `/lepal-auth/callback`。Host 的请求来源栅栏只对精确配置的 `crossOriginCallbackPaths: ["/lepal-auth/callback"]` 放行这一种 GET 顶层文档导航，其他路由仍拒绝跨站请求；回调处理继续校验一次性的随机 state。
+
 源码运行时不需要分别设置 `LEPAL_AUTH_SERVER_URL`、`LEPAL_FEEDBACK_SERVER_URL` 或 `LEPAL_PLUGIN_INDEX_URLS`。在当前工作目录的 `.env`、`~/.lepal/.env` 或进程环境变量中设置一个 `LEPAL_PORTAL_URL`（例如本地开发栈的 `http://127.0.0.1:8080`），配置求值会从它派生：
 
 - 认证 issuer：`<origin>`

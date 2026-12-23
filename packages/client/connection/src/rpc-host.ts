@@ -74,6 +74,7 @@ export class HostConnectionService extends Service implements HostConnectionHand
   constructor(
     ctx: Context,
     private readonly trustedHosts: readonly string[],
+    private readonly crossOriginCallbackPaths: readonly string[] = [],
   ) {
     super(ctx, 'connection')
     this.owner = ctx
@@ -132,7 +133,7 @@ export class HostConnectionService extends Service implements HostConnectionHand
   /** Check the deployment's request-source policy without credential verification. */
   private isTrustedRequest(request: ConnectionTrustRequest): boolean {
     const carrier = this.owner.get('webServer')
-    return isTrustedApiRequest(request, this.trustedHosts, carrier?.host, carrier?.protocol ?? 'http:')
+    return isTrustedApiRequest(request, this.trustedHosts, carrier?.host, carrier?.protocol ?? 'http:', this.crossOriginCallbackPaths)
   }
 
   /**
