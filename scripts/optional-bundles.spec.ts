@@ -114,7 +114,7 @@ describe('optional bundles', () => {
   function marketIndexes(): unknown {
     const composed = composeEntries([...shipped, bundle('@deepseek-ai/dsh-experimental-plugin-market-bundle').patches])
     const market = composed.find(row => row.id === 'plugin-market')
-    return (interpolate({}, market?.config) as { indexes?: unknown }).indexes
+    return (interpolate({ get: () => undefined }, market?.config) as { indexes?: unknown }).indexes
   }
 
   it('derives the built-in official and public plugin indexes from packaged portal defaults', () => {

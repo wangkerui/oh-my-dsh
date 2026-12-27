@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { resolveTelemetryPatch } from '@deepseek-ai/dsh-app-boot'
-import { resolveLePalTelemetryDisabledEnv } from '../src/lepal-telemetry.ts'
+import { hasExplicitLePalFeedbackConfiguration, resolveLePalTelemetryDisabledEnv } from '../src/lepal-telemetry.ts'
 
 describe('resolveTelemetryPatch', () => {
   it('preserves the configured telemetry mode when the hard-disable switch is unset or empty', () => {
@@ -42,6 +42,10 @@ describe('resolveLePalTelemetryDisabledEnv', () => {
     })).toBe('')
   })
 
+  it('accepts an explicit runtime patch collector even without environment URLs', () => {
+    expect(resolveLePalTelemetryDisabledEnv({}, true)).toBe('')
+  })
+
   it('keeps every explicit DSH_TELEMETRY_DISABLED value authoritative', () => {
     for (const value of ['1', '0', 'false', '']) {
       expect(resolveLePalTelemetryDisabledEnv({
@@ -49,5 +53,44 @@ describe('resolveLePalTelemetryDisabledEnv', () => {
         LEPAL_FEEDBACK_SERVER_URL: 'http://127.0.0.1:4318/v1/logs',
       })).toBe(value)
     }
+  })
+})
+
+describe('hasExplicitLePalFeedbackConfiguration', () => {
+  it('recognizes runtime lepal-services feedback overrides', () => {
+    expect(hasExplicitLePalFeedbackConfiguration([
+      { id: 'lepal-services', config: { feedbackServerUrl: 'https://feedback.example.com/v1/logs' } },
+    ])).toBe(true)
+    expect(hasExplicitLePalFeedbackConfiguration([
+      { id: 'lepal-services', config: { feedbackServerUrl: { __jsExpr: 'process.env.FEEDBACK' } } },
+    ])).toBe(true)
+    expect(hasExplicitLePalFeedbackConfiguration([
+      { insert: [{ id: 'lepal-services', config: { feedbackServerUrl: 'https://feedback.example.com/v1/logs' } }] },
+    ])).toBe(true)
+  })
+
+  it('ignores index-only, blank, bundled expression, and disabled telemetry configuration', () => {
+    expect(hasExplicitLePalFeedbackConfiguration([
+      { id: 'lepal-services', config: {} },
+      { id: 'lepal-services', config: { pluginIndexUrls: ['https://index.example.com/index.json'] } },
+      { id: 'lepal-services', config: { feedbackServerUrl: '   ' } },
+      {
+        id: 'session-telemetry-otel',
+        config: {
+          mode: { __jsExpr: "process.env.LEPAL_PORTAL_URL ? 'FEEDBACK_ONLY' : 'DISABLED'" },
+          exporter: { url: { __jsExpr: "process.env.LEPAL_FEEDBACK_SERVER_URL ?? ''" } },
+        },
+      },
+      { id: 'session-telemetry-otel', config: { mode: 'DISABLED', exporter: { url: 'https://feedback.example.com/v1/logs' } } },
+    ])).toBe(false)
+  })
+
+  it('recognizes an explicit telemetry row override with a literal collector URL', () => {
+    expect(hasExplicitLePalFeedbackConfiguration([
+      { id: 'session-telemetry-otel', config: { exporter: { url: 'https://feedback.example.com/v1/logs' } } },
+    ])).toBe(true)
+    expect(hasExplicitLePalFeedbackConfiguration([
+      { id: 'session-telemetry-otel', config: { mode: 'FEEDBACK_ONLY' } },
+    ])).toBe(true)
   })
 })

@@ -4232,6 +4232,9 @@ importers:
       '@deepseek-ai/dsh-launch-environment':
         specifier: workspace:*
         version: link:../../util/launch-environment
+      '@deepseek-ai/dsh-lepal-services':
+        specifier: workspace:*
+        version: link:../../host/lepal-services
       '@deepseek-ai/dsh-mcp-account':
         specifier: workspace:*
         version: link:../../mcp/mcp-account
@@ -18207,6 +18210,16 @@ importers:
       '@deepseek-ai/dsh-host-webserver':
         specifier: workspace:*
         version: link:../webserver
+
+  packages/host/lepal-services:
+    dependencies:
+      '@deepseek-ai/schemastery':
+        specifier: link:../../../vendor/schemastery
+        version: link:../../../vendor/schemastery
+    devDependencies:
+      '@deepseek-ai/cordis':
+        specifier: workspace:~
+        version: link:../../../vendor/cordis
 
   packages/host/open-in-app:
     dependencies:

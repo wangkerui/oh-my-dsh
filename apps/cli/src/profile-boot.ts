@@ -16,7 +16,9 @@ import { fileURLToPath } from 'node:url'
 import { FiberState, type Context } from '@deepseek-ai/cordis'
 import {
   boot,
+  composeEntries,
   readProfilePatches,
+  resolveTelemetryPatch,
   createRuntimeResolution,
   initProfile,
   installFailLoud,
@@ -36,7 +38,7 @@ import { installProxyFromEnvironment } from '@deepseek-ai/dsh-http-proxy'
 import { DSH_LAUNCH_ENVIRONMENT_KEY, type LaunchEnvironmentSnapshot } from '@deepseek-ai/dsh-launch-environment'
 import { provideCmdline, type AppReady } from '@deepseek-ai/dsh-cmdline'
 import { createProcessShutdown, type ProcessShutdown } from './process-shutdown.ts'
-import { resolveLePalTelemetryDisabledEnv } from './lepal-telemetry.ts'
+import { hasExplicitLePalFeedbackConfiguration, resolveLePalTelemetryDisabledEnv } from './lepal-telemetry.ts'
 
 const NAME = 'lepal'
 
@@ -324,7 +326,7 @@ export async function runProfile(options: RunProfileOptions): Promise<{ ctx: Con
     })
 
     const rootConfig = join(composed.profile.dir, PROFILE_ROOT_FILENAME)
-    const profileContext: ProfileContext = {
+    let profileContext: ProfileContext = {
       name: options.profile,
       ...(options.packageManager === undefined ? {} : { packageManager: options.packageManager }),
       dir: composed.profile.dir, patchPath: composed.profile.patchPath,
@@ -332,9 +334,20 @@ export async function runProfile(options: RunProfileOptions): Promise<{ ctx: Con
       startedBundles: composed.profile.layers.map(layer => layer.packageName),
       cwd: process.cwd(), home: resolveDshHome(),
       overlayPaths: composed.overlayPaths,
-      telemetryDisabledEnv: resolveLePalTelemetryDisabledEnv(process.env),
+      telemetryDisabledEnv: undefined,
     }
-    const ctx = await boot(NAME, rootConfig, readProfilePatches(NAME, profileContext, composed.profile), async (hostCtx) => {
+    const patches = readProfilePatches(NAME, profileContext, composed.profile)
+    const telemetryDisabledEnv = resolveLePalTelemetryDisabledEnv(
+      process.env,
+      hasExplicitLePalFeedbackConfiguration(patches),
+    )
+    profileContext = { ...profileContext, telemetryDisabledEnv }
+    const telemetryPatch = resolveTelemetryPatch(
+      telemetryDisabledEnv,
+      composeEntries([patches]).some(row => row.id === 'session-telemetry-otel'),
+    )
+    if (telemetryPatch !== undefined) patches.push(telemetryPatch)
+    const ctx = await boot(NAME, rootConfig, patches, async (hostCtx) => {
       app.current = hostCtx
       hostCtx.provide('profileContext', profileContext)
       // Before any config-tree entry mounts, so plugins resolve all launch-time

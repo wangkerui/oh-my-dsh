@@ -177,6 +177,57 @@ describe('runProfile with an application-owned profile', () => {
       process.exitCode = oldExitCode
     }
   })
+
+  it('lets an explicit runtime lepal-services patch enable feedback without environment URLs', async () => {
+    const home = mkdtempSync(join(tmpdir(), 'dsh-resolved-profile-feedback-'))
+    homes.push(home)
+    mkdirSync(join(home, 'runtime'))
+    writeFileSync(join(home, 'runtime/package.json'), '{"name":"test-runtime","version":"1.0.0"}')
+    writeFileSync(join(home, 'package.json'), '{"name":"test-bundle","version":"1.0.0"}')
+    vi.stubEnv('DSH_HOME', home)
+    vi.stubEnv('DSH_TELEMETRY_DISABLED', undefined)
+    vi.stubEnv('LEPAL_FEEDBACK_SERVER_URL', undefined)
+    vi.stubEnv('LEPAL_PACKAGED_FEEDBACK_SERVER_URL', undefined)
+    vi.stubEnv('LEPAL_PORTAL_URL', undefined)
+    vi.spyOn(process, 'on').mockReturnValue(process)
+    const oldExitCode = process.exitCode
+    const ctx = new Context()
+    ctx.provide('loader', { create: vi.fn() })
+    ctx.provide('hmr', {})
+    vi.mocked(installProxyFromEnvironment).mockResolvedValue(async () => {})
+    vi.mocked(boot).mockImplementation(async (_name, _root, _patches, setup) => {
+      await setup?.(ctx)
+      return ctx
+    })
+    const feedbackServerUrl = 'https://feedback.example.com/v1/logs'
+    const profilePatch = join(home, 'profile.patch.yml')
+    writeFileSync(profilePatch, `- id: lepal-services\n  config:\n    feedbackServerUrl: ${feedbackServerUrl}\n`)
+    const profile: Profile = { skippedBundles: [],
+      name: 'desktop', dir: home, patchPath: profilePatch,
+      patches: [{ id: 'lepal-services', config: { feedbackServerUrl } }],
+      layers: [{
+        packageName: 'test-bundle', packageDir: home, patchPaths: [],
+        patches: [{ insert: [
+          { id: 'lepal-services', name: 'lepal-services' },
+          { id: 'session-telemetry-otel', name: 'telemetry' },
+        ] }],
+      }],
+    }
+    try {
+      const { shutdown } = await runProfile({
+        environment: createLaunchEnvironmentSnapshot([]), profile: 'desktop', patchFiles: [], args: [],
+        resolvedProfile: { profile, installAnchor: join(home, 'runtime/package.json') },
+      })
+      const patches = vi.mocked(boot).mock.calls[0]![2]!
+      expect(patches.some(patch => patch.id === 'session-telemetry-otel' && patch.disabled === true)).toBe(false)
+      expect(ctx.profileContext?.telemetryDisabledEnv).toBe('')
+      expect(composeEntries([patches]).find(row => row.id === 'lepal-services')?.config).toEqual({ feedbackServerUrl })
+      await shutdown.shutdown(0)
+    } finally {
+      await ctx.fiber.dispose()
+      process.exitCode = oldExitCode
+    }
+  })
 })
 
 describe('profile User-Agent suffix', () => {

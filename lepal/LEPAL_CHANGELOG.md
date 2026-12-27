@@ -6,10 +6,15 @@
 
 发布日期：未发布 　基线：DeepSeek Harness `0.3.0-rc.1`
 
+### 运行时服务地址覆盖（新）
+
+- 在 profile 或 home 的 `cordis.patch.yml` 中修改 `lepal-services` 行，即可按 `authServerUrl`、`feedbackServerUrl`、`feedbackServerToken`、`pluginIndexUrls` 覆盖打包内置或环境变量派生的认证、反馈与插件索引地址，无需重新打包；只需填写要覆盖的字段。详见 [运行时覆盖](LEPAL_PORTAL.md#运行时覆盖cordispatchyml)。
+- 运行时覆盖反馈 URL 会同时启用显式提交时的反馈上传，`DSH_TELEMETRY_DISABLED` 仍是强制关闭开关；覆盖反馈 URL 时，打包内置的反馈 token 不会发送到新收集端，应通过 `feedbackServerToken` 提供新凭据。更新 feed 与强制更新策略仍由打包元数据管理。
+
 ### 统一前置服务器域名（新）
 
 - 打包时只填写一个 `LEPAL_PORTAL_URL`（LePal 统一前置服务器 origin），即可按规则派生并内置认证服务、会话反馈 `/v1/logs`、官方与公共插件索引，以及默认 test 更新 feed 和强制更新策略；无需再分别填写更新、认证或因域名而异的服务地址。详见 [统一前置服务器域名](LEPAL_PORTAL.md)。
-- GitHub Actions 的 `lepal-windows-package` 工作流可填写 `lepal_portal_url`；该域名写入本次打包配置并内置到制品，安装后无需用户设置环境变量即可生效。`auto_update` 默认启用门户默认 test 更新配置，可关闭更新但保留其余门户服务；可选 `lepal_update_release_id` 输入（留空回退 `LEPAL_UPDATE_RELEASE_ID` 仓库变量）可指定门户使用的 test release ID。
+- GitHub Actions 的 `lepal-windows-package` 工作流可填写 `lepal_portal_url`；该域名写入本次打包配置并内置到制品，安装后无需用户设置环境变量即可生效。`auto_update` 默认启用门户默认 test 更新配置，可关闭更新但保留其余门户服务；可选 `lepal_update_release_id` 输入（留空回退仓库环境 secret `LEPAL_UPDATE_RELEASE_ID`）可指定门户使用的 test release ID。
 - 打包支持可选 `LEPAL_FEEDBACK_SERVER_TOKEN` 与仓库环境 secret 同名配置嵌入反馈上报凭据；显式的 `LEPAL_AUTH_SERVER_URL`、`LEPAL_FEEDBACK_SERVER_URL`、`LEPAL_FEEDBACK_SERVER_TOKEN` 与 `LEPAL_PLUGIN_INDEX_URLS` 仍覆盖内置默认值。源码不包含实际域名。
 
 ### 压缩触发阈值按上下文窗口缩放（修复）
