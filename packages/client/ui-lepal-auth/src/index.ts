@@ -4,10 +4,12 @@
  * Registers authenticated local state/start/cancel/logout routes and one
  * anonymous loopback callback protected by a per-attempt state and PKCE.
  * Grants live in the credentials service and never reach the browser client.
+ * Provides the in-process `lepalAuth` service so bundled Host plugins can
+ * obtain the current user's access grant without touching refresh tokens.
  * @module @deepseek-ai/dsh-client-ui-lepal-auth
  */
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import type { Context } from '@deepseek-ai/cordis'
+import { Service, type Context } from '@deepseek-ai/cordis'
 import { errorMessage } from '@deepseek-ai/dsh-error'
 import z from '@deepseek-ai/schemastery'
 import type {} from '@deepseek-ai/dsh-credentials'
@@ -19,11 +21,29 @@ import {
   LEPAL_AUTH_DEFAULT_FEEDBACK_URL,
   LEPAL_AUTH_DEFAULT_ISSUER,
   cancelRequestSchema,
+  type AuthState,
+  type LePalAccessGrant,
+  type LePalAuthChangeReason,
   type LePalAuthSyncedConfig,
 } from './contract.ts'
 import { LePalAuthRouteError } from './errors.ts'
 
 const MAX_BODY_BYTES = 64 * 1024
+
+declare module '@deepseek-ai/cordis' {
+  interface Context {
+    /** In-process access to the local LePal authorization for bundled Host plugins. */
+    lepalAuth: LePalAuthService
+  }
+  interface Events {
+    /**
+     * Local LePal authorization changed through sign-in, refresh, or sign-out.
+     * Host plugins use this to drop user-scoped caches; tokens are never part of the payload.
+     * @mode emit
+     */
+    'lepal-auth/changed'(reason: LePalAuthChangeReason): void
+  }
+}
 
 /** Host deployment choices; every timing and origin is configurable from cordis.yml. */
 export interface Config extends LePalAuthSyncedConfig {
@@ -45,9 +65,6 @@ export const Config = z.object({
   revokeTimeoutMs: z.number().min(1).max(60_000).default(3_000),
   feedbackUrl: z.string().pattern(/^https:\/\//u).default(LEPAL_AUTH_DEFAULT_FEEDBACK_URL).volatile(),
 })
-
-/** Services required by the Host half. */
-export const inject = ['webServer', 'credentials']
 
 async function readJson(req: IncomingMessage): Promise<unknown> {
   const chunks: Buffer[] = []
@@ -118,30 +135,69 @@ function handlerFor(host: LePalAuthHost): WebRoute['handler'] {
 }
 
 /**
- * Register the local callback and authenticated account API.
- * @param ctx - Host context with WebServer and credentials services.
- * @param config - validated issuer and deadline configuration.
+ * LePal sign-in Host plugin. It registers the local callback and authenticated
+ * account API, and exposes the in-process `ctx.lepalAuth` service. Access
+ * tokens stay inside this Host process and are never returned to the browser.
  */
-export function apply(ctx: Context, config: Config): void {
-  const host = new LePalAuthHost({
-    issuer: config.issuer ?? LEPAL_AUTH_DEFAULT_ISSUER,
-    webServerOrigin: () => ctx.webServer.getOrigin(),
-    credentials: ctx.credentials,
-    requestTimeoutMs: config.requestTimeoutMs ?? 15_000,
-    attemptTimeoutMs: config.attemptTimeoutMs ?? 600_000,
-    revokeTimeoutMs: config.revokeTimeoutMs ?? 3_000,
-  })
-  ctx.effect(() => () => { host.dispose() }, 'ui-lepal-auth: attempt lifetime')
-  ctx.effect(() => ctx.webServer.register({
-    kind: 'exact',
-    path: LEPAL_AUTH_CALLBACK_PATH,
-    auth: 'anonymous',
-    handler: (req, res) => host.handleCallback(req, res),
-  }), 'ui-lepal-auth: callback route')
-  ctx.effect(() => ctx.webServer.register({
-    kind: 'prefix',
-    path: LEPAL_AUTH_API_ROUTE,
-    auth: 'required',
-    handler: handlerFor(host),
-  }), 'ui-lepal-auth: account route')
+export class LePalAuthService extends Service {
+  static inject = ['webServer', 'credentials']
+  static Config = Config
+
+  private readonly host: LePalAuthHost
+
+  /**
+   * @param ctx - Host context with WebServer and credentials services.
+   * @param config - validated issuer and deadline configuration.
+   */
+  constructor(ctx: Context, config: Config) {
+    super(ctx, 'lepalAuth')
+    const host = new LePalAuthHost({
+      issuer: config.issuer ?? LEPAL_AUTH_DEFAULT_ISSUER,
+      webServerOrigin: () => ctx.webServer.getOrigin(),
+      credentials: ctx.credentials,
+      requestTimeoutMs: config.requestTimeoutMs ?? 15_000,
+      attemptTimeoutMs: config.attemptTimeoutMs ?? 600_000,
+      revokeTimeoutMs: config.revokeTimeoutMs ?? 3_000,
+      onChanged: (reason) => {
+        try {
+          ctx.emit('lepal-auth/changed', reason)
+        } catch {
+          // Event listeners must not break authorization flows.
+        }
+      },
+    })
+    this.host = host
+    ctx.effect(() => () => { host.dispose() }, 'ui-lepal-auth: attempt lifetime')
+    ctx.effect(() => ctx.webServer.register({
+      kind: 'exact',
+      path: LEPAL_AUTH_CALLBACK_PATH,
+      auth: 'anonymous',
+      handler: (req, res) => host.handleCallback(req, res),
+    }), 'ui-lepal-auth: callback route')
+    ctx.effect(() => ctx.webServer.register({
+      kind: 'prefix',
+      path: LEPAL_AUTH_API_ROUTE,
+      auth: 'required',
+      handler: handlerFor(host),
+    }), 'ui-lepal-auth: account route')
+  }
+
+  /**
+   * Read client-safe sign-in state.
+   * @returns safe account state without credentials or PKCE secrets.
+   */
+  getState(): Promise<AuthState> {
+    return this.host.getState()
+  }
+
+  /**
+   * Read the current access grant for another bundled Host plugin, refreshing
+   * through the single shared refresher shortly before expiry.
+   * @returns access token, expiry and safe user, or undefined when signed out.
+   */
+  getAccessGrant(): Promise<LePalAccessGrant | undefined> {
+    return this.host.getAccessGrant()
+  }
 }
+
+export default LePalAuthService

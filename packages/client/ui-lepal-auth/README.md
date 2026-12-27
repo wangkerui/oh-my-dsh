@@ -53,6 +53,8 @@ The Host registers authenticated `GET /lepal-auth/api/state` and `POST /lepal-au
 
 The stored grant contains the access token, refresh token, expiry times, issuer, and display identity. These fields never appear in the route state. `getState()` refreshes an access token shortly before expiry, coalesces concurrent refresh calls so the rotating refresh token is presented once, and clears the local grant when the service rejects it. Transient refresh failures keep the grant for a later retry. Sign-out removes the local grant even if remote revocation is unreachable. The issuer is revalidated against the stored grant; a grant from another auth server is discarded.
 
+The Host half also registers the same `LePalAuthHost` instance as the in-process Cordis service `lepalAuth`, exposing `getState()` and `getAccessGrant()` to bundled Host plugins in the same process. `getAccessGrant()` shares the same refresher, returns the access token, expiry and client-safe user (never the refresh token), and is available only while signed in; no HTTP route returns tokens. Sign-in, successful refresh and sign-out emit `lepal-auth/changed` so plugins can drop user-scoped caches without exposing tokens or refresh errors in the event payload.
+
 </details>
 
 -----

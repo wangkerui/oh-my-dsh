@@ -14,6 +14,8 @@ import {
   type AuthGrant,
   type AuthState,
   type AuthUser,
+  type LePalAccessGrant,
+  type LePalAuthChangeReason,
   type TokenResponse,
 } from './contract.ts'
 import { LePalAuthRouteError } from './errors.ts'
@@ -75,6 +77,8 @@ export interface LePalAuthHostOptions {
   attemptTimeoutMs: number
   /** Deadline for best-effort remote revocation during local sign-out. */
   revokeTimeoutMs: number
+  /** Optional observer notified after the local authorization changes. */
+  onChanged?: (reason: LePalAuthChangeReason) => void
 }
 
 function normalizeIssuer(raw: string): string {
@@ -184,6 +188,7 @@ export class LePalAuthHost {
   private readonly requestTimeoutMs: number
   private readonly attemptTimeoutMs: number
   private readonly revokeTimeoutMs: number
+  private readonly onChanged: ((reason: LePalAuthChangeReason) => void) | undefined
   private attempt: PendingAttempt | undefined
   private refreshing: { refreshToken: string; promise: Promise<RefreshOutcome> } | undefined
   private mutation: Promise<void> = Promise.resolve()
@@ -199,6 +204,16 @@ export class LePalAuthHost {
     this.requestTimeoutMs = options.requestTimeoutMs
     this.attemptTimeoutMs = options.attemptTimeoutMs
     this.revokeTimeoutMs = options.revokeTimeoutMs
+    this.onChanged = options.onChanged
+  }
+
+  private notify(reason: LePalAuthChangeReason): void {
+    if (this.onChanged === undefined) return
+    try {
+      this.onChanged(reason)
+    } catch {
+      // Change observers must not alter authorization outcomes.
+    }
   }
 
   private async locked<T>(task: () => Promise<T>): Promise<T> {
@@ -242,6 +257,7 @@ export class LePalAuthHost {
       } catch (error) {
         throw new LePalAuthRouteError('Could not clear a LePal credential for another auth server.', 'LEPAL_AUTH_CREDENTIAL_WRITE_FAILED', 500, { cause: error })
       }
+      this.notify('signed-out')
       return undefined
     }
     return parsed.data
@@ -258,6 +274,7 @@ export class LePalAuthHost {
       } catch (error) {
         throw new LePalAuthRouteError('Could not clear the expired LePal credential.', 'LEPAL_AUTH_CREDENTIAL_WRITE_FAILED', 500, { cause: error })
       }
+      this.notify('signed-out')
     })
   }
 
@@ -327,7 +344,9 @@ export class LePalAuthHost {
       ...(token.refresh_expires_in === undefined ? {} : { refreshExpiresAt: now + token.refresh_expires_in * 1000 }),
       user: grant.user,
     }
-    return this.commitRefreshedGrant(grant, next)
+    const outcome = await this.commitRefreshedGrant(grant, next)
+    if (outcome.kind === 'grant') this.notify('refreshed')
+    return outcome
   }
 
   private async commitRefreshedGrant(expected: AuthGrant, next: AuthGrant): Promise<RefreshOutcome> {
@@ -373,6 +392,44 @@ export class LePalAuthHost {
       else if (outcome.kind === 'reread') grant = await this.readGrant()
     }
     return this.snapshot(grant)
+  }
+
+  /**
+   * Return the current access grant for in-process Host consumers such as
+   * bundled plugins. Refreshes through the same serialized refresher as
+   * {@link getState} shortly before expiry. Never expose this method or its
+   * result to the browser.
+   * @returns access token, expiry and client-safe user, or undefined when signed out.
+   * @throws {LePalAuthRouteError} code `LEPAL_AUTH_REFRESH_UNAVAILABLE` when the auth server cannot refresh a still-valid grant.
+   */
+  async getAccessGrant(): Promise<LePalAccessGrant | undefined> {
+    let grant = await this.readGrant()
+    if (grant === undefined) return undefined
+    if (this.now() >= grant.accessExpiresAt - REFRESH_SKEW_MS) {
+      const outcome = await this.ensureFresh(grant)
+      if (outcome.kind === 'signed-out') {
+        this.notify('signed-out')
+        return undefined
+      }
+      if (outcome.kind === 'grant') {
+        grant = outcome.grant
+      } else if (outcome.kind === 'reread') {
+        grant = await this.readGrant()
+        if (grant === undefined) return undefined
+      } else {
+        throw new LePalAuthRouteError(
+          'The LePal authorization could not be refreshed.',
+          'LEPAL_AUTH_REFRESH_UNAVAILABLE',
+          503,
+        )
+      }
+    }
+    return {
+      accessToken: grant.accessToken,
+      issuer: grant.issuer,
+      expiresAt: grant.accessExpiresAt,
+      user: grant.user,
+    }
   }
 
   private clearTimer(attempt: PendingAttempt): void {
@@ -481,6 +538,7 @@ export class LePalAuthHost {
       }
     })
     if (refreshToken !== undefined) await this.revokeRemote(refreshToken)
+    this.notify('signed-out')
     return this.getState()
   }
 
@@ -662,6 +720,7 @@ export class LePalAuthHost {
         attempt.redirectUri = ''
         attempt.view = { id: attempt.view.id, phase: 'succeeded' }
       }
+      this.notify('signed-in')
       sendCallbackPage(res, 200, locale, 'success', responseText.success)
     } catch (caught) {
       const storageFailure = caught instanceof LePalAuthRouteError || caught instanceof HarnessError

@@ -5,7 +5,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { cpSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { cp } from 'node:fs/promises'
 import { createRequire } from 'node:module'
-import { tmpdir } from 'node:os'
+import { homedir, tmpdir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import extractZip from 'extract-zip'
@@ -276,7 +276,10 @@ export function smokePrimaryRuntime(root: string, environment: NodeJS.ProcessEnv
     manifest.python], options)
   execFileSync(entries.python, ['-I', '-B', '-m', 'pip', 'check'], options)
   if (entries.node !== undefined) execFileSync(entries.node, ['-e', `if (process.versions.node !== ${JSON.stringify(manifest.node)}) process.exit(1)`], options)
-  if (entries.pnpm !== undefined && entries.node !== undefined) execFileSync(entries.node, [entries.pnpm, '--version'], options)
+  if (entries.pnpm !== undefined && entries.node !== undefined) {
+    // Run outside any repository workspace so bundled pnpm cannot switch to a packageManager pin.
+    execFileSync(entries.node, [entries.pnpm, '--version'], { ...options, cwd: homedir() })
+  }
 }
 
 if (import.meta.main) {

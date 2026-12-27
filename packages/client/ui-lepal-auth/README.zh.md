@@ -53,6 +53,8 @@ Host 注册需要认证的 `GET /lepal-auth/api/state`、`POST /lepal-auth/api/s
 
 保存的授权包含 access token、refresh token、过期时间、issuer 和显示身份，这些字段不会出现在路由状态中。`getState()` 会在 access token 过期前刷新它，合并并发刷新调用以避免轮换 refresh token 被重复提交；服务拒绝刷新时清除本地授权。临时刷新失败保留授权供以后重试。退出登录即使无法访问服务端撤销接口，也会删除本地授权。读取时重新检查 issuer，来自其他认证服务的授权会被丢弃。
 
+Host 半边同时把同一个 `LePalAuthHost` 实例注册为进程内 Cordis 服务 `lepalAuth`，向同进程的随附 Host 插件提供 `getState()` 与 `getAccessGrant()`；`getAccessGrant()` 复用同一刷新器，返回访问令牌、到期时间与安全身份（不含 refresh token），只在已登录时可用，绝不注册返回令牌的 HTTP 路由。登录成功、刷新成功和退出登录后触发 `lepal-auth/changed` 事件，供插件清理用户相关缓存；令牌与刷新错误不会通过事件泄漏。
+
 </details>
 
 -----
