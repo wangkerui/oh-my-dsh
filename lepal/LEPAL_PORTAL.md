@@ -9,7 +9,7 @@ LePal 的桌面端服务统一由兄弟目录 `lepal-portal` 的 Nginx 层提供
 | 客户端配置 | 派生值 | 说明 |
 |---|---|---|
 | 认证服务 issuer | `<origin>` | 浏览器页面与 `/oauth/*` 同源 |
-| 会话反馈 OTLP/HTTP | `<origin>/v1/logs` | 仅反馈模式；可另配 `LEPAL_FEEDBACK_SERVER_TOKEN` |
+| 会话反馈 OTLP/HTTP | `<origin>/v1/logs` | 仅反馈模式；打包时可用 `LEPAL_FEEDBACK_SERVER_TOKEN` 构建设置内置 token |
 | 官方插件索引 | `<origin>/private/index.json` | LePal 官方插件 |
 | 公共插件索引 | `<origin>/public/index.json` | 管理控制台上传与公共插件 |
 | 更新 feed origin | `<origin>` | 只打包 test 部署 |
@@ -66,7 +66,7 @@ DSH_DESKTOP_AUTO_UPDATE_ENV=test
 
 更新 feed 由 electron-builder 写入 `resources/app-update.yml`，强制更新策略写入同一 manifest 的 `dshMandatoryUpdatePolicy`。
 
-`apps/desktop-host` 的图形 Host 与安装后的 `lepal` CLI 在启动时读取 `dshLePalPortal`，只把内置默认值写入内部 `LEPAL_PACKAGED_*` 环境变量，然后才加载 profile 配置。显式 `LEPAL_AUTH_SERVER_URL`、`LEPAL_FEEDBACK_SERVER_URL`、`LEPAL_PLUGIN_INDEX_URLS`（JSON 字符串数组）高于打包内置的 `LEPAL_PACKAGED_*` 值。
+`apps/desktop-host` 的图形 Host 与安装后的 `lepal` CLI 在启动时读取 `dshLePalPortal`，只把内置默认值写入内部 `LEPAL_PACKAGED_*` 环境变量，然后才加载 profile 配置。运行时覆盖只通过 profile/home `cordis.patch.yml` 的 `lepal-services` 行；不再读取逐服务运行时环境变量 `LEPAL_AUTH_SERVER_URL`、`LEPAL_FEEDBACK_SERVER_URL`、`LEPAL_FEEDBACK_SERVER_TOKEN`、`LEPAL_PLUGIN_INDEX_URLS`。
 
 ## 运行时覆盖（cordis.patch.yml）
 
@@ -84,11 +84,11 @@ DSH_DESKTOP_AUTO_UPDATE_ENV=test
 ```
 
 - `authServerUrl`：浏览器可见的认证服务源（HTTP(S) origin）。
-- `feedbackServerUrl`：`FEEDBACK_ONLY` 使用的完整 OTLP/HTTP logs 端点；配置非空地址后即使进程环境和 `.env` 都没有收集端 URL，也会启用反馈上传。
+- `feedbackServerUrl`：`FEEDBACK_ONLY` 使用的完整 OTLP/HTTP logs 端点；配置非空地址后即使没有源码 `LEPAL_PORTAL_URL` 或打包内置收集端，也会启用反馈上传。
 - `feedbackServerToken`：可选 Bearer ingest token。覆盖反馈 URL 时应同时提供它；打包内置 token 只在生效 URL 仍是打包内置端点时复用，避免把原部署凭据发送到另一个收集端。
 - `pluginIndexUrls`：按显示顺序排列的插件索引 URL；显式空数组 `[]` 会关闭内置索引但保留行配置。
 
-只需填写要覆盖的字段；未填写的字段保留其回退值。该行的字段优先级为：本次 patch 的显式字段 > 显式逐服务环境变量（`LEPAL_AUTH_SERVER_URL`、`LEPAL_FEEDBACK_SERVER_URL`、`LEPAL_FEEDBACK_SERVER_TOKEN`、`LEPAL_PLUGIN_INDEX_URLS`）> 打包内置 `LEPAL_PACKAGED_*` 默认值 > `LEPAL_PORTAL_URL` 派生值 > 本地开发默认值。`DSH_TELEMETRY_DISABLED` 仍是强制关闭开关，会覆盖任何反馈上传配置；产品分析仍保持关闭。
+只需填写要覆盖的字段；未填写的字段保留其回退值。该行的字段优先级为：本次 patch 的显式字段 > 打包内置 `LEPAL_PACKAGED_*` 默认值 > `LEPAL_PORTAL_URL` 源码/开发派生值 > 本地开发默认值。`DSH_TELEMETRY_DISABLED` 仍是强制关闭开关，会覆盖任何反馈上传配置；产品分析仍保持关闭。
 
 `cordis.patch.yml` 的 patch 会整体替换目标行的 `config`。建议始终修改 `lepal-services` 行（它只包含上面四个字段），不要直接 patch `ui-lepal-auth`、`session-telemetry-otel` 或 `plugin-market` 的完整配置块。更新 feed 与强制更新策略属于打包时写入的 Electron 元数据（`app-update.yml` 和 `dshMandatoryUpdatePolicy`），不在此运行时行内。
 
@@ -96,15 +96,15 @@ DSH_DESKTOP_AUTO_UPDATE_ENV=test
 
 登录完成后，统一域名的授权页会跨站跳回本机回环 Host 的 `/lepal-auth/callback`。Host 的请求来源栅栏只对精确配置的 `crossOriginCallbackPaths: ["/lepal-auth/callback"]` 放行这一种 GET 顶层文档导航，其他路由仍拒绝跨站请求；回调处理继续校验一次性的随机 state。
 
-源码运行时不需要分别设置 `LEPAL_AUTH_SERVER_URL`、`LEPAL_FEEDBACK_SERVER_URL` 或 `LEPAL_PLUGIN_INDEX_URLS`。在当前工作目录的 `.env`、`~/.lepal/.env` 或进程环境变量中设置一个 `LEPAL_PORTAL_URL`（例如本地开发栈的 `http://127.0.0.1:8080`），配置求值会从它派生：
+源码运行时不需要分别设置各服务地址。在当前工作目录的 `.env`、`~/.lepal/.env` 或进程环境变量中设置一个 `LEPAL_PORTAL_URL`（例如本地开发栈的 `http://127.0.0.1:8080`），配置求值会从它派生：
 
 - 认证 issuer：`<origin>`
 - 反馈收集端：`<origin>/v1/logs`
 - 插件索引：`<origin>/private/index.json` 与 `<origin>/public/index.json`
 
-优先级为：`cordis.patch.yml` 中 `lepal-services` 行的显式字段 > 显式按服务变量（可来自进程环境或 `.env` 层）> 打包内置的 `LEPAL_PACKAGED_*` > `LEPAL_PORTAL_URL` 派生值（配置行也可直接覆盖）> 本地开发栈默认值。进程环境变量高于工作目录 `.env`，后者高于 `~/.lepal/.env`。没有 `LEPAL_PORTAL_URL` 时认证地址回退到 `http://127.0.0.1:8080`，反馈关闭，插件索引为空。
+优先级为：`cordis.patch.yml` 中 `lepal-services` 行的显式字段 > 打包内置的 `LEPAL_PACKAGED_*` > `LEPAL_PORTAL_URL` 派生值 > 本地开发栈默认值。进程环境变量高于工作目录 `.env`，后者高于 `~/.lepal/.env`。没有 `LEPAL_PORTAL_URL` 时认证地址回退到 `http://127.0.0.1:8080`，反馈关闭，插件索引为空。要逐项覆盖源码运行地址或提供反馈 token，在 `cordis.patch.yml` 的 `lepal-services` 行填写对应字段。
 
-`LEPAL_FEEDBACK_SERVER_TOKEN` 不是可以从 URL 推导的凭据：如果收集端要求 Bearer token（当前 lepal-server 的开发栈默认如此），仍需像打包模式一样把同一个 ingest token 设置到 `LEPAL_FEEDBACK_SERVER_TOKEN`（源码运行可由上述 `.env` 层提供，打包则由 `LEPAL_FEEDBACK_SERVER_TOKEN` 构建变量内置）。不要把这个 token 与 admin 或 storage token 混用。
+反馈 Bearer token 不是可以从 URL 推导的凭据：如果收集端要求 ingest token（当前 lepal-server 的开发栈默认如此），源码运行时在 `cordis.patch.yml` 的 `lepal-services.feedbackServerToken` 中提供；打包时仍用构建设置 `LEPAL_FEEDBACK_SERVER_TOKEN` 将其内置到制品。打包期的同名变量不会作为运行时逐服务环境变量读取。不要把这个 token 与 admin 或 storage token 混用。
 
 ## 自测
 
@@ -115,7 +115,7 @@ cd ..\lepal-server
 npm run dev
 ```
 
-本地默认来源为 `http://127.0.0.1:8080`，更新为 test 部署。需要验证会话反馈上报时，在 `lepal-server` 的 `.env` 中固定 `LEPAL_SERVER_INGEST_TOKEN`，并在打包设置中把同一个值填到 `LEPAL_FEEDBACK_SERVER_TOKEN`。可用下列公开路径检查派生规则（示例域名以本地 Nginx 为准；feed 示例用的是开发栈默认 release ID）：
+本地默认来源为 `http://127.0.0.1:8080`，更新为 test 部署。需要验证会话反馈上报时，在 `lepal-server` 的 `.env` 中固定 `LEPAL_SERVER_INGEST_TOKEN`；源码运行时在 `cordis.patch.yml` 的 `lepal-services.feedbackServerToken` 中填入同一个值，打包时在构建设置中填到 `LEPAL_FEEDBACK_SERVER_TOKEN`。可用下列公开路径检查派生规则（示例域名以本地 Nginx 为准；feed 示例用的是开发栈默认 release ID）：
 
 ```text
 http://127.0.0.1:8080/healthz

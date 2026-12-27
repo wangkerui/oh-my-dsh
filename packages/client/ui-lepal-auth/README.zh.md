@@ -33,7 +33,7 @@ LePal 的 Web 与 Desktop 发布组合会挂载本包，并占用侧边栏的 `s
 
 ### 最小配置
 
-发布组合从 `LEPAL_AUTH_SERVER_URL` 读取 `issuer`；源码运行时可仅设置 `LEPAL_PORTAL_URL`，认证地址由该 origin 派生。若都没有设置，默认连接本地开发栈 `http://127.0.0.1:8080`。服务运行在其他地址时，在 LePal 进程环境变量或 profile 补丁中设置 `LEPAL_AUTH_SERVER_URL` 覆盖。`issuer` 必须是不含凭据、路径、查询或片段的 HTTP(S) 源。
+发布组合从 `@deepseek-ai/dsh-lepal-services` 提供的 `lepalServices` 服务读取 `issuer`。服务运行在其他地址时，在 profile 或 home 的 `cordis.patch.yml` 的 `lepal-services` 行设置 `authServerUrl`（或直接在本插件的 profile 配置中设置 `issuer`）。打包内置默认值与源码运行的 `LEPAL_PORTAL_URL` 派生值是回退；若都没有设置，默认连接本地开发栈 `http://127.0.0.1:8080`。`issuer` 必须是不含凭据、路径、查询或片段的 HTTP(S) 源。
 
 Host 还接受 `feedbackUrl`，它必须是 HTTPS 地址，默认指向 LePal 意见反馈收集表。该值同步到浏览器账号菜单，并作为“意见反馈”菜单项的打开目标。
 

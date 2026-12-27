@@ -36,22 +36,31 @@ describe('LePal runtime service defaults', () => {
     })
   })
 
-  it('prefers explicit environment values over packaged defaults and the portal', () => {
-    expect(resolveLePalServices({}, {
-      LEPAL_PORTAL_URL: PORTAL,
+  it('ignores removed per-service environment variables in favor of packaged and portal defaults', () => {
+    const env = {
       LEPAL_AUTH_SERVER_URL: 'https://auth.example.com',
-      LEPAL_PACKAGED_AUTH_SERVER_URL: 'https://packaged-auth.example.com',
       LEPAL_FEEDBACK_SERVER_URL: 'https://env-feedback.example.com/v1/logs',
-      LEPAL_PACKAGED_FEEDBACK_SERVER_URL: 'https://packaged.example.com/v1/logs',
       LEPAL_FEEDBACK_SERVER_TOKEN: 'env-token',
-      LEPAL_PACKAGED_FEEDBACK_SERVER_TOKEN: 'packaged-token',
       LEPAL_PLUGIN_INDEX_URLS: '["https://env-index.example.com/index.json"]',
+    }
+    expect(resolveLePalServices({}, env)).toEqual({
+      authServerUrl: 'http://127.0.0.1:8080',
+      feedbackServerUrl: undefined,
+      feedbackServerToken: undefined,
+      pluginIndexUrls: [],
+    })
+    expect(resolveLePalServices({}, {
+      ...env,
+      LEPAL_PORTAL_URL: PORTAL,
+      LEPAL_PACKAGED_AUTH_SERVER_URL: 'https://packaged-auth.example.com',
+      LEPAL_PACKAGED_FEEDBACK_SERVER_URL: 'https://packaged.example.com/v1/logs',
+      LEPAL_PACKAGED_FEEDBACK_SERVER_TOKEN: 'packaged-token',
       LEPAL_PACKAGED_PLUGIN_INDEX_URLS: '["https://packaged-index.example.com/index.json"]',
     })).toEqual({
-      authServerUrl: 'https://auth.example.com',
-      feedbackServerUrl: 'https://env-feedback.example.com/v1/logs',
-      feedbackServerToken: 'env-token',
-      pluginIndexUrls: ['https://env-index.example.com/index.json'],
+      authServerUrl: 'https://packaged-auth.example.com',
+      feedbackServerUrl: 'https://packaged.example.com/v1/logs',
+      feedbackServerToken: 'packaged-token',
+      pluginIndexUrls: ['https://packaged-index.example.com/index.json'],
     })
   })
 
@@ -77,7 +86,7 @@ describe('LePal runtime service defaults', () => {
     })
   })
 
-  it('lets cordis.patch.yml fields override every environment and packaged value', () => {
+  it('lets cordis.patch.yml fields override packaged and portal-derived values', () => {
     expect(resolveLePalServices({
       authServerUrl: ' https://runtime-auth.example.com ',
       feedbackServerUrl: 'https://runtime-feedback.example.com/v1/logs',
@@ -85,11 +94,10 @@ describe('LePal runtime service defaults', () => {
       pluginIndexUrls: ['https://runtime-index.example.com/index.json'],
     }, {
       LEPAL_PORTAL_URL: PORTAL,
-      LEPAL_AUTH_SERVER_URL: 'https://env-auth.example.com',
-      LEPAL_FEEDBACK_SERVER_URL: 'https://env-feedback.example.com/v1/logs',
-      LEPAL_FEEDBACK_SERVER_TOKEN: 'env-token',
-      LEPAL_PLUGIN_INDEX_URLS: '["https://env-index.example.com/index.json"]',
+      LEPAL_PACKAGED_AUTH_SERVER_URL: 'https://packaged-auth.example.com',
+      LEPAL_PACKAGED_FEEDBACK_SERVER_URL: 'https://packaged.example.com/v1/logs',
       LEPAL_PACKAGED_FEEDBACK_SERVER_TOKEN: 'packaged-token',
+      LEPAL_PACKAGED_PLUGIN_INDEX_URLS: '["https://packaged-index.example.com/index.json"]',
     })).toEqual({
       authServerUrl: 'https://runtime-auth.example.com',
       feedbackServerUrl: 'https://runtime-feedback.example.com/v1/logs',
@@ -111,9 +119,9 @@ describe('LePal runtime service defaults', () => {
   })
 
   it('rejects a malformed plugin index JSON override', () => {
-    expect(() => resolveLePalServices({}, { LEPAL_PLUGIN_INDEX_URLS: '{"indexes":[]}' }))
+    expect(() => resolveLePalServices({}, { LEPAL_PACKAGED_PLUGIN_INDEX_URLS: '{"indexes":[]}' }))
       .toThrow('lepal-services: plugin index URLs must be a JSON array of strings')
-    expect(() => resolveLePalServices({}, { LEPAL_PLUGIN_INDEX_URLS: '[1]' }))
+    expect(() => resolveLePalServices({}, { LEPAL_PACKAGED_PLUGIN_INDEX_URLS: '[1]' }))
       .toThrow('lepal-services: plugin index URLs must be a JSON array of strings')
   })
 })

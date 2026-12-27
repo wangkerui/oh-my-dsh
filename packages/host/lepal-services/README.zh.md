@@ -43,7 +43,7 @@ kind: "package-reference"
 | `feedbackServerToken` | 反馈端点的可选 Bearer token。 |
 | `pluginIndexUrls` | 按显示顺序排列的插件索引 URL；显式空数组会禁用内置索引。 |
 
-未在 patch 中填写的字段依次回退到显式逐服务环境变量、打包内置 Desktop 默认值、`LEPAL_PORTAL_URL` 派生值与本地开发默认值。覆盖反馈 URL 时应同时提供自己的 `feedbackServerToken`；只有仍在选用打包内置端点时才会复用打包 token。`DSH_TELEMETRY_DISABLED` 仍是遥测强制关闭开关。
+未在 patch 中填写的字段依次回退到打包内置 Desktop 默认值、`LEPAL_PORTAL_URL` 源码/开发派生值与本地开发默认值；运行时不再读取 `LEPAL_AUTH_SERVER_URL`、`LEPAL_FEEDBACK_SERVER_URL` 等逐服务环境变量。覆盖反馈 URL 时应同时提供自己的 `feedbackServerToken`；只有仍在选用打包内置端点时才会复用打包 token。`DSH_TELEMETRY_DISABLED` 仍是遥测强制关闭开关。
 
 -----
 

@@ -119,18 +119,22 @@ describe('optional bundles', () => {
 
   it('derives the built-in official and public plugin indexes from packaged portal defaults', () => {
     const indexes = ['https://portal.example.com/private/index.json', 'https://portal.example.com/public/index.json']
-    vi.stubEnv('LEPAL_PLUGIN_INDEX_URLS', undefined)
     vi.stubEnv('LEPAL_PACKAGED_PLUGIN_INDEX_URLS', JSON.stringify(indexes))
     expect(marketIndexes()).toEqual(indexes)
   })
 
-  it('lets explicit plugin indexes override packaged defaults and installs none without a portal', () => {
+  it('ignores per-service index environment variables and installs none without packaged defaults or a portal', () => {
     vi.stubEnv('LEPAL_PACKAGED_PLUGIN_INDEX_URLS', '["https://portal.example.com/private/index.json"]')
     expect(marketIndexes()).toEqual(['https://portal.example.com/private/index.json'])
     vi.stubEnv('LEPAL_PLUGIN_INDEX_URLS', '["https://custom.example.com/index.json"]')
-    expect(marketIndexes()).toEqual(['https://custom.example.com/index.json'])
-    vi.stubEnv('LEPAL_PLUGIN_INDEX_URLS', undefined)
+    expect(marketIndexes()).toEqual(['https://portal.example.com/private/index.json'])
     vi.stubEnv('LEPAL_PACKAGED_PLUGIN_INDEX_URLS', undefined)
+    vi.stubEnv('LEPAL_PORTAL_URL', 'https://portal.example.com')
+    expect(marketIndexes()).toEqual([
+      'https://portal.example.com/private/index.json',
+      'https://portal.example.com/public/index.json',
+    ])
+    vi.stubEnv('LEPAL_PORTAL_URL', undefined)
     expect(marketIndexes()).toEqual([])
   })
 

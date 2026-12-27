@@ -43,7 +43,7 @@ The shipped LePal Web and Desktop composition mounts this package as `lepal-serv
 | `feedbackServerToken` | Optional Bearer token for the feedback endpoint. |
 | `pluginIndexUrls` | Ordered plugin index URLs; an explicit empty array disables built-in indexes. |
 
-Fields omitted from the patch keep the fallback order: explicit per-service environment values, packaged Desktop defaults, `LEPAL_PORTAL_URL` derivation, then local-development defaults. An overridden feedback URL needs its own `feedbackServerToken`; the packaged token is reused only while the packaged endpoint is still selected. `DSH_TELEMETRY_DISABLED` remains the hard telemetry opt-out.
+Fields omitted from the patch keep the fallback order: packaged Desktop defaults, `LEPAL_PORTAL_URL` source/development derivation, then local-development defaults. Runtime per-service environment variables such as `LEPAL_AUTH_SERVER_URL` and `LEPAL_FEEDBACK_SERVER_URL` are intentionally not consulted. An overridden feedback URL needs its own `feedbackServerToken`; the packaged token is reused only while the packaged endpoint is still selected. `DSH_TELEMETRY_DISABLED` remains the hard telemetry opt-out.
 
 -----
 

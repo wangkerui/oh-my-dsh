@@ -8,8 +8,8 @@
       disabled: !!js "!ctx.get('profileContext')"
       config:
         # LePal resolves indexes from the patchable `lepal-services` row; its
-        # `pluginIndexUrls` overrides environment, packaged, and portal defaults.
-        # Standalone compositions without that provider keep the environment fallback.
-        indexes: !!js "(() => { const services = ctx.get('lepalServices'); if (services) return services.pluginIndexUrls; const raw = process.env.LEPAL_PLUGIN_INDEX_URLS?.trim() || process.env.LEPAL_PACKAGED_PLUGIN_INDEX_URLS?.trim(); if (raw) return JSON.parse(raw); const portal = process.env.LEPAL_PORTAL_URL?.trim(); return portal ? [new URL('/private/index.json', portal).href, new URL('/public/index.json', portal).href] : [] })()"
+        # `pluginIndexUrls` overrides packaged and portal defaults.
+        # Standalone compositions without that provider keep the packaged and portal fallback.
+        indexes: !!js "(() => { const services = ctx.get('lepalServices'); if (services) return services.pluginIndexUrls; const raw = process.env.LEPAL_PACKAGED_PLUGIN_INDEX_URLS?.trim(); if (raw) return JSON.parse(raw); const portal = process.env.LEPAL_PORTAL_URL?.trim(); return portal ? [new URL('/private/index.json', portal).href, new URL('/public/index.json', portal).href] : [] })()"
     - id: ui-plugin-market
       name: '@deepseek-ai/dsh-client-ui-plugin-market'

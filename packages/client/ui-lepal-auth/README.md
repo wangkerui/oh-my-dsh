@@ -33,7 +33,7 @@ Choose this package when a LePal build should offer its own account menu and bro
 
 ### Minimal configuration
 
-The shipped bundle sets `issuer` from `LEPAL_AUTH_SERVER_URL`. Source runs may set only `LEPAL_PORTAL_URL`; the auth issuer is derived from that origin. With neither set, the local dev gateway default is `http://127.0.0.1:8080`. Set `LEPAL_AUTH_SERVER_URL` in the LePal process environment or a profile patch to override it. The issuer must be an HTTP(S) origin without credentials, path, query, or fragment.
+The shipped bundle reads `issuer` from the `lepalServices` service provided by `@deepseek-ai/dsh-lepal-services`. Override the `lepal-services` row's `authServerUrl` in a profile or home `cordis.patch.yml` (or set `issuer` directly in this plugin's profile config). Packaged defaults and source-run `LEPAL_PORTAL_URL` derivation are the fallbacks; with neither set, the local dev gateway default is `http://127.0.0.1:8080`. The issuer must be an HTTP(S) origin without credentials, path, query, or fragment.
 
 The Host also accepts `feedbackUrl`, an HTTPS address that defaults to the LePal feedback collection form. The value syncs to the browser account menu and is opened by the Feedback item.
 

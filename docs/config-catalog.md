@@ -2968,13 +2968,13 @@ export type ReminderLanguage = typeof REMINDER_LANGUAGES[number]
 ```ts config-catalog
 /** Runtime overrides set by the `lepal-services` row in a profile or home `cordis.patch.yml`. */
 export interface Config {
-  /** Auth server origin overriding the environment and packaged default. */
+  /** Auth server origin overriding the packaged and portal-derived default. */
   authServerUrl?: string
-  /** Full feedback collector URL overriding the environment and packaged default. */
+  /** Full feedback collector URL overriding the packaged and portal-derived default. */
   feedbackServerUrl?: string
-  /** Feedback Bearer token overriding the environment and packaged default. */
+  /** Feedback Bearer token overriding the packaged default. */
   feedbackServerToken?: string
-  /** Plugin index URLs overriding the environment and packaged defaults. */
+  /** Plugin index URLs overriding the packaged and portal-derived defaults. */
   pluginIndexUrls?: string[]
 }
 ```

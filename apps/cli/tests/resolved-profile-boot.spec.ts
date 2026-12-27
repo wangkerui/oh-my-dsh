@@ -186,7 +186,6 @@ describe('runProfile with an application-owned profile', () => {
     writeFileSync(join(home, 'package.json'), '{"name":"test-bundle","version":"1.0.0"}')
     vi.stubEnv('DSH_HOME', home)
     vi.stubEnv('DSH_TELEMETRY_DISABLED', undefined)
-    vi.stubEnv('LEPAL_FEEDBACK_SERVER_URL', undefined)
     vi.stubEnv('LEPAL_PACKAGED_FEEDBACK_SERVER_URL', undefined)
     vi.stubEnv('LEPAL_PORTAL_URL', undefined)
     vi.spyOn(process, 'on').mockReturnValue(process)

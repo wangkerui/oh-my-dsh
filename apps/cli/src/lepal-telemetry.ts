@@ -52,11 +52,11 @@ export function hasExplicitLePalFeedbackConfiguration(patches: readonly LePalRun
 
 /**
  * Resolve the launch-time telemetry opt-out for LePal. An explicit
- * `DSH_TELEMETRY_DISABLED` value always wins; when it is absent, a non-blank
- * `LEPAL_FEEDBACK_SERVER_URL`, or the packaged fallback embedded as
- * `LEPAL_PACKAGED_FEEDBACK_SERVER_URL`, or an explicit runtime
- * `cordis.patch.yml` feedback configuration opts into feedback uploads and
- * every other environment keeps the upstream collector disabled.
+ * `DSH_TELEMETRY_DISABLED` value always wins; when it is absent, the packaged
+ * built-in embedded as `LEPAL_PACKAGED_FEEDBACK_SERVER_URL`, a source/development
+ * `LEPAL_PORTAL_URL`, or an explicit runtime `cordis.patch.yml` feedback
+ * configuration opts into feedback uploads and every other environment keeps
+ * the upstream collector disabled. Per-service environment URLs are not consulted.
  * @param env - process environment after layered `.env` files were applied.
  * @param runtimeFeedbackConfigured - whether a composed runtime patch explicitly configures a feedback endpoint.
  * @returns the value passed to profile boot as `telemetryDisabledEnv`.
@@ -66,5 +66,5 @@ export function resolveLePalTelemetryDisabledEnv(
   runtimeFeedbackConfigured = false,
 ): string | undefined {
   if (env.DSH_TELEMETRY_DISABLED !== undefined) return env.DSH_TELEMETRY_DISABLED
-  return env.LEPAL_FEEDBACK_SERVER_URL?.trim() || env.LEPAL_PACKAGED_FEEDBACK_SERVER_URL?.trim() || runtimeFeedbackConfigured ? '' : '1'
+  return env.LEPAL_PACKAGED_FEEDBACK_SERVER_URL?.trim() || env.LEPAL_PORTAL_URL?.trim() || runtimeFeedbackConfigured ? '' : '1'
 }

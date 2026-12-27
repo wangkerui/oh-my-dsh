@@ -50,12 +50,10 @@ it('ships upstream product and session analytics disabled for LePal', () => {
 })
 
 it.each([
-  { url: undefined, token: undefined, packagedUrl: undefined, packagedToken: undefined, portal: undefined, mode: 'DISABLED', exporterUrl: '', authorization: undefined },
-  { url: '   ', token: undefined, packagedUrl: undefined, packagedToken: undefined, portal: undefined, mode: 'DISABLED', exporterUrl: '', authorization: undefined },
-  { url: '   ', token: undefined, packagedUrl: '   ', packagedToken: '   ', portal: undefined, mode: 'DISABLED', exporterUrl: '', authorization: undefined },
+  { runtime: undefined, packagedUrl: undefined, packagedToken: undefined, portal: undefined, mode: 'DISABLED', exporterUrl: '', authorization: undefined },
+  { runtime: undefined, packagedUrl: '   ', packagedToken: '   ', portal: undefined, mode: 'DISABLED', exporterUrl: '', authorization: undefined },
   {
-    url: 'http://127.0.0.1:4318/v1/logs',
-    token: undefined,
+    runtime: { feedbackServerUrl: 'http://127.0.0.1:4318/v1/logs' },
     packagedUrl: undefined,
     packagedToken: undefined,
     portal: undefined,
@@ -64,8 +62,7 @@ it.each([
     authorization: undefined,
   },
   {
-    url: 'https://feedback.example.com/v1/logs',
-    token: 'feedback-secret',
+    runtime: { feedbackServerUrl: 'https://feedback.example.com/v1/logs', feedbackServerToken: 'feedback-secret' },
     packagedUrl: undefined,
     packagedToken: undefined,
     portal: undefined,
@@ -74,8 +71,7 @@ it.each([
     authorization: 'Bearer feedback-secret',
   },
   {
-    url: undefined,
-    token: undefined,
+    runtime: undefined,
     packagedUrl: 'https://portal.example.com/v1/logs',
     packagedToken: 'portal-token',
     portal: undefined,
@@ -84,8 +80,7 @@ it.each([
     authorization: 'Bearer portal-token',
   },
   {
-    url: 'https://feedback.example.com/v1/logs',
-    token: 'feedback-secret',
+    runtime: { feedbackServerUrl: 'https://feedback.example.com/v1/logs', feedbackServerToken: 'feedback-secret' },
     packagedUrl: 'https://portal.example.com/v1/logs',
     packagedToken: 'portal-token',
     portal: undefined,
@@ -94,8 +89,7 @@ it.each([
     authorization: 'Bearer feedback-secret',
   },
   {
-    url: undefined,
-    token: undefined,
+    runtime: undefined,
     packagedUrl: undefined,
     packagedToken: 'portal-token',
     portal: 'https://portal.example.com/',
@@ -104,8 +98,7 @@ it.each([
     authorization: undefined,
   },
   {
-    url: 'https://feedback.example.com/v1/logs',
-    token: 'feedback-secret',
+    runtime: { feedbackServerUrl: 'https://feedback.example.com/v1/logs', feedbackServerToken: 'feedback-secret' },
     packagedUrl: undefined,
     packagedToken: undefined,
     portal: 'https://portal.example.com',
@@ -114,8 +107,7 @@ it.each([
     authorization: 'Bearer feedback-secret',
   },
   {
-    url: undefined,
-    token: undefined,
+    runtime: undefined,
     packagedUrl: 'https://packaged.example.com/v1/logs',
     packagedToken: undefined,
     portal: 'https://portal.example.com',
@@ -123,11 +115,9 @@ it.each([
     exporterUrl: 'https://packaged.example.com/v1/logs',
     authorization: undefined,
   },
-])('configures LePal feedback uploads from explicit, packaged or portal collectors ($mode, token=$token)', async ({
-  url, token, packagedUrl, packagedToken, portal, mode, exporterUrl, authorization,
+])('configures LePal feedback uploads from runtime, packaged or portal collectors ($mode)', async ({
+  runtime, packagedUrl, packagedToken, portal, mode, exporterUrl, authorization,
 }) => {
-  vi.stubEnv('LEPAL_FEEDBACK_SERVER_URL', url)
-  vi.stubEnv('LEPAL_FEEDBACK_SERVER_TOKEN', token)
   vi.stubEnv('LEPAL_PACKAGED_FEEDBACK_SERVER_URL', packagedUrl)
   vi.stubEnv('LEPAL_PACKAGED_FEEDBACK_SERVER_TOKEN', packagedToken)
   vi.stubEnv('LEPAL_PORTAL_URL', portal)
@@ -140,7 +130,7 @@ it.each([
   ctx.baseUrl = 'file:///'
   await ctx.plugin(Loader).await()
   ctx.loader.builtins.feedbackTelemetry = CaptureConfig as never
-  ctx.provide('lepalServices', resolveLePalServices({}, process.env))
+  ctx.provide('lepalServices', resolveLePalServices(runtime ?? {}, process.env))
   await ctx.loader.root.update([{
     id: 'session-telemetry-otel',
     name: 'cordis:feedbackTelemetry',
@@ -159,20 +149,17 @@ it.each([
 })
 
 it.each([
-  { explicit: undefined, packaged: undefined, portal: undefined, issuer: 'http://127.0.0.1:8080' },
-  { explicit: undefined, packaged: 'https://portal.example.com', portal: undefined, issuer: 'https://portal.example.com' },
-  { explicit: '   ', packaged: 'https://portal.example.com', portal: undefined, issuer: 'https://portal.example.com' },
-  { explicit: 'https://auth.example.com', packaged: 'https://portal.example.com', portal: undefined, issuer: 'https://auth.example.com' },
-  { explicit: undefined, packaged: undefined, portal: 'https://portal.example.com/', issuer: 'https://portal.example.com' },
-  { explicit: 'https://auth.example.com', packaged: undefined, portal: 'https://portal.example.com', issuer: 'https://auth.example.com' },
-  { explicit: undefined, packaged: 'https://packaged.example.com', portal: 'https://portal.example.com', issuer: 'https://packaged.example.com' },
-])('resolves the LePal account issuer from explicit, packaged or portal configuration ($issuer)', ({ explicit, packaged, portal, issuer }) => {
-  vi.stubEnv('LEPAL_AUTH_SERVER_URL', explicit)
+  { runtime: undefined, packaged: undefined, portal: undefined, issuer: 'http://127.0.0.1:8080' },
+  { runtime: undefined, packaged: 'https://portal.example.com', portal: undefined, issuer: 'https://portal.example.com' },
+  { runtime: undefined, packaged: undefined, portal: 'https://portal.example.com/', issuer: 'https://portal.example.com' },
+  { runtime: { authServerUrl: 'https://auth.example.com' }, packaged: undefined, portal: 'https://portal.example.com', issuer: 'https://auth.example.com' },
+  { runtime: undefined, packaged: 'https://packaged.example.com', portal: 'https://portal.example.com', issuer: 'https://packaged.example.com' },
+])('resolves the LePal account issuer from runtime, packaged or portal configuration ($issuer)', ({ runtime, packaged, portal, issuer }) => {
   vi.stubEnv('LEPAL_PACKAGED_AUTH_SERVER_URL', packaged)
   vi.stubEnv('LEPAL_PORTAL_URL', portal)
   const row = patchRows().flatMap(patch => patch.insert ?? []).find(candidate => candidate.id === 'ui-lepal-auth')
   expect(row?.config).toBeDefined()
-  const services = resolveLePalServices({}, process.env)
+  const services = resolveLePalServices(runtime ?? {}, process.env)
   const config = interpolate({
     get: (name: string) => name === 'lepalServices' ? services : undefined,
   }, row?.config) as { issuer?: string }
@@ -181,32 +168,31 @@ it.each([
 
 it.each([
   {
-    explicit: undefined,
+    runtime: undefined,
     packaged: undefined,
     portal: 'https://portal.example.com/',
     indexes: ['https://portal.example.com/private/index.json', 'https://portal.example.com/public/index.json'],
   },
   {
-    explicit: '["https://custom.example.com/index.json"]',
+    runtime: { pluginIndexUrls: ['https://custom.example.com/index.json'] },
     packaged: undefined,
     portal: 'https://portal.example.com',
     indexes: ['https://custom.example.com/index.json'],
   },
   {
-    explicit: undefined,
+    runtime: undefined,
     packaged: '["https://packaged.example.com/index.json"]',
     portal: 'https://portal.example.com',
     indexes: ['https://packaged.example.com/index.json'],
   },
-])('resolves LePal plugin indexes from explicit, packaged or portal configuration', ({ explicit, packaged, portal, indexes }) => {
-  vi.stubEnv('LEPAL_PLUGIN_INDEX_URLS', explicit)
+])('resolves LePal plugin indexes from runtime, packaged or portal configuration', ({ runtime, packaged, portal, indexes }) => {
   vi.stubEnv('LEPAL_PACKAGED_PLUGIN_INDEX_URLS', packaged)
   vi.stubEnv('LEPAL_PORTAL_URL', portal)
   const patchPath = fileURLToPath(new URL('../../../experimental/plugin-market-bundle/cordis.patch.yml', import.meta.url))
   const rows = (loadOverlayPatches('plugin-market', patchPath) as PatchRow[]).flatMap(patch => patch.insert ?? [])
   const row = rows.find(candidate => candidate.id === 'plugin-market')
   expect(row?.config).toBeDefined()
-  const services = resolveLePalServices({}, process.env)
+  const services = resolveLePalServices(runtime ?? {}, process.env)
   const config = interpolate({
     get: (name: string) => name === 'lepalServices' ? services : undefined,
   }, row?.config) as { indexes?: string[] }

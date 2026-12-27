@@ -1,4 +1,4 @@
-/** Runtime LePal client service addresses resolved from patch config, environment, and packaged defaults. */
+/** Runtime LePal client service addresses resolved from patch config, packaged defaults, and the portal origin. */
 import { Context, Service } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
 
@@ -16,13 +16,13 @@ export interface LePalServices {
 
 /** Runtime overrides set by the `lepal-services` row in a profile or home `cordis.patch.yml`. */
 export interface Config {
-  /** Auth server origin overriding the environment and packaged default. */
+  /** Auth server origin overriding the packaged and portal-derived default. */
   authServerUrl?: string
-  /** Full feedback collector URL overriding the environment and packaged default. */
+  /** Full feedback collector URL overriding the packaged and portal-derived default. */
   feedbackServerUrl?: string
-  /** Feedback Bearer token overriding the environment and packaged default. */
+  /** Feedback Bearer token overriding the packaged default. */
   feedbackServerToken?: string
-  /** Plugin index URLs overriding the environment and packaged defaults. */
+  /** Plugin index URLs overriding the packaged and portal-derived defaults. */
   pluginIndexUrls?: string[]
 }
 
@@ -50,11 +50,12 @@ function nonBlank(value: string | undefined): string | undefined {
 
 /**
  * Resolve effective service addresses. Explicit fields from a Cordis patch win,
- * then explicit per-service environment values, then packaged Desktop defaults,
- * then the shared `LEPAL_PORTAL_URL` fallback, and finally local-development defaults.
- * The packaged feedback token is reused only while the effective feedback URL is
- * still the packaged endpoint; overriding the URL requires its own token to avoid
- * sending one deployment's ingest credential to another collector.
+ * then packaged Desktop defaults, then the shared `LEPAL_PORTAL_URL` source/development
+ * fallback, and finally local-development defaults. Runtime per-service environment
+ * variables are intentionally not consulted. The packaged feedback token is reused
+ * only while the effective feedback URL is still the packaged endpoint; overriding
+ * the URL requires its own token to avoid sending one deployment's ingest credential
+ * to another collector.
  * @param config Runtime overrides from the `lepal-services` row.
  * @param environment Process environment, including packaged `LEPAL_PACKAGED_*` defaults.
  * @returns Resolved addresses and token for the current process.
@@ -64,25 +65,22 @@ export function resolveLePalServices(config: Config = {}, environment: NodeJS.Pr
   const portal = nonBlank(environment.LEPAL_PORTAL_URL)
   const portalOrigin = portal === undefined ? undefined : new URL(portal).origin
   const authServerUrl = nonBlank(config.authServerUrl)
-    ?? nonBlank(environment.LEPAL_AUTH_SERVER_URL)
     ?? nonBlank(environment.LEPAL_PACKAGED_AUTH_SERVER_URL)
     ?? portalOrigin
     ?? DEFAULT_AUTH_SERVER_URL
   const packagedFeedbackServerUrl = nonBlank(environment.LEPAL_PACKAGED_FEEDBACK_SERVER_URL)
   const feedbackServerUrl = nonBlank(config.feedbackServerUrl)
-    ?? nonBlank(environment.LEPAL_FEEDBACK_SERVER_URL)
     ?? packagedFeedbackServerUrl
     ?? (portal === undefined ? undefined : new URL('/v1/logs', portal).href)
   const packagedFeedbackServerToken = nonBlank(environment.LEPAL_PACKAGED_FEEDBACK_SERVER_TOKEN)
   const packagedTokenApplies = packagedFeedbackServerUrl !== undefined && feedbackServerUrl === packagedFeedbackServerUrl
   const feedbackServerToken = nonBlank(config.feedbackServerToken)
-    ?? nonBlank(environment.LEPAL_FEEDBACK_SERVER_TOKEN)
     ?? (packagedTokenApplies ? packagedFeedbackServerToken : undefined)
   let pluginIndexUrls: string[]
   if (config.pluginIndexUrls !== undefined) {
     pluginIndexUrls = [...config.pluginIndexUrls]
   } else {
-    const rawIndexes = nonBlank(environment.LEPAL_PLUGIN_INDEX_URLS) ?? nonBlank(environment.LEPAL_PACKAGED_PLUGIN_INDEX_URLS)
+    const rawIndexes = nonBlank(environment.LEPAL_PACKAGED_PLUGIN_INDEX_URLS)
     if (rawIndexes !== undefined) {
       const parsed: unknown = JSON.parse(rawIndexes)
       if (!Array.isArray(parsed)) throw new Error('lepal-services: plugin index URLs must be a JSON array of strings')
