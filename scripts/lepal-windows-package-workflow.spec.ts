@@ -16,7 +16,7 @@ it('dispatches the LePal portal and optional update release ID inputs', () => {
   const configure = workflow.jobs.package.steps.find(step => step.name === 'Configure LePal package settings')!
   expect(configure.env).toMatchObject({
     LEPAL_PORTAL_URL: '${{ inputs.lepal_portal_url }}',
-    LEPAL_UPDATE_RELEASE_ID: '${{ inputs.lepal_update_release_id || vars.LEPAL_UPDATE_RELEASE_ID }}',
+    LEPAL_UPDATE_RELEASE_ID: '${{ inputs.lepal_update_release_id || secrets.LEPAL_UPDATE_RELEASE_ID }}',
   })
   expect(configure.run).toContain('lepal_update_release_id must contain 32 lowercase hexadecimal characters')
   expect(configure.run).toContain('DOWNLOAD_TEST_RELEASE_ID=${releaseId}')

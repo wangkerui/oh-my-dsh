@@ -51,10 +51,9 @@ export function readPackagedLePalPortal(runtimeDir: string): LePalPortalDefaults
 }
 
 /**
- * Install packaged LePal portal defaults as the lowest-precedence service configuration.
- * Explicit `LEPAL_AUTH_SERVER_URL`, `LEPAL_FEEDBACK_SERVER_URL`, `LEPAL_FEEDBACK_SERVER_TOKEN`,
- * and `LEPAL_PLUGIN_INDEX_URLS` values, including values loaded from `.env` layers, keep priority:
- * these packaged defaults use separate internal variables that the Web configuration reads as fallbacks.
+ * Install packaged LePal portal defaults as the built-in service configuration.
+ * The runtime `lepal-services` row in `cordis.patch.yml` overrides these values;
+ * the packaged defaults use separate internal variables that the Web configuration reads as fallbacks.
  * @param runtimeDir Runtime directory whose enclosing application archive may carry embedded defaults.
  * @param environment Process environment to update in place; existing internal variables are preserved.
  * @returns Nothing. Unpackaged runtimes and builds without embedded defaults are unchanged.

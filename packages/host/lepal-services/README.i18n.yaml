@@ -1,0 +1,34 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/host/lepal-services/README.md
+/:
+  en: 293e88edeb7bc970
+  zh: 6914fc03c3c4f2c2
+/deepseek-ai-dsh-lepal-services:
+  en: d8e49bb6f029e452
+  zh: 395239d3c468941e
+/deepseek-ai-dsh-lepal-services/summary:
+  en: 0195b6a82ea99426
+  zh: 272541d991a7f95d
+/deepseek-ai-dsh-lepal-services/table-of-contents:
+  en: 76368b6b1da79c80
+  zh: b4a2a0e132e8ddf8
+/deepseek-ai-dsh-lepal-services/use-this-package:
+  en: 2489d8aa80fd301a
+  zh: e566e26661a5b25b
+/deepseek-ai-dsh-lepal-services/understand-the-implementation:
+  en: 14297521fde85ef9
+  zh: 724607681f139579
+/deepseek-ai-dsh-lepal-services/model-experience:
+  en: f953a0927150f0f3
+  zh: e6ce826dacec68f7
+/deepseek-ai-dsh-lepal-services/model-experience/kv-cache-effect:
+  en: dda49f753416f3c3
+  zh: 78a118bf1e1e1a11
+/deepseek-ai-dsh-lepal-services/known-limitations-and-deferred-work:
+  en: c19aa1812e84ded1
+  zh: 678b2380c1e9e4a8
+/deepseek-ai-dsh-lepal-services/known-limitations-and-deferred-work/dev-note:
+  en: f22ade27fb225387
+  zh: bf3c569f707faa15

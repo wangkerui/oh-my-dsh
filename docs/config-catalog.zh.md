@@ -588,6 +588,13 @@ export interface ConnectionConfig {
   trustedHosts?: string[]
   /** Maximum buffered JSON body for every `/api` request. Default: 300 MiB. */
   maxRequestBodyBytes?: number
+  /**
+   * Exact anonymous GET paths that may receive a cross-site top-level browser
+   * navigation, such as an OAuth authorization callback. The route must still
+   * validate its own unguessable state; this does not exempt /api or other
+   * routes from the cross-site fence. A malformed path fails plugin load.
+   */
+  crossOriginCallbackPaths?: string[]
 }
 
 /** Timing for generation readiness and automatic reconnection, and whether browser network reports pause it. */
@@ -2952,6 +2959,28 @@ export interface Config {
 export type ReminderLanguage = typeof REMINDER_LANGUAGES[number]
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-latest-reminder -->
+
+<!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-lepal-services -->
+<a id="deepseek-aidsh-lepal-services"></a>
+
+## `@deepseek-ai/dsh-lepal-services`
+
+- `source`: [`packages/host/lepal-services/src/index.ts:18`](../packages/host/lepal-services/src/index.ts)
+
+```ts config-catalog
+/** Runtime overrides set by the `lepal-services` row in a profile or home `cordis.patch.yml`. */
+export interface Config {
+  /** Auth server origin overriding the packaged and portal-derived default. */
+  authServerUrl?: string
+  /** Full feedback collector URL overriding the packaged and portal-derived default. */
+  feedbackServerUrl?: string
+  /** Feedback Bearer token overriding the packaged default. */
+  feedbackServerToken?: string
+  /** Plugin index URLs overriding the packaged and portal-derived defaults. */
+  pluginIndexUrls?: string[]
+}
+```
+<!-- END GENERATED config-catalog:@deepseek-ai/dsh-lepal-services -->
 
 <!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-linear -->
 <a id="deepseek-aidsh-linear"></a>

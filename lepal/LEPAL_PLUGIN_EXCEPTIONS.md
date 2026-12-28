@@ -24,7 +24,7 @@ LePal 的「连接器」标签页隐藏官方连接器目录，但保留功能�
 
 ## 内置内部插件索引
 
-`plugin-market-bundle` 在 `packages/experimental/plugin-market-bundle/cordis.patch.yml` 中为 `plugin-market` 行按统一前置域名派生内置索引源：`<LEPAL_PORTAL_URL>/private/index.json`（LePal 官方插件）与 `<LEPAL_PORTAL_URL>/public/index.json`（公共插件），详见 [统一前置服务器域名](LEPAL_PORTAL.md)。打包把这两个 URL 写入制品的 `dshLePalPortal.pluginIndexUrls`，运行时通过 `LEPAL_PACKAGED_PLUGIN_INDEX_URLS` 回退提供，因此源码中没有实际索引域名或占位地址。源码直接运行时默认不配置任何索引；显式 `LEPAL_PLUGIN_INDEX_URLS`（JSON 字符串数组）可覆盖内置默认值。索引列表仍是 profile 设置，因此用户保存的索引源会覆盖组合包默认值。
+`plugin-market-bundle` 在 `packages/experimental/plugin-market-bundle/cordis.patch.yml` 中读取 `lepalServices.pluginIndexUrls` 作为 `plugin-market` 行的索引源。该服务由 `packages/bundle/web-app/cordis.patch.yml` 挂载的 `lepal-services` 行提供，默认按统一前置域名派生：`<LEPAL_PORTAL_URL>/private/index.json`（LePal 官方插件）与 `<LEPAL_PORTAL_URL>/public/index.json`（公共插件），详见 [统一前置服务器域名](LEPAL_PORTAL.md)。打包把这两个 URL 写入制品的 `dshLePalPortal.pluginIndexUrls`，运行时通过 `LEPAL_PACKAGED_PLUGIN_INDEX_URLS` 回退提供，因此源码中没有实际索引域名或占位地址。源码直接运行时默认不配置任何索引；在 `cordis.patch.yml` 的 `lepal-services` 行设置 `pluginIndexUrls` 可覆盖内置默认值，逐服务运行时环境变量不再读取。索引列表仍是 profile 设置，因此用户保存的索引源会覆盖组合包默认值。
 
 ## 验证
 

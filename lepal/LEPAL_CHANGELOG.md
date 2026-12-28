@@ -6,11 +6,17 @@
 
 发布日期：未发布 　基线：DeepSeek Harness `0.3.0-rc.1`
 
+### 运行时服务地址覆盖（新）
+
+- 在 profile 或 home 的 `cordis.patch.yml` 中修改 `lepal-services` 行，即可按 `authServerUrl`、`feedbackServerUrl`、`feedbackServerToken`、`pluginIndexUrls` 覆盖打包内置或 `LEPAL_PORTAL_URL` 派生的认证、反馈与插件索引地址，无需重新打包；只需填写要覆盖的字段。详见 [运行时覆盖](LEPAL_PORTAL.md#运行时覆盖cordispatchyml)。
+- 运行时不再读取 `LEPAL_AUTH_SERVER_URL`、`LEPAL_FEEDBACK_SERVER_URL`、`LEPAL_FEEDBACK_SERVER_TOKEN`、`LEPAL_PLUGIN_INDEX_URLS` 等逐服务环境变量：运行时覆盖统一走 `lepal-services` 行，打包内置值仍是默认值，源码/开发环境只用 `LEPAL_PORTAL_URL` 派生；打包期 `LEPAL_FEEDBACK_SERVER_TOKEN` 仍用于内置反馈 token。
+- 运行时覆盖反馈 URL 会同时启用显式提交时的反馈上传，`DSH_TELEMETRY_DISABLED` 仍是强制关闭开关；覆盖反馈 URL 时，打包内置的反馈 token 不会发送到新收集端，应通过 `feedbackServerToken` 提供新凭据。更新 feed 与强制更新策略仍由打包元数据管理。
+
 ### 统一前置服务器域名（新）
 
 - 打包时只填写一个 `LEPAL_PORTAL_URL`（LePal 统一前置服务器 origin），即可按规则派生并内置认证服务、会话反馈 `/v1/logs`、官方与公共插件索引，以及默认 test 更新 feed 和强制更新策略；无需再分别填写更新、认证或因域名而异的服务地址。详见 [统一前置服务器域名](LEPAL_PORTAL.md)。
-- GitHub Actions 的 `lepal-windows-package` 工作流可填写 `lepal_portal_url`；该域名写入本次打包配置并内置到制品，安装后无需用户设置环境变量即可生效。`auto_update` 默认启用门户默认 test 更新配置，可关闭更新但保留其余门户服务；可选 `lepal_update_release_id` 输入（留空回退 `LEPAL_UPDATE_RELEASE_ID` 仓库变量）可指定门户使用的 test release ID。
-- 打包支持可选 `LEPAL_FEEDBACK_SERVER_TOKEN` 与仓库环境 secret 同名配置嵌入反馈上报凭据；显式的 `LEPAL_AUTH_SERVER_URL`、`LEPAL_FEEDBACK_SERVER_URL`、`LEPAL_FEEDBACK_SERVER_TOKEN` 与 `LEPAL_PLUGIN_INDEX_URLS` 仍覆盖内置默认值。源码不包含实际域名。
+- GitHub Actions 的 `lepal-windows-package` 工作流可填写 `lepal_portal_url`；该域名写入本次打包配置并内置到制品，安装后无需用户设置环境变量即可生效。`auto_update` 默认启用门户默认 test 更新配置，可关闭更新但保留其余门户服务；可选 `lepal_update_release_id` 输入（留空回退仓库环境 secret `LEPAL_UPDATE_RELEASE_ID`）可指定门户使用的 test release ID。
+- 打包支持可选 `LEPAL_FEEDBACK_SERVER_TOKEN` 与仓库环境 secret 同名配置嵌入反馈上报凭据；运行时逐项覆盖统一通过 `cordis.patch.yml` 的 `lepal-services` 行。源码不包含实际域名。
 
 ### 压缩触发阈值按上下文窗口缩放（修复）
 
@@ -26,13 +32,13 @@
 
 - 侧边栏底部原来分开的“意见反馈”和“登录”合并为一个账号菜单，与“设置”一起收在同一个入口里：已登录时入口显示登录者，菜单提供“设置”“意见反馈”和“退出登录”；未登录时入口显示“登录”。点击“登录”打开 LePal 自有账号对话框；桌面应用通过系统默认浏览器登录自建 `lepal-auth-server`，登录完成后本地界面自动更新。
 - 支持在认证服务上自助注册、保持浏览器会话、刷新与撤销令牌；LePal 本地保存账号授权，浏览器界面不接触密码或令牌。
-- 认证服务地址通过 `LEPAL_AUTH_SERVER_URL` 配置，默认连接本机 `http://127.0.0.1:4400`；模型供应商配置保持独立。
-- `LEPAL_AUTH_SERVER_URL` 的 `issuer` 校验接受 HTTP(S) 源，不再要求非回环地址必须使用 HTTPS；仍拒绝带凭据、路径、查询或片段的地址。
+- 认证服务地址由打包的 `LEPAL_PORTAL_URL` 派生，运行时通过 `cordis.patch.yml` 的 `lepal-services.authServerUrl` 覆盖，本地开发默认回退 `http://127.0.0.1:8080`；模型供应商配置保持独立。
+- `issuer` 校验接受 HTTP(S) 源，不再要求非回环地址必须使用 HTTPS；仍拒绝带凭据、路径、查询或片段的地址。
 - 启动页的“未登录时”选项改为判断 LePal 是否已登录；认证状态不可用时仍显示启动页。
 
 ### 会话反馈接入自有服务（新）
 
-- 设置 `LEPAL_FEEDBACK_SERVER_URL` 后，显式提交的会话反馈及对应规范会话前缀可上传到自建的 `lepal-feedback-server`（OTLP/HTTP 收集端）；`LEPAL_FEEDBACK_SERVER_TOKEN` 可携带 Bearer 凭据。
+- 配置收集端后（打包时由 `LEPAL_PORTAL_URL` 派生或运行时通过 `cordis.patch.yml` 的 `lepal-services.feedbackServerUrl` 覆盖），显式提交的会话反馈及对应规范会话前缀可上传到自建的 `lepal-feedback-server`（OTLP/HTTP 收集端）；`lepal-services.feedbackServerToken` 或打包期 `LEPAL_FEEDBACK_SERVER_TOKEN` 可携带 Bearer 凭据。
 - 已登录 LePal 时，反馈上传的 OTel Resource `user.id` 使用 LePal 账号 `id`；未登录或授权无效时回退匿名用户 id，登录与退出后的后续反馈会自动切换。
 - 默认仍关闭；`DSH_TELEMETRY_DISABLED` 仍可强制关闭，产品分析不由该配置启用。
 

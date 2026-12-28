@@ -19,26 +19,25 @@
     personaPrefix: >-
       You are a coding agent powered by the {{model}} model.
 
-# LePal ships with upstream session telemetry disabled. An explicit
-# LEPAL_FEEDBACK_SERVER_URL opts into FEEDBACK_ONLY uploads to that collector;
-# LEPAL_FEEDBACK_SERVER_TOKEN adds its bearer credential. Packaged Desktop
-# builds embed the portal-derived collector URL and optional token as fallbacks
-# in LEPAL_PACKAGED_* variables; explicit values still win. Source runs can set
-# only LEPAL_PORTAL_URL and derive <origin>/v1/logs. An unset or blank URL keeps
-# the mode DISABLED. The launcher still honors any non-empty DSH_TELEMETRY_DISABLED
+# LePal service addresses come from the patchable `lepal-services` row below.
+# Its defaults resolve explicit environment overrides, packaged Desktop
+# LEPAL_PACKAGED_* metadata, and source-run LEPAL_PORTAL_URL derivation. An
+# explicit URL enables FEEDBACK_ONLY feedback uploads; an unset URL keeps the
+# mode DISABLED. The launcher still honors any non-empty DSH_TELEMETRY_DISABLED
 # as a hard opt-out.
 - id: session-telemetry-otel
+  inject: [lepalServices]
   config:
-    mode: !!js "process.env.LEPAL_FEEDBACK_SERVER_URL?.trim() || process.env.LEPAL_PACKAGED_FEEDBACK_SERVER_URL?.trim() || process.env.LEPAL_PORTAL_URL?.trim() ? 'FEEDBACK_ONLY' : 'DISABLED'"
+    mode: !!js "ctx.get('lepalServices').feedbackServerUrl ? 'FEEDBACK_ONLY' : 'DISABLED'"
     # Report feedback under the signed-in LePal account when a valid grant exists.
     accountUserIdCredentialKey: 'lepal-auth/account'
     shutdownTimeoutMillis: 5000
     maxRequestBytes: 4000000
     exporter:
-      url: !!js "(() => { const own = process.env.LEPAL_FEEDBACK_SERVER_URL?.trim() || process.env.LEPAL_PACKAGED_FEEDBACK_SERVER_URL?.trim(); if (own) return own; const portal = process.env.LEPAL_PORTAL_URL?.trim(); return portal ? new URL('/v1/logs', portal).href : '' })()"
+      url: !!js "ctx.get('lepalServices').feedbackServerUrl ?? ''"
       compression: gzip
       timeoutMillis: 5000
-      headers: !!js "(() => { const token = process.env.LEPAL_FEEDBACK_SERVER_TOKEN?.trim() || process.env.LEPAL_PACKAGED_FEEDBACK_SERVER_TOKEN?.trim(); return token ? { authorization: 'Bearer ' + token } : {} })()"
+      headers: !!js "(() => { const token = ctx.get('lepalServices').feedbackServerToken; return token ? { authorization: 'Bearer ' + token } : {} })()"
     processor:
       scheduledDelayMillis: 1000
       maxQueueSize: 2048
@@ -75,6 +74,13 @@
 # LePal disables both upstream analytics rows by default. They stay in the
 # composition, with their code and settings, for a future LePal-owned collector.
 - insert:
+    # LePal client service addresses. Patch this row in a profile or home
+    # cordis.patch.yml to replace auth, feedback, or plugin-index defaults at
+    # runtime. Only fields you set are replaced; omitted fields keep their
+    # environment, packaged, portal-derived, or local-development defaults.
+    - id: lepal-services
+      name: '@deepseek-ai/dsh-lepal-services'
+
     - id: desktop-product-telemetry
       name: '@deepseek-ai/dsh-host-product-telemetry-otel'
       disabled: true
@@ -491,8 +497,9 @@
     # tokens to the browser UI.
     - id: ui-lepal-auth
       name: '@deepseek-ai/dsh-client-ui-lepal-auth'
+      inject: [lepalServices]
       config:
-        issuer: !!js "(() => { const own = process.env.LEPAL_AUTH_SERVER_URL?.trim() || process.env.LEPAL_PACKAGED_AUTH_SERVER_URL?.trim(); if (own) return own; const portal = process.env.LEPAL_PORTAL_URL?.trim(); return portal ? new URL(portal).origin : 'http://127.0.0.1:8080' })()"
+        issuer: !!js ctx.get('lepalServices').authServerUrl
 
     # WeKnora knowledge-base tools from the external package. The shipped
     # configuration layer reads the environment; a profile patch overrides the
