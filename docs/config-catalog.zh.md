@@ -2978,6 +2978,11 @@ export interface Config {
   feedbackServerToken?: string
   /** Plugin index URLs overriding the packaged and portal-derived defaults. */
   pluginIndexUrls?: string[]
+  /**
+   * Update server origin consumed by Desktop's Electron updater and mandatory-update policy.
+   * The packaged release prefix, target directory, and channel path are preserved.
+   */
+  updateServerUrl?: string
 }
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-lepal-services -->

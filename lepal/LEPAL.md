@@ -37,7 +37,7 @@ LePal 读作 /ˈlə pæl/（LUH-pal）。启动页主标题内联展示该音标
 
 上游 DeepSeek 账号路由和账号 UI 仍保留在源码中，但在 LePal Web 与 Desktop 组合中禁用。稍后在设置 → 模型中配置 provider。现有凭证和账号实现保留，避免上游合并时需要处理已删除模块。
 
-自动更新默认关闭：本地未签名打包默认不携带更新源、更新通道或强制更新策略，也不暴露 Web 更新设置；平台发布文件显式设置 `DSH_DESKTOP_UPDATES_DISABLED=0` 时除外。发布负责人可以在打包时选择一个 LePal 统一前置服务器 `LEPAL_PORTAL_URL`，由它派生并内置更新 feed、强制更新策略以及认证、反馈和插件索引地址，详见 [统一前置服务器域名](LEPAL_PORTAL.md)。仍可显式配置 test 部署和 LePal 自有 HTTP(S) origin 来覆盖派生值，支持未签名的 Windows 与 macOS 包。未签名 Windows 包使用共享 NSIS 更新器；未签名 macOS 包使用 ZIP 替换更新器，因为 Squirrel.Mac 要求稳定的代码签名要求；签名包使用共享 Electron 更新器。production 部署和上游 DeepSeek 的 origin 会被拒绝。
+自动更新默认关闭：本地未签名打包默认不携带更新源、更新通道或强制更新策略，也不暴露 Web 更新设置；平台发布文件显式设置 `DSH_DESKTOP_UPDATES_DISABLED=0` 时除外。发布负责人可以在打包时选择一个 LePal 统一前置服务器 `LEPAL_PORTAL_URL`，由它派生并内置更新 feed、强制更新策略以及认证、反馈和插件索引地址，详见 [统一前置服务器域名](LEPAL_PORTAL.md)。仍可显式配置 test 部署和 LePal 自有 HTTP(S) origin 来覆盖派生值，支持未签名的 Windows 与 macOS 包。已打包且启用更新的 Desktop 应用可在 profile/home `cordis.patch.yml` 的 `lepal-services` 行设置 `updateServerUrl` 在运行时改指更新服务器（同时覆盖 feed 与强制更新策略 origin），保留打包的 release ID、目标平台路径与渠道。未签名 Windows 包使用共享 NSIS 更新器；未签名 macOS 包使用 ZIP 替换更新器，因为 Squirrel.Mac 要求稳定的代码签名要求；签名包使用共享 Electron 更新器。production 部署和上游 DeepSeek 的 origin 会被拒绝。
 
 ## P1 产品身份
 

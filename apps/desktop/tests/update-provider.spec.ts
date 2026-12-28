@@ -134,4 +134,51 @@ describe('desktop feed metadata headers', () => {
       'x-client-device-id': 'device-uuid-1',
     })
   })
+
+  it('uses a runtime feed URL override with the same packaged feed path and headers', async () => {
+    const captured: RequestOptions[] = []
+    const executor = {
+      request: vi.fn(async (options: RequestOptions) => {
+        captured.push(options)
+        return 'version: 0.2.3-rc.2\nfiles:\n  - url: app.zip\n    sha512: ZmFrZQ==\n    size: 4\n'
+      }),
+    } as object as ElectronHttpExecutor
+    const metadata: DesktopFeedMetadata = {
+      configVersion: '1',
+      channel: 'stable',
+      channelSource: 'default',
+      clientVersion: '0.2.3-rc.1.20261126.1',
+      bundledDshVersion: '0.2.3-rc.1',
+      platform: 'darwin',
+      arch: 'arm64',
+    }
+    const updater = {
+      channel: 'stable',
+      isAddNoCacheQuery: true,
+      app: { whenReady: async () => {} },
+      clientPromise: null as Promise<DesktopUpdateProvider> | null,
+      get configOnDisk() {
+        return { value: Promise.resolve({ provider: 'generic' as const, url: 'https://updates.example.com/feeds/mac-arm64/' }) }
+      },
+      stagingUserIdPromise: { value: Promise.resolve('device-uuid-1') },
+      createProviderRuntimeOptions: () => ({ isUseMultipleRangeRequest: true, platform: 'darwin' as const, executor }),
+      async getUpdateInfoAndProvider() {
+        const provider = await this.clientPromise
+        if (provider === null) throw new Error('missing provider')
+        return { info: await provider.getLatestVersion(), provider }
+      },
+    }
+    installDesktopUpdateProvider(
+      updater as object as AppUpdater,
+      () => metadata,
+      () => 'https://runtime-updates.example.com/feeds/mac-arm64/',
+    )
+    await updater.getUpdateInfoAndProvider()
+    expect(captured[0]?.hostname).toBe('runtime-updates.example.com')
+    expect(captured[0]?.path).toMatch(/^\/feeds\/mac-arm64\/stable-mac\.yml\?/u)
+    expect(captured[0]?.headers).toMatchObject({
+      'x-client-update-channel': 'stable',
+      'x-client-device-id': 'device-uuid-1',
+    })
+  })
 })

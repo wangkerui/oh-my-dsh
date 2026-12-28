@@ -24,6 +24,11 @@ export interface Config {
   feedbackServerToken?: string
   /** Plugin index URLs overriding the packaged and portal-derived defaults. */
   pluginIndexUrls?: string[]
+  /**
+   * Update server origin consumed by Desktop's Electron updater and mandatory-update policy.
+   * The packaged release prefix, target directory, and channel path are preserved.
+   */
+  updateServerUrl?: string
 }
 
 /** Validated runtime override fields for {@link LePalServicesProvider}. */
@@ -32,6 +37,7 @@ export const Config: z<Config> = z.object({
   feedbackServerUrl: z.string(),
   feedbackServerToken: z.string(),
   pluginIndexUrls: z.array(z.string()),
+  updateServerUrl: z.string(),
 })
 
 declare module '@deepseek-ai/cordis' {
