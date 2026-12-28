@@ -13,6 +13,7 @@ import type { WebRoute } from '@deepseek-ai/dsh-host-webserver'
 import type { HostConnectionHandle } from '@deepseek-ai/dsh-client-connection'
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-agent-default-model'
+import type {} from '@deepseek-ai/dsh-client-ui-lepal-auth'
 import type { ReasoningEffortId } from '@deepseek-ai/dsh-llm'
 import { MAX_SKILL_BUNDLE_BYTES } from './bundle-limits.ts'
 import { normalizeAiCategory } from './category-catalog.ts'
@@ -52,6 +53,7 @@ import {
   type SkillDraftInput,
 } from './create-generate.ts'
 import { digestSkillAt, SkillReviewStates, type SkillReviewRecord } from './reviews.ts'
+import { SkillMarketError, SkillMarketPortal } from './marketplace.ts'
 import {
   BUNDLED_SKILL_RANK,
   type SkillCandidate,
@@ -87,6 +89,11 @@ const CLAWPARTNER_LIST_PATH = '/api/lepal-skill-explorer/clawpartner/list'
 const CLAWPARTNER_READ_PATH = '/api/lepal-skill-explorer/clawpartner/read'
 const CLAWPARTNER_REVIEW_START_PATH = '/api/lepal-skill-explorer/clawpartner/review/start'
 const CLAWPARTNER_SKIP_PATH = '/api/lepal-skill-explorer/clawpartner/skip'
+const MARKET_LIST_PATH = '/api/lepal-skill-explorer/market/catalog'
+const MARKET_DETAIL_PATH = '/api/lepal-skill-explorer/market/detail'
+const MARKET_SUBSCRIBE_PATH = '/api/lepal-skill-explorer/market/subscribe'
+const MARKET_DOWNLOAD_PATH = '/api/lepal-skill-explorer/market/download'
+const MARKET_SHARE_PATH = '/api/lepal-skill-explorer/market/share'
 const SKILL_BODY_URL = new URL('../skills/skill-creator/SKILL.md', import.meta.url)
 const MAX_REQUEST_BODY_BYTES = MAX_SKILL_BUNDLE_BYTES * 3 / 2
 const RESOURCE_BASE = {
@@ -184,6 +191,59 @@ function admitted(connection: HostConnectionHandle, req: IncomingMessage, res: S
   if (!('rejection' in admission)) return true
   res.writeHead(admission.rejection).end()
   return false
+}
+
+interface MarketAccess {
+  readonly issuer: string
+  readonly accessToken: string
+}
+
+/** Require the local LePal account and call the marketplace with its access grant. */
+async function withMarketAccess<T>(
+  ctx: Context,
+  portal: SkillMarketPortal,
+  action: (portal: SkillMarketPortal, access: MarketAccess) => Promise<T>,
+): Promise<T> {
+  const service = ctx.get('lepalAuth')
+  if (service === undefined) {
+    throw new SkillMarketError(401, 'LEPAL_LOGIN_REQUIRED', 'Sign in to use the skill marketplace.')
+  }
+  let grant
+  try {
+    grant = await service.getAccessGrant()
+  } catch (error) {
+    const code = typeof error === 'object' && error !== null && 'code' in error ? error.code : undefined
+    if (code === 'LEPAL_AUTH_REFRESH_UNAVAILABLE') {
+      throw new SkillMarketError(401, 'LEPAL_LOGIN_REQUIRED', 'Your LePal sign-in could not be refreshed. Sign in again.')
+    }
+    throw error
+  }
+  if (grant === undefined) {
+    throw new SkillMarketError(401, 'LEPAL_LOGIN_REQUIRED', 'Sign in to use the skill marketplace.')
+  }
+  try {
+    return await action(portal, grant)
+  } catch (error) {
+    if (error instanceof SkillMarketError && error.status === 401) {
+      throw new SkillMarketError(401, 'LEPAL_LOGIN_REQUIRED', error.message)
+    }
+    throw error
+  }
+}
+
+/** Write a marketplace or Explorer validation failure with its HTTP status. */
+function marketFailure(res: ServerResponse, error: unknown): void {
+  if (error instanceof SkillMarketError) {
+    json(res, error.status, { error: error.message, code: error.code })
+    return
+  }
+  const status = typeof error === 'object' && error !== null && 'status' in error && typeof error.status === 'number'
+    ? error.status
+    : 400
+  const code = typeof error === 'object' && error !== null && 'code' in error && typeof error.code === 'string'
+    ? error.code
+    : 'SKILL_MARKET_ERROR'
+  json(res, status, { error: error instanceof Error ? error.message : 'skill marketplace request failed', code })
 }
 
 
@@ -461,6 +521,7 @@ function routes(
   reviewStates: SkillReviewStates,
   createService: SkillCreateService,
   reviewTtlMs: number,
+  marketPortal: SkillMarketPortal,
 ): WebRoute[] {
   const originalInstructions = new Map<string, { readonly bytes: Uint8Array; readonly timer: NodeJS.Timeout }>()
   const discardOriginalInstructions = (id: string): void => {
@@ -486,6 +547,126 @@ function routes(
     originalInstructions.clear()
   }, 'lepal-skill-explorer: original instruction snapshots')
   return [
+    {
+      kind: 'exact',
+      path: MARKET_LIST_PATH,
+      handler: async (req, res) => {
+        if (!admitted(ctx.connection, req, res)) return
+        if (req.method !== 'GET') { res.writeHead(405).end(); return }
+        try {
+          json(res, 200, await withMarketAccess(ctx, marketPortal, (portal, access) =>
+            portal.list(access.issuer, access.accessToken)))
+        } catch (error) { marketFailure(res, error) }
+      },
+    },
+    {
+      kind: 'exact',
+      path: MARKET_DETAIL_PATH,
+      handler: async (req, res) => {
+        if (!admitted(ctx.connection, req, res)) return
+        if (req.method !== 'GET') { res.writeHead(405).end(); return }
+        try {
+          const name = new URL(req.url ?? '/', 'http://127.0.0.1').searchParams.get('name')
+          if (name === null || name === '') {
+            json(res, 400, { error: 'name is required' })
+            return
+          }
+          json(res, 200, await withMarketAccess(ctx, marketPortal, (portal, access) =>
+            portal.detail(access.issuer, access.accessToken, name)))
+        } catch (error) { marketFailure(res, error) }
+      },
+    },
+    {
+      kind: 'exact',
+      path: MARKET_SUBSCRIBE_PATH,
+      handler: async (req, res) => {
+        if (!admitted(ctx.connection, req, res)) return
+        if (req.method !== 'POST') { res.writeHead(405).end(); return }
+        try {
+          const body = await jsonBody(req)
+          const name = requiredField(body, 'name')
+          const subscribed = body.subscribed
+          if (typeof subscribed !== 'boolean') throw new SkillFileError('subscribed is required')
+          json(res, 200, {
+            ok: true,
+            ...await withMarketAccess(ctx, marketPortal, (portal, access) =>
+              portal.subscribe(access.issuer, access.accessToken, name, subscribed)),
+          })
+        } catch (error) { marketFailure(res, error) }
+      },
+    },
+    {
+      kind: 'exact',
+      path: MARKET_DOWNLOAD_PATH,
+      handler: async (req, res) => {
+        if (!admitted(ctx.connection, req, res)) return
+        if (req.method !== 'GET') { res.writeHead(405).end(); return }
+        try {
+          const url = new URL(req.url ?? '/', 'http://127.0.0.1')
+          const name = url.searchParams.get('name')
+          const version = url.searchParams.get('version')
+          if (name === null || version === null) {
+            json(res, 400, { error: 'name and version are required' })
+            return
+          }
+          const archive = await withMarketAccess(ctx, marketPortal, (portal, access) =>
+            portal.download(access.issuer, access.accessToken, name, version))
+          res.writeHead(200, {
+            'content-type': 'application/zip',
+            'content-length': String(archive.byteLength),
+            'cache-control': 'no-store',
+          })
+          res.end(Buffer.from(archive))
+        } catch (error) { marketFailure(res, error) }
+      },
+    },
+    {
+      kind: 'exact',
+      path: MARKET_SHARE_PATH,
+      handler: async (req, res) => {
+        if (!admitted(ctx.connection, req, res)) return
+        if (req.method !== 'POST') { res.writeHead(405).end(); return }
+        try {
+          const body = await jsonBody(req)
+          const name = requiredField(body, 'name')
+          const path = requiredField(body, 'path')
+          const version = requiredField(body, 'version')
+          const title = stringField(body, 'title', true)
+          const description = stringField(body, 'description', true)
+          const changelog = stringField(body, 'changelog', true)
+          const requestedCwd = bodyWorkspace(ctx, body)
+          const cwd = await trustedSkill(ctx, name, path, requestedCwd)
+          const workdir = cwd ?? process.cwd()
+          const target = assertWritableSkillPath({ cwd: workdir, path })
+          const review = (await reviewStates.read())[resolve(target)]
+          if (review === undefined
+            || review.status !== 'approved'
+            || (review.verdict !== 'allow' && review.verdict !== 'allow-with-warnings')) {
+            throw new SkillMarketError(
+              409,
+              'SKILL_REVIEW_REQUIRED',
+              'Only skills whose AI review passed or passed with warnings can be shared.',
+            )
+          }
+          if (await digestSkillAt(target) !== review.digest) {
+            throw new SkillMarketError(
+              409,
+              'SKILL_REVIEW_STALE',
+              'The skill changed since its last review. Review it again before sharing.',
+            )
+          }
+          const archive = await exportSkillArchive({ name, path: target })
+          const result = await withMarketAccess(ctx, marketPortal, (portal, access) =>
+            portal.share(access.issuer, access.accessToken, archive, {
+              version,
+              ...(title === undefined ? {} : { title }),
+              ...(description === undefined ? {} : { description }),
+              ...(changelog === undefined ? {} : { changelog }),
+            }))
+          json(res, 200, { ok: true, ...result })
+        } catch (error) { marketFailure(res, error) }
+      },
+    },
     {
       kind: 'exact',
       path: EXPORT_PATH,
@@ -1149,6 +1330,10 @@ export interface Config {
   createMaxOutputTokens: number
   /** Maximum bytes in one generated SKILL.md body. */
   createMaxContentBytes: number
+  /** Deadline for one skill marketplace JSON request. */
+  marketRequestTimeoutMs: number
+  /** Deadline for one skill marketplace archive download or share upload. */
+  marketTransferTimeoutMs: number
   /** Optional provider override; requires model. */
   provider?: string
   /** Optional model override; requires provider. */
@@ -1169,6 +1354,8 @@ export const Config = z.object({
   createMaxInputBytes: z.number().step(1).min(1).default(32 * 1024),
   createMaxOutputTokens: z.number().step(1).min(1).default(4_096),
   createMaxContentBytes: z.number().step(1).min(1).default(256 * 1024),
+  marketRequestTimeoutMs: z.number().step(1).min(1).max(120_000).default(15_000),
+  marketTransferTimeoutMs: z.number().step(1).min(1).max(600_000).default(120_000),
   provider: z.string(),
   model: z.string(),
 })
@@ -1263,8 +1450,12 @@ export function apply(ctx: Context, config: Config): void {
   })
   ctx.effect(() => () => { importReviews.dispose() }, 'lepal-skill-explorer: import reviews')
   ctx.effect(() => () => { createService.dispose() }, 'lepal-skill-explorer: create generations')
+  const marketPortal = new SkillMarketPortal({
+    requestTimeoutMs: config.marketRequestTimeoutMs,
+    transferTimeoutMs: config.marketTransferTimeoutMs,
+  })
   ctx.inject(['webServer', 'connection', 'connection.authentication'], (scope) => {
-    for (const route of routes(scope, categories, importReviews, reviewStates, createService, config.reviewTtlMs)) {
+    for (const route of routes(scope, categories, importReviews, reviewStates, createService, config.reviewTtlMs, marketPortal)) {
       scope.effect(() => scope.webServer.register(route), `lepal-skill-explorer: ${route.path}`)
     }
   })

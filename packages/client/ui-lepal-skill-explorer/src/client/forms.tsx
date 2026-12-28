@@ -52,7 +52,7 @@ interface ImportProps {
 }
 
 /** The project skill directory for the selected Workspace. */
-function projectSkillRoot(workspace: WorkspaceItem | undefined): string {
+export function projectSkillRoot(workspace: WorkspaceItem | undefined): string {
   return workspace === undefined ? '' : `${workspace.projectRoot.replace(/[\\/]$/u, '')}/.dsh/skills`
 }
 
@@ -109,7 +109,7 @@ export function WizardSteps({ label, steps, current, onSelect }: {
 }
 
 /** The common form heading, back action, and stepper. */
-export function GuidedFormHeading({ t, title, intro, guideLabel, steps, current, onSelect, onCancel, backDisabled }: {
+export function GuidedFormHeading({ t, title, intro, guideLabel, steps, current, onSelect, onCancel, backDisabled, backLabel }: {
   readonly t: Translate
   readonly title: string
   readonly intro: string
@@ -119,10 +119,11 @@ export function GuidedFormHeading({ t, title, intro, guideLabel, steps, current,
   readonly onSelect: (step: number) => void
   readonly onCancel: () => void
   readonly backDisabled?: boolean | undefined
+  readonly backLabel?: string | undefined
 }) {
   return <div className={css.formHeading}>
     <Button size="sm" variant="ghost" className={css.backButton} disabled={backDisabled}
-      icon={<IconChevronLeftOutlineRegular size={14} />} onClick={onCancel}>{t('panel.back')}</Button>
+      icon={<IconChevronLeftOutlineRegular size={14} />} onClick={onCancel}>{backLabel ?? t('panel.back')}</Button>
     <h3 className={css.formTitle}>{title}</h3>
     <p className={css.formIntro}>{intro}</p>
     <WizardSteps label={guideLabel} steps={steps} current={current} onSelect={onSelect} />
@@ -216,7 +217,7 @@ const REVIEW_FILE_ROWS = 200
 const REVIEW_POLL_MS = 250
 
 /** Shared review job state, polling, classification choices, and cleanup. */
-function useReviewTask(t: Translate) {
+export function useReviewTask(t: Translate) {
   const [review, setReview] = useState<ImportReviewSnapshot>()
   const [reviewError, setReviewError] = useState('')
   const [categoryValues, setCategoryValues] = useState<Record<string, string>>({})
@@ -289,7 +290,7 @@ function useReviewTask(t: Translate) {
 }
 
 /** Whether every reviewed candidate can be enabled after saving. */
-function reviewAllApproved(review: ImportReviewSnapshot | undefined): boolean {
+export function reviewAllApproved(review: ImportReviewSnapshot | undefined): boolean {
   return review?.status === 'completed'
     && review.candidates.length === review.total
     && review.candidates.every(candidate =>
@@ -1159,7 +1160,7 @@ export function ReviewCandidateItem({ t, candidate, categories, selected, disabl
 }
 
 /** Shared final review step for create, edit, and import. */
-function ReviewStep({ t, review, reviewError, starting, busy, skipConfirm, action, details,
+export function ReviewStep({ t, review, reviewError, starting, busy, skipConfirm, action, details,
   categoryValues, onCategory, onRetry, onSkip }: {
   readonly t: Translate
   readonly review: ImportReviewSnapshot | undefined

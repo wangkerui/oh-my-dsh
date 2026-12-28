@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-This package turns the LePal sidebar footer into one account menu. The trigger shows the signed-in account name; the menu opens Settings, the configured feedback form, and sign-in or sign-out. Sign-in opens the LePal authentication service in the system browser, receives the one-time authorization code on a loopback callback, exchanges it with PKCE on the local Host, and stores the resulting grant through the credentials service. The browser UI receives only safe account state. The shipped LePal compositions mount it as a built-in plugin.
+This package turns the LePal sidebar footer into one account menu. The trigger shows the signed-in account name; the menu opens Settings, the configured feedback form, and sign-in or sign-out. Sign-in opens the LePal authentication service in the system browser, receives the one-time authorization code on a loopback callback, exchanges it with PKCE on the local Host, and stores the resulting grant through the credentials service. The browser UI receives only safe account state. The Host also exposes the in-process `ctx.lepalAuth` service so bundled Host plugins can read the current access grant without receiving refresh tokens. The shipped LePal compositions mount it as a built-in plugin.
 
 ## Table of Contents
 
@@ -51,7 +51,7 @@ The browser half registers the `lepalAuth` dictionaries and the `settings.launch
 
 The Host registers authenticated `GET /lepal-auth/api/state` and `POST /lepal-auth/api/start`, `/cancel`, and `/logout` routes plus the anonymous exact callback `/lepal-auth/callback`. `start` creates a random state and PKCE verifier, derives the S256 challenge, and returns only the authorize URL, attempt id, phase, and expiry. The callback validates the state in constant time, consumes the single live attempt, exchanges the authorization code with the verifier at `/oauth/token`, reads `/oauth/userinfo`, and stores the grant under credential key `lepal-auth/account`. The callback HTML is a static localized completion page with no credential material.
 
-The stored grant contains the access token, refresh token, expiry times, issuer, and display identity. These fields never appear in the route state. `getState()` refreshes an access token shortly before expiry, coalesces concurrent refresh calls so the rotating refresh token is presented once, and clears the local grant when the service rejects it. Transient refresh failures keep the grant for a later retry. Sign-out removes the local grant even if remote revocation is unreachable. The issuer is revalidated against the stored grant; a grant from another auth server is discarded.
+The stored grant contains the access token, refresh token, expiry times, issuer, and display identity. These fields never appear in the route state. `getState()` refreshes an access token shortly before expiry, coalesces concurrent refresh calls so the rotating refresh token is presented once, and clears the local grant when the service rejects it. Transient refresh failures keep the grant for a later retry. Sign-out removes the local grant even if remote revocation is unreachable. The issuer is revalidated against the stored grant; a grant from another auth server is discarded. `LePalAuthService.getAccessGrant()` returns the issuer, access token, expiry, and safe user identity to another Host plugin through the shared refresher; it returns `undefined` when signed out and reports `LEPAL_AUTH_REFRESH_UNAVAILABLE` when a still-valid grant cannot be refreshed.
 
 </details>
 

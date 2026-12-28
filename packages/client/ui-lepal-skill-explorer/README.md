@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-This package owns the LePal Skill Explorer host half, the bundled skills it ships, and the browser panel. It registers `skill-creator` and `skill-reviewer` through `ctx.skills`, serves grouped metadata, guarded file operations, and review tasks over authenticated routes, and mounts a card library with skill-creator-guided creation, editing, reviewed local import, and reviewed ClawPartner batch import in LePal Web and Desktop.
+This package owns the LePal Skill Explorer host half, the bundled skills it ships, and the browser panel. It registers `skill-creator` and `skill-reviewer` through `ctx.skills`, serves grouped metadata, guarded file operations, and review tasks over authenticated routes, and mounts a card library with skill-creator-guided creation, editing, reviewed local import, reviewed ClawPartner batch import, and the LePal skill marketplace in LePal Web and Desktop.
 
 ## Table of Contents
 
@@ -25,7 +25,9 @@ This package owns the LePal Skill Explorer host half, the bundled skills it ship
 <a id="use-this-package"></a>
 ## Use this package
 
-The shipped LePal compositions mount this package. It requires no configuration, but local and ClawPartner import review use the current default model.
+The shipped LePal compositions mount this package. It requires no configuration, but local, marketplace, and ClawPartner import review use the current default model.
+
+The Skill marketplace action lists published skills from the configured LePal portal service, shows their versions and release notes, toggles subscriptions, and installs a selected version through the same destination, optional AI review, confirmation, and result wizard as local import. Browsing, subscribing, installing, and sharing require the local LePal account; signed-out pages show a browser sign-in gate instead of marketplace data. Local skill cards expose Share only when the stored AI review is approved with verdict `allow` or `allow-with-warnings`, and the Host re-checks that verdict and the current content digest before uploading. Sharing publishes the skill or a new immutable SemVer version.
 
 ### When to choose it
 
@@ -33,7 +35,7 @@ Choose it when a LePal build should expose the bundled `skill-creator` skill and
 
 ### Minimal configuration
 
-The package has no required configuration fields. Review limits, create-generation limits, and an optional explicit model route can be set in `cordis.yml`: `reviewTimeoutMs`, `reviewTtlMs`, `maxCandidates`, `maxReviewFiles`, `maxReviewBytes`, `maxFileBytes`, `maxOutputTokens`, `createTimeoutMs`, `createTtlMs`, `createMaxInputBytes`, `createMaxOutputTokens`, `createMaxContentBytes`, `provider`, and `model`. `provider` and `model` are supplied together; omission uses `agentDefaultModel`.
+The package has no required configuration fields. Review limits, create-generation limits, marketplace request deadlines, and an optional explicit model route can be set in `cordis.yml`: `reviewTimeoutMs`, `reviewTtlMs`, `maxCandidates`, `maxReviewFiles`, `maxReviewBytes`, `maxFileBytes`, `maxOutputTokens`, `createTimeoutMs`, `createTtlMs`, `createMaxInputBytes`, `createMaxOutputTokens`, `createMaxContentBytes`, `marketRequestTimeoutMs` (default `15000`), `marketTransferTimeoutMs` (default `120000`), `provider`, and `model`. `provider` and `model` are supplied together; omission uses `agentDefaultModel`.
 
 -----
 
@@ -44,6 +46,8 @@ The package has no required configuration fields. Review limits, create-generati
 <summary>Implementation internals — click to expand</summary>
 
 The host half registers a `SkillProvider` at `BUNDLED_SKILL_RANK`. It reads the bundled `skill-creator` and `skill-reviewer` instructions, removes the YAML frontmatter, and exposes both definitions. The file and its Apache-2.0 license and NOTICE are shipped under `skills/`. Exact Web routes list, read, preview, create, update, enable, classify, export, trash, import, and review local and ClawPartner imports; every route passes through Connection admission, and writes re-resolve the scanned path. Zip import is the default; the directory picker is packed into the same archive in the browser. The ClawPartner page lists directory bundles and flat Markdown skills from `~/.pal/workspaces/default/skills`, previews one candidate's instruction body and bounded file list, and imports the selected batch. Only skills installed in ClawPartnerDesktop appear in this page; ClawPartner skill marketplace downloads can use local import or be installed in ClawPartnerDesktop first. Every candidate is revalidated on the Host before preview, review, or import and uses the same bounded archive pipeline, with outcomes retained per candidate. A selected ClawPartner batch is merged into one Host-owned source; the final review step reviews that source, and the reviewed-import route consumes the retained snapshot.
+
+Marketplace routes are `GET /api/lepal-skill-explorer/market/catalog`, `GET /api/lepal-skill-explorer/market/detail`, `POST /api/lepal-skill-explorer/market/subscribe`, `GET /api/lepal-skill-explorer/market/download`, and `POST /api/lepal-skill-explorer/market/share`. They read the current access grant through `ctx.lepalAuth.getAccessGrant()` and call the sibling LePal portal's `/portal-api/skills*` API with the OAuth Bearer token; a missing, expired, or rejected grant returns `LEPAL_LOGIN_REQUIRED`. The browser never receives the token. Download bytes are handed to the same import-review, reviewed-commit, and skipped-import routes as a local zip. Share resolves the writable local path, requires a tracked `approved` review with `allow` or `allow-with-warnings` and a matching content digest, exports the bounded archive, and publishes it with the requested SemVer version and optional title and changelog.
 
 A local or ClawPartner import chooses its destination before the optional final review step. Before the model call, the Host runs deterministic checks over every file in the candidate: credential files, executable or macro-enabled payloads, nested archives, secrets, dangerous command patterns, dynamic execution, and scriptable SVG assets. High-risk local findings end the review without a model call. Otherwise the Host parses the source and sends `SKILL.md` and each file with local findings to the default model in separate single-file requests within the configured limits, together with the bundled `skill-reviewer` instructions; files that pass local checks are not sent. It asks for a verdict, findings, residual risk, and a built-in catalog category. The Host merges per-file verdicts and findings and keeps the category from the `SKILL.md` request. A `SKILL.md` that cannot fit the AI review limits blocks the review as needing human review, and flagged text files omitted by review limits retain their local findings with a coverage finding. Review findings carry a local or AI source and a rule summary, and the running review reports the current file and check type on one line plus reviewed skill and AI-file counts. The browser polls task status, can cancel or manually skip the task, and imports only the reviewed source after explicit confirmation. A passing review (`allow` or `allow-with-warnings`) automatically enables the skill; a `block`, `needs-human-review`, model-error, or skipped review is still importable but the Host forces the skill disabled. The pending source and model output are retained in memory only until the task's TTL expires; the resulting per-skill review status and content digest are durable.
 

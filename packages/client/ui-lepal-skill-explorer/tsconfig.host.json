@@ -17,6 +17,7 @@
     "src/create-generate.ts",
     "src/import-review.ts",
     "src/local-review.ts",
+    "src/marketplace.ts",
     "src/reviews.ts"
   ],
   "references": [
@@ -26,6 +27,7 @@
     { "path": "../../llm/llm" },
     { "path": "../../host/webserver" },
     { "path": "../connection/tsconfig.host.json" },
+    { "path": "../ui-lepal-auth/tsconfig.host.json" },
     { "path": "../../skill/skill" },
     { "path": "../../../vendor/schemastery" }
   ]

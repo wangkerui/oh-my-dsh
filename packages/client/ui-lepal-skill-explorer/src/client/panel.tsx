@@ -3,6 +3,7 @@ import { useCallback, useState } from 'react'
 import {
   Button,
   IconFolderOpenOutlineRegular,
+  IconGlobeOutlineRegular,
   IconPlusOutlineRegular,
   IconUploadOutlineRegular,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
@@ -11,12 +12,15 @@ import { categoryChoices, OFFICE_CATEGORY, UNCLASSIFIED_CATEGORY } from './categ
 import { ClawPartnerImportTab } from './ClawPartnerImportTab.tsx'
 import type { WriteResult } from './feedback.tsx'
 import { CreateTab, EditTab, ImportTab } from './forms.tsx'
+import { MarketInstallTab, type MarketInstallTarget } from './MarketInstallTab.tsx'
+import { ShareSkillDialog } from './ShareSkillDialog.tsx'
+import { SkillMarketTab } from './SkillMarketTab.tsx'
 import { SkillsTab } from './SkillsTab.tsx'
 import type { SkillExplorerKey } from './locales.ts'
 import css from './panel.module.css'
 
 type Translate = (key: SkillExplorerKey) => string
-type Page = 'skills' | 'create' | 'import' | 'clawpartner' | 'edit'
+type Page = 'skills' | 'create' | 'import' | 'clawpartner' | 'market' | 'marketInstall' | 'edit'
 
 /** Full panel: the card library, guided forms, and the ClawPartner preview. */
 export function SkillExplorerPanel({ t }: { t: Translate }) {
@@ -31,6 +35,8 @@ export function SkillExplorerPanel({ t }: { t: Translate }) {
   const [categories, setCategories] = useState<readonly string[]>([OFFICE_CATEGORY, UNCLASSIFIED_CATEGORY])
   const [notice, setNotice] = useState<WriteResult>()
   const [refreshKey, setRefreshKey] = useState(0)
+  const [installing, setInstalling] = useState<MarketInstallTarget>()
+  const [sharing, setSharing] = useState<{ readonly skill: SkillEntry; readonly cwd?: string | undefined }>()
 
   const loaded = useCallback((list: SkillList): void => {
     setWorkspaces(list.workspaces)
@@ -62,12 +68,28 @@ export function SkillExplorerPanel({ t }: { t: Translate }) {
   const closeEditor = done
   const saved = useCallback((result: WriteResult): void => {
     setNotice(result)
+    setInstalling(undefined)
     done()
   }, [done])
   const dismissNotice = useCallback((): void => { setNotice(undefined) }, [])
   const ignoreWorkspace = useCallback((): void => {}, [])
   const openImport = useCallback((): void => { setNotice(undefined); setPage('import') }, [])
   const openClawPartner = useCallback((): void => { setNotice(undefined); setPage('clawpartner') }, [])
+  const openMarket = useCallback((): void => { setNotice(undefined); setPage('market') }, [])
+  const installFromMarket = useCallback((target: MarketInstallTarget): void => {
+    setNotice(undefined)
+    setInstalling(target)
+    setPage('marketInstall')
+  }, [])
+  const backToMarket = useCallback((): void => {
+    setInstalling(undefined)
+    setPage('market')
+  }, [])
+  const shareSkill = useCallback((skill: SkillEntry, skillCwd?: string): void => {
+    setNotice(undefined)
+    setSharing({ skill, ...(skillCwd === undefined ? {} : { cwd: skillCwd }) })
+  }, [])
+  const closeShare = useCallback((): void => { setSharing(undefined) }, [])
   const openCreate = useCallback((): void => { setNotice(undefined); setPage('create') }, [])
 
   return <div className={css.panel} data-dsh-plugin="lepal-skill-explorer">
@@ -81,6 +103,8 @@ export function SkillExplorerPanel({ t }: { t: Translate }) {
           onClick={openImport}>{t('action.importLocal')}</Button>
         <Button variant="outline" icon={<IconFolderOpenOutlineRegular size={14} />}
           onClick={openClawPartner}>{t('action.importClawPartner')}</Button>
+        <Button variant="outline" icon={<IconGlobeOutlineRegular size={14} />}
+          onClick={openMarket}>{t('action.market')}</Button>
         <Button variant="primary" icon={<IconPlusOutlineRegular size={14} />}
           onClick={openCreate}>{t('action.create')}</Button>
       </div> : null}
@@ -90,7 +114,7 @@ export function SkillExplorerPanel({ t }: { t: Translate }) {
       {loadingEdit ? <div className={css.loadingOverlay} role="status">{t('panel.loading')}</div> : null}
       <div className={css.tabPanel} hidden={page !== 'skills'}>
         <SkillsTab t={t} cwd={workspace === 'all' ? undefined : workspace} all={workspace === 'all'} workspaces={workspaces}
-          onEdit={openEditor} onWorkspace={setWorkspace} onLoaded={loaded}
+          onEdit={openEditor} onShare={shareSkill} onWorkspace={setWorkspace} onLoaded={loaded}
           notice={notice} onDismissNotice={dismissNotice} refreshKey={refreshKey} />
       </div>
       <div className={css.tabPanel} hidden={page !== 'create'}>
@@ -107,10 +131,22 @@ export function SkillExplorerPanel({ t }: { t: Translate }) {
           workspaces={workspaces} userRoot={userRoot} onWorkspace={workspace === 'all' ? ignoreWorkspace : setWorkspace}
           onSaved={saved} onCancel={closeEditor} />
       </div>
+      <div className={css.tabPanel} hidden={page !== 'market'}>
+        <SkillMarketTab t={t} active={page === 'market'} onInstall={installFromMarket} />
+      </div>
+      <div className={css.tabPanel} hidden={page !== 'marketInstall'}>
+        {installing === undefined ? null : <MarketInstallTab key={`${installing.name}@${installing.version}`} t={t}
+          target={installing} cwd={workspace === 'all' ? workspaces[0]?.path : workspace}
+          workspaces={workspaces} userRoot={userRoot}
+          onWorkspace={workspace === 'all' ? ignoreWorkspace : setWorkspace}
+          onSaved={saved} onCancel={backToMarket} />}
+      </div>
       {editing === undefined ? null : <div className={css.tabPanel} hidden={page !== 'edit'}>
         <EditTab key={editing.path} t={t} skill={editing} {...(editCwd === undefined ? {} : { cwd: editCwd })}
           onSaved={saved} onCancel={closeEditor} />
       </div>}
+      {sharing === undefined ? null : <ShareSkillDialog key={`${sharing.cwd ?? ''}:${sharing.skill.name}`} t={t}
+        skill={sharing.skill} {...(sharing.cwd === undefined ? {} : { cwd: sharing.cwd })} onClose={closeShare} />}
     </div>
   </div>
 }

@@ -14,6 +14,7 @@ import {
   type AuthGrant,
   type AuthState,
   type AuthUser,
+  type LePalAccessGrant,
   type TokenResponse,
 } from './contract.ts'
 import { LePalAuthRouteError } from './errors.ts'
@@ -373,6 +374,40 @@ export class LePalAuthHost {
       else if (outcome.kind === 'reread') grant = await this.readGrant()
     }
     return this.snapshot(grant)
+  }
+
+  /**
+   * Return the current access grant to another Host plugin without exposing
+   * refresh tokens or PKCE secrets. Refreshes through the same serialized
+   * refresher as {@link getState} shortly before expiry.
+   * @returns access token, expiry, issuer, and safe user, or undefined when signed out.
+   * @throws {LePalAuthRouteError} code `LEPAL_AUTH_REFRESH_UNAVAILABLE` when the auth server cannot refresh a still-valid grant.
+   */
+  async getAccessGrant(): Promise<LePalAccessGrant | undefined> {
+    let grant = await this.readGrant()
+    if (grant === undefined) return undefined
+    if (this.now() >= grant.accessExpiresAt - REFRESH_SKEW_MS) {
+      const outcome = await this.ensureFresh(grant)
+      if (outcome.kind === 'signed-out') return undefined
+      if (outcome.kind === 'grant') {
+        grant = outcome.grant
+      } else if (outcome.kind === 'reread') {
+        grant = await this.readGrant()
+        if (grant === undefined) return undefined
+      } else {
+        throw new LePalAuthRouteError(
+          'The LePal authorization could not be refreshed.',
+          'LEPAL_AUTH_REFRESH_UNAVAILABLE',
+          503,
+        )
+      }
+    }
+    return {
+      accessToken: grant.accessToken,
+      issuer: grant.issuer,
+      expiresAt: grant.accessExpiresAt,
+      user: grant.user,
+    }
   }
 
   private clearTimer(attempt: PendingAttempt): void {

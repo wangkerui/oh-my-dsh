@@ -414,4 +414,73 @@ describe('LePalAuthHost token lifetime and sign-out', () => {
   it('supports the simplified client id constant through the shared credential key', () => {
     expect(String(KEY)).toBe('lepal-auth/account')
   })
+
+  it('returns the current access grant to in-process Host consumers without the refresh token', async () => {
+    const { host } = createHarness({ initial: { kind: 'grant', payload: storedGrant() } })
+    const grant = await host.getAccessGrant()
+    expect(grant).toEqual({
+      accessToken: 'stored-access-token',
+      issuer: ISSUER,
+      expiresAt: NOW + 3_600_000,
+      user: { id: 'user-1', username: 'lin.xiao', displayName: 'Lin Xiao' },
+    })
+    expect(JSON.stringify(grant)).not.toContain('refresh')
+  })
+
+  it('returns undefined from getAccessGrant when signed out', async () => {
+    const { host } = createHarness()
+    expect(await host.getAccessGrant()).toBeUndefined()
+  })
+
+  it('shares one refresh between concurrent getAccessGrant and getState calls', async () => {
+    let release: ((response: Response) => void) | undefined
+    const gate = new Promise<Response>((resolveGate) => { release = resolveGate })
+    const { host, credentials, fetchImpl } = createHarness({
+      initial: { kind: 'grant', payload: storedGrant({ accessExpiresAt: NOW + 1_000 }) },
+      handler: (url) => {
+        expect(url.pathname).toBe('/oauth/token')
+        return gate
+      },
+    })
+    const grantPromise = host.getAccessGrant()
+    const statePromise = host.getState()
+    await vi.waitFor(() => { expect(fetchImpl).toHaveBeenCalledTimes(1) })
+    release?.(json(tokenPayload('access-2', 'refresh-2')))
+    const [grant, state] = await Promise.all([grantPromise, statePromise])
+    expect(state.signedIn).toBe(true)
+    expect(grant?.accessToken).toBe('access-2')
+    expect(JSON.stringify(grant)).not.toContain('refresh-2')
+    expect(fetchImpl).toHaveBeenCalledTimes(1)
+    const current = credentials.current()
+    if (current?.kind !== 'grant') throw new Error('missing refreshed grant')
+    expect(current.payload).toMatchObject({ accessToken: 'access-2', refreshToken: 'refresh-2' })
+  })
+
+  it('distinguishes refresh rejection from a transient auth-server failure', async () => {
+    const rejected = createHarness({
+      initial: { kind: 'grant', payload: storedGrant({ accessExpiresAt: NOW - 1 }) },
+      handler: () => json({ error: 'invalid_grant' }, 400),
+    })
+    expect(await rejected.host.getAccessGrant()).toBeUndefined()
+    expect(rejected.credentials.current()).toBeUndefined()
+
+    const unavailable = createHarness({
+      initial: { kind: 'grant', payload: storedGrant({ accessExpiresAt: NOW - 1 }) },
+      handler: () => { throw new TypeError('offline') },
+    })
+    await expect(unavailable.host.getAccessGrant()).rejects.toMatchObject({
+      code: 'LEPAL_AUTH_REFRESH_UNAVAILABLE',
+      status: 503,
+    })
+    expect(unavailable.credentials.current()?.kind).toBe('grant')
+  })
+
+  it('stops returning a grant after logout', async () => {
+    const { host } = createHarness({
+      initial: { kind: 'grant', payload: storedGrant() },
+      handler: () => json({ ok: true }),
+    })
+    await host.logout()
+    expect(await host.getAccessGrant()).toBeUndefined()
+  })
 })
