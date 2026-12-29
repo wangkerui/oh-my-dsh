@@ -94,7 +94,9 @@ it('requires login before loading the marketplace', async () => {
   await screen.findByText('list.empty')
   fireEvent.click(screen.getByRole('button', { name: 'action.market' }))
   await screen.findByText('market.signIn.title')
-  await screen.findByRole('button', { name: 'market.signIn.button' })
+  expect(screen.getByText('market.signIn.description')).toBeTruthy()
+  expect(screen.queryByRole('button', { name: 'market.signIn.button' })).toBeNull()
+  await screen.findByRole('button', { name: 'market.signIn.retry' })
   expect(fetch.mock.calls.some(([input]) => input.includes('/market/catalog'))).toBe(false)
 })
 
@@ -144,6 +146,7 @@ it('lists marketplace skills, toggles a subscription, and installs through the s
   const card = screen.getAllByText('Weekly report').map(element => element.closest('article')).find(element => element !== null)
   if (card === null) throw new Error('market card missing')
   if (card === undefined) throw new Error('market card missing')
+  expect(screen.queryByText('Lin Xiao')).toBeNull()
 
   fireEvent.click(within(card).getByRole('button', { name: 'market.subscribe' }))
   await waitFor(() => {
@@ -155,7 +158,14 @@ it('lists marketplace skills, toggles a subscription, and installs through the s
   expect(JSON.parse(subscribeBody)).toEqual({ name: 'weekly-report', subscribed: true })
   await waitFor(() => { expect(within(card).getByRole('button', { name: 'market.unsubscribe' })).toBeTruthy() })
 
-  fireEvent.click(within(card).getByRole('button', { name: 'market.install' }))
+  fireEvent.click(screen.getByRole('button', { name: 'market.backToList' }))
+  await screen.findByRole('button', { name: 'action.create' })
+  fireEvent.click(screen.getByRole('button', { name: 'action.market' }))
+  await waitFor(() => { expect(screen.getAllByText('Weekly report').length).toBeGreaterThan(0) })
+  const reopenedCard = screen.getAllByText('Weekly report').map(element => element.closest('article')).find(element => element !== null)
+  if (reopenedCard === null || reopenedCard === undefined) throw new Error('market card missing after return')
+
+  fireEvent.click(within(reopenedCard).getByRole('button', { name: 'market.install' }))
   await screen.findByText('market.installTitle')
   await waitFor(() => { expect(screen.getByText('weekly-report@1.1.0')).toBeTruthy() })
   fireEvent.click(screen.getByRole('button', { name: 'form.next' }))

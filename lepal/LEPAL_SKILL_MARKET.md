@@ -4,13 +4,13 @@
 
 ## 登录要求
 
-浏览、订阅、安装和分享都要求本地 LePal 已登录。浏览器端的技能市场页面在加载任何技能市场数据前读取 `/lepal-auth/api/state`，未登录时显示登录门禁，并用现有浏览器登录流程发起授权。Host 端通过 `ctx.lepalAuth.getAccessGrant()` 读取当前 OAuth access token（由 `ui-lepal-auth` 暴露，只存在于 Host 进程，不返回浏览器），再以 `Authorization: Bearer <access_token>` 调用 `lepal-server`。未登录、令牌缺失或失效时 Host 返回 `401 LEPAL_LOGIN_REQUIRED`。
+浏览、订阅、安装和分享都要求本地 LePal 已登录。浏览器端的技能市场页面在加载任何技能市场数据前读取 `/lepal-auth/api/state`；未登录时只提示通过左下角账号菜单登录并定时刷新登录状态，不提供额外的浏览器登录按钮。Host 端通过 `ctx.lepalAuth.getAccessGrant()` 读取当前 OAuth access token（由 `ui-lepal-auth` 暴露，只存在于 Host 进程，不返回浏览器），再以 `Authorization: Bearer <access_token>` 调用 `lepal-server`。未登录、令牌缺失或失效时 Host 返回 `401 LEPAL_LOGIN_REQUIRED`。
 
 `lepal-server` 的 `/portal-api/skills` 及子路径同时接受浏览器 Cookie 会话和 OAuth Bearer 令牌。Bearer 令牌通过内嵌认证服务的 `/oauth/userinfo` 校验，按返回用户的角色复用与网页相同的技能市场权限；其他 `/portal-api/*` 路由仍不接受 Bearer。Cookie 写操作继续要求 `X-Portal-CSRF`，Bearer 写操作不需要该头。
 
 ## 浏览、订阅与安装
 
-技能市场页面显示已发布技能列表、汇总统计、发布者、最新版本、订阅数和下载数，支持搜索以及按最近更新、订阅最多、下载最多排序。选择技能后可查看版本历史、各版本更新说明、文件数和大小，并可切换订阅状态（`POST`/`DELETE /portal-api/skills/<name>/subscribe`）。
+技能市场页面以卡片式网格展示已发布技能、发布者、最新版本、订阅数和下载数，顶部显示汇总统计并可返回技能列表；支持搜索以及按最近更新、订阅最多、下载最多排序。页面不重复展示当前登录用户身份。点击卡片或“版本记录”可查看版本历史、各版本更新说明、文件数和大小，并可切换订阅状态（`POST`/`DELETE /portal-api/skills/<name>/subscribe`）。
 
 安装最新版本或指定历史版本时，Host 从 `/portal-api/skills/<name>/versions/<version>/download` 下载并校验归档大小，客户端随后进入与本地导入一致的引导流程：选择全局或工作区保存位置、可选的 AI 评审与分类、未通过评审时的确认/跳过、最终结果与自动启用状态。安装复用现有的 `import/review/start`、`import/review/commit` 和 `import/review/skip` 路由，不创建另一套评审或写入逻辑；同名技能仍然跳过且不覆盖。
 

@@ -2,6 +2,7 @@
 import { useCallback, useState } from 'react'
 import {
   Button,
+  IconChevronLeftOutlineRegular,
   IconFolderOpenOutlineRegular,
   IconGlobeOutlineRegular,
   IconPlusOutlineRegular,
@@ -76,6 +77,7 @@ export function SkillExplorerPanel({ t }: { t: Translate }) {
   const openImport = useCallback((): void => { setNotice(undefined); setPage('import') }, [])
   const openClawPartner = useCallback((): void => { setNotice(undefined); setPage('clawpartner') }, [])
   const openMarket = useCallback((): void => { setNotice(undefined); setPage('market') }, [])
+  const backToSkills = useCallback((): void => { setPage('skills') }, [])
   const installFromMarket = useCallback((target: MarketInstallTarget): void => {
     setNotice(undefined)
     setInstalling(target)
@@ -107,6 +109,9 @@ export function SkillExplorerPanel({ t }: { t: Translate }) {
           onClick={openMarket}>{t('action.market')}</Button>
         <Button variant="primary" icon={<IconPlusOutlineRegular size={14} />}
           onClick={openCreate}>{t('action.create')}</Button>
+      </div> : page === 'market' ? <div className={css.panelActions}>
+        <Button variant="outline" icon={<IconChevronLeftOutlineRegular size={14} />}
+          onClick={backToSkills}>{t('market.backToList')}</Button>
       </div> : null}
     </div>
     <div className={css.panelContent}>

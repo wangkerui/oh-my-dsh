@@ -2039,42 +2039,82 @@
   margin-bottom: 10px;
 }
 
-.marketUser {
-  max-width: 180px;
+.marketGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(270px, 1fr));
+  gap: 12px;
+  align-items: stretch;
+}
+
+.marketCard {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding: 14px;
+  border: 0.5px solid var(--dsw-alias-settings-card-stroke);
+  border-radius: var(--dsw-radius-xl);
+  background: var(--dsw-alias-settings-card-fill);
+}
+
+.marketCardPreview {
+  display: flex;
+  min-width: 0;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--dsw-radius-sm);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.marketCardPreview:hover .marketCardTitle {
+  color: var(--dsw-alias-state-business-primary);
+}
+
+.marketCardHeadings {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.marketCardTitle {
+  color: var(--dsw-alias-label-primary);
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.marketCardSubtitle {
+  color: var(--dsw-alias-label-secondary);
+  font-family: var(--ds-font-family-code);
+  font-size: 11px;
+  line-height: 17px;
+  overflow-wrap: anywhere;
+}
+
+.marketCardDesc {
+  display: -webkit-box;
+  margin: 0;
   overflow: hidden;
   color: var(--dsw-alias-label-secondary);
   font-size: 12px;
-  line-height: 18px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.marketItem {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 10px 11px;
-  border-bottom: 0.5px solid var(--dsw-alias-border-l1);
-}
-
-.marketItem:last-child {
-  border-bottom: 0;
-}
-
-.marketItem[data-active] {
-  background: var(--dsw-alias-interactive-bg-hover);
-}
-
-.marketItem .candidatePreview {
-  align-items: flex-start;
-  padding: 0;
-}
-
-.marketItemTitle {
-  color: var(--dsw-alias-label-primary);
-  font-size: 13px;
   line-height: 19px;
-  font-weight: 500;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.marketCardMeta {
+  margin: 0;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 11px;
+  line-height: 16px;
   overflow-wrap: anywhere;
 }
 
@@ -2085,12 +2125,40 @@
   overflow-wrap: anywhere;
 }
 
-.marketItemFooter {
+.marketCardFooter {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 6px;
+  margin-top: auto;
+  padding-top: 4px;
+}
+
+.marketCardActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  margin-left: auto;
+}
+
+.marketDetailBar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.marketDetailCard {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 18px;
+  border: 0.5px solid var(--dsw-alias-settings-card-stroke);
+  border-radius: var(--dsw-radius-xl);
+  background: var(--dsw-alias-settings-card-fill);
 }
 
 .marketDetailActions {
@@ -2178,9 +2246,13 @@
     max-width: none;
   }
 
-  .marketItemFooter {
+  .marketCardFooter {
     flex-direction: column;
     align-items: flex-start;
+  }
+
+  .marketCardActions {
+    margin-left: 0;
   }
 
   .marketVersions li {
