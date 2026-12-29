@@ -252,8 +252,8 @@ function SkillRow({ skill, t, cwd, categories, onChanged, onEdit, onShare }: {
     })),
   ]
   const menuItems: MenuEntry[] = [
-    { id: 'export', label: t('action.export'), icon: <IconDownloadOutlineRegular size={14} /> },
     { id: 'category', label: t('list.category'), submenu: categoryItems },
+    { id: 'export', label: t('action.export'), icon: <IconDownloadOutlineRegular size={14} /> },
   ]
 
   return <article className={css.skillCard} data-dsh-part="skill-row"
@@ -275,16 +275,16 @@ function SkillRow({ skill, t, cwd, categories, onChanged, onEdit, onShare }: {
       {!skill.writable ? <Tag tone="outline">{t('list.readonly')}</Tag> : null}
       {marks.length === 0 ? null : <Tag tone="info">{marks.join(' / ')}</Tag>}
       {skill.review === undefined ? null : <Tag tone={reviewTone(skill.review)}>{reviewLabel(skill.review, t)}</Tag>}
-    </div>
-    <p className={css.skillDesc}>{skill.description}</p>
-    {detailsPinned ? <div className={css.skillDetails}>{details}</div> : null}
-    {error === '' ? null : <p className={css.banner} data-kind="error" role="alert">{error}</p>}
-    <footer className={css.cardFooter}>
       <HoverCard inline openDelayMs={200} disabled={detailsPinned} content={details} anchor={<button type="button"
         className={css.infoButton} aria-label={detailsPinned ? t('list.hideDetails') : t('list.details')}
         aria-expanded={detailsPinned} onClick={toggleDetails}>
         <IconInfoOutlineRegular size={14} />
       </button>} />
+    </div>
+    <p className={css.skillDesc}>{skill.description}</p>
+    {detailsPinned ? <div className={css.skillDetails}>{details}</div> : null}
+    {error === '' ? null : <p className={css.banner} data-kind="error" role="alert">{error}</p>}
+    <footer className={css.cardFooter}>
       {path === undefined ? null : <span className={css.skillActions}>
         {skill.writable ? <Button size="sm" variant="ghost" icon={<IconRefreshOutlineRegular size={14} />}
           disabled={busy || reviewing} onClick={onReview}>

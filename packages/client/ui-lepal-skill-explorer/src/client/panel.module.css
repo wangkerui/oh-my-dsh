@@ -374,8 +374,13 @@
 .cardTags {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 6px;
   margin-top: 12px;
+}
+
+.cardTags .infoButton {
+  margin-left: auto;
 }
 
 .skillDetails {
