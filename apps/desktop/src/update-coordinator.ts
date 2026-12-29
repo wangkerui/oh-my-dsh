@@ -60,6 +60,7 @@ export class DesktopUpdateCoordinator {
    * @param channel - Initial runtime channel; omitted test/local callers retain nightly.
    * @param discard - Clears settled library targets and platform resources before another channel is used.
    * @param feedState - Samples current settings config generation, unlock status, and bundled dsh version for feed headers.
+   * @param readUpdateFeedUrl - Optional runtime override for the generic feed base URL.
    */
   constructor(
     private readonly publish: (state: DesktopUpdateState) => DesktopUpdateState,
@@ -75,6 +76,7 @@ export class DesktopUpdateCoordinator {
       readonly unlocked: boolean
       readonly bundledDshVersion?: string
     },
+    private readonly readUpdateFeedUrl?: () => string | undefined,
   ) {
     if (updater === autoUpdater || updater instanceof MacZipUpdater) {
       // electron-updater omits this internal transport property from its public declarations.
@@ -94,7 +96,7 @@ export class DesktopUpdateCoordinator {
           clientVersion,
           bundledDshVersion: state?.bundledDshVersion ?? clientVersion,
         }
-      })
+      }, () => this.readUpdateFeedUrl?.())
     }
     this.updater.autoDownload = false
     this.updater.autoInstallOnAppQuit = false

@@ -70,7 +70,7 @@ DSH_DESKTOP_AUTO_UPDATE_ENV=test
 
 ## 运行时覆盖（cordis.patch.yml）
 
-不重新打包也可以覆盖各类服务器地址：在 profile 的 `$DSH_HOME/profiles/<profile>/cordis.patch.yml`（Desktop 默认 `~/.lepal/profiles/desktop/cordis.patch.yml`）或优先级更高的 home 级 `$DSH_HOME/cordis.patch.yml` 中修改 `lepal-services` 行。该行由 `@deepseek-ai/dsh-lepal-services` 提供，是认证、反馈与插件索引地址的统一运行时入口：
+不重新打包也可以覆盖各类服务器地址：在 profile 的 `$DSH_HOME/profiles/<profile>/cordis.patch.yml`（Desktop 默认 `~/.lepal/profiles/desktop/cordis.patch.yml`）或优先级更高的 home 级 `$DSH_HOME/cordis.patch.yml` 中修改 `lepal-services` 行。该行由 `@deepseek-ai/dsh-lepal-services` 提供，是认证、反馈、插件索引与 Desktop 更新服务器地址的统一运行时入口：
 
 ```yaml
 - id: lepal-services
@@ -81,16 +81,18 @@ DSH_DESKTOP_AUTO_UPDATE_ENV=test
     pluginIndexUrls:
       - https://plugins.example.com/private/index.json
       - https://plugins.example.com/public/index.json
+    updateServerUrl: https://updates.example.com
 ```
 
 - `authServerUrl`：浏览器可见的认证服务源（HTTP(S) origin）。
 - `feedbackServerUrl`：`FEEDBACK_ONLY` 使用的完整 OTLP/HTTP logs 端点；配置非空地址后即使没有源码 `LEPAL_PORTAL_URL` 或打包内置收集端，也会启用反馈上传。
 - `feedbackServerToken`：可选 Bearer ingest token。覆盖反馈 URL 时应同时提供它；打包内置 token 只在生效 URL 仍是打包内置端点时复用，避免把原部署凭据发送到另一个收集端。
 - `pluginIndexUrls`：按显示顺序排列的插件索引 URL；显式空数组 `[]` 会关闭内置索引但保留行配置。
+- `updateServerUrl`：Desktop Electron 更新器与强制更新策略使用的更新服务器 origin。它保留打包的 release 前缀、目标平台目录、渠道路径与 release ID，例如把 `https://old.example.com/dsh-desk/<release-id>/feeds/win-x64/` 替换为 `https://updates.example.com/dsh-desk/<release-id>/feeds/win-x64/`；同时把策略请求改到 `<updateServerUrl>/api/v0/check_client_update`，并把新 origin 加入策略页面与登录来源白名单。
 
 只需填写要覆盖的字段；未填写的字段保留其回退值。该行的字段优先级为：本次 patch 的显式字段 > 打包内置 `LEPAL_PACKAGED_*` 默认值 > `LEPAL_PORTAL_URL` 源码/开发派生值 > 本地开发默认值。`DSH_TELEMETRY_DISABLED` 仍是强制关闭开关，会覆盖任何反馈上传配置；产品分析仍保持关闭。
 
-`cordis.patch.yml` 的 patch 会整体替换目标行的 `config`。建议始终修改 `lepal-services` 行（它只包含上面四个字段），不要直接 patch `ui-lepal-auth`、`session-telemetry-otel` 或 `plugin-market` 的完整配置块。更新 feed 与强制更新策略属于打包时写入的 Electron 元数据（`app-update.yml` 和 `dshMandatoryUpdatePolicy`），不在此运行时行内。
+`cordis.patch.yml` 的 patch 会整体替换目标行的 `config`。建议始终修改 `lepal-services` 行（它只包含上面五个字段），不要直接 patch `ui-lepal-auth`、`session-telemetry-otel` 或 `plugin-market` 的完整配置块。`updateServerUrl` 由 Desktop 主进程在启动时直接读取 profile/home 的 `cordis.patch.yml` 并应用，修改后需要重启应用；它要求打包产物已经启用更新（存在 `app-update.yml`）。打包 test 策略允许不安全 HTTP 时才接受 HTTP 更新服务器，否则必须是 HTTPS origin。更新 release ID 仍来自打包配置，必须与更新服务器的 release ID 一致。Web 与 CLI profile 不使用该更新覆盖。默认的更新 feed 与强制更新策略仍由打包写入 `resources/app-update.yml` 和 manifest 的 `dshMandatoryUpdatePolicy`。
 
 ## 源码直跑
 

@@ -10,7 +10,8 @@
 
 - 在 profile 或 home 的 `cordis.patch.yml` 中修改 `lepal-services` 行，即可按 `authServerUrl`、`feedbackServerUrl`、`feedbackServerToken`、`pluginIndexUrls` 覆盖打包内置或 `LEPAL_PORTAL_URL` 派生的认证、反馈与插件索引地址，无需重新打包；只需填写要覆盖的字段。详见 [运行时覆盖](LEPAL_PORTAL.md#运行时覆盖cordispatchyml)。
 - 运行时不再读取 `LEPAL_AUTH_SERVER_URL`、`LEPAL_FEEDBACK_SERVER_URL`、`LEPAL_FEEDBACK_SERVER_TOKEN`、`LEPAL_PLUGIN_INDEX_URLS` 等逐服务环境变量：运行时覆盖统一走 `lepal-services` 行，打包内置值仍是默认值，源码/开发环境只用 `LEPAL_PORTAL_URL` 派生；打包期 `LEPAL_FEEDBACK_SERVER_TOKEN` 仍用于内置反馈 token。
-- 运行时覆盖反馈 URL 会同时启用显式提交时的反馈上传，`DSH_TELEMETRY_DISABLED` 仍是强制关闭开关；覆盖反馈 URL 时，打包内置的反馈 token 不会发送到新收集端，应通过 `feedbackServerToken` 提供新凭据。更新 feed 与强制更新策略仍由打包元数据管理。
+- 运行时覆盖反馈 URL 会同时启用显式提交时的反馈上传，`DSH_TELEMETRY_DISABLED` 仍是强制关闭开关；覆盖反馈 URL 时，打包内置的反馈 token 不会发送到新收集端，应通过 `feedbackServerToken` 提供新凭据。
+- Desktop 已打包且启用更新的构建可在 `lepal-services.updateServerUrl` 设置更新服务器 origin；它在启动时同时改指更新 feed 与强制更新策略，保留打包的 release ID、目标目录与渠道路径。HTTP 仅适用于允许不安全 HTTP 的打包 test 策略，Web/CLI profile 不使用该字段。
 
 ### 统一前置服务器域名（新）
 

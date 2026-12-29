@@ -42,8 +42,11 @@ The shipped LePal Web and Desktop composition mounts this package as `lepal-serv
 | `feedbackServerUrl` | Full OTLP/HTTP logs endpoint used in `FEEDBACK_ONLY` mode. |
 | `feedbackServerToken` | Optional Bearer token for the feedback endpoint. |
 | `pluginIndexUrls` | Ordered plugin index URLs; an explicit empty array disables built-in indexes. |
+| `updateServerUrl` | Update server origin used by Desktop's Electron updater and mandatory-update policy; its packaged release, target, and channel path is preserved. |
 
 Fields omitted from the patch keep the fallback order: packaged Desktop defaults, `LEPAL_PORTAL_URL` source/development derivation, then local-development defaults. Runtime per-service environment variables such as `LEPAL_AUTH_SERVER_URL` and `LEPAL_FEEDBACK_SERVER_URL` are intentionally not consulted. An overridden feedback URL needs its own `feedbackServerToken`; the packaged token is reused only while the packaged endpoint is still selected. `DSH_TELEMETRY_DISABLED` remains the hard telemetry opt-out.
+
+`updateServerUrl` is read by the Desktop Electron main process from the same `lepal-services` row in the profile or home `cordis.patch.yml`; it is applied at startup and also moves the mandatory-update policy origin to that server. It requires a packaged build that already enables updates; HTTP is accepted only when the packaged test policy allows insecure HTTP. The packaged release prefix, target directory, channel path, and release ID remain unchanged.
 
 -----
 
@@ -72,7 +75,7 @@ None; the package does not assemble or send provider requests.
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- The update feed and mandatory-update policy remain packaged Electron metadata; this row covers the Cordis-managed auth, feedback, and plugin-index clients only.
+- The update override applies only to packaged Desktop builds with a packaged update source; Web and CLI profiles ignore `updateServerUrl`, and changing the update release ID still requires packaging configuration.
 
 <a id="dev-note"></a>
 ### Dev Note

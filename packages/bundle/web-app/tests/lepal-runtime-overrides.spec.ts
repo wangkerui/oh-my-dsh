@@ -34,6 +34,7 @@ describe('LePal runtime service overrides through cordis.patch.yml', () => {
       feedbackServerUrl: 'https://runtime-feedback.example.com/v1/logs',
       feedbackServerToken: 'runtime-token',
       pluginIndexUrls: ['https://runtime-index.example.com/index.json'],
+      updateServerUrl: 'https://runtime-updates.example.com',
     }
     const rows = composedRows([{ id: 'lepal-services', config: runtime }])
     expect(rows.find(row => row.id === 'lepal-services')).toMatchObject({

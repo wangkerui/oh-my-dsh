@@ -116,10 +116,12 @@ export class DesktopUpdateProvider extends GenericProvider {
  * Install DesktopUpdateProvider on an AppUpdater without reading app-update.yml until an active check runs.
  * @param updater - Target AppUpdater whose httpExecutor is already configured.
  * @param readMetadata - Samples current channel, unlock source, and config generation per check.
+ * @param readUpdateFeedUrl - Optional runtime override for the generic feed base URL; undefined keeps the packaged URL.
  */
 export function installDesktopUpdateProvider(
   updater: AppUpdater,
   readMetadata: () => DesktopFeedMetadata,
+  readUpdateFeedUrl?: () => string | undefined,
 ): void {
   // electron-updater declares clientPromise and runtime option construction private on AppUpdater.
   const owner = updater as object as DesktopProviderUpdater
@@ -127,8 +129,9 @@ export function installDesktopUpdateProvider(
     if (configuration === null || configuration.provider !== 'generic' || !('url' in configuration)) {
       throw new Error(`desktop update: expected generic provider, got ${String(configuration?.provider)}`)
     }
+    const runtimeUrl = readUpdateFeedUrl?.()
     return new DesktopUpdateProvider(
-      configuration,
+      runtimeUrl === undefined ? configuration : { ...configuration, url: runtimeUrl },
       updater,
       owner.createProviderRuntimeOptions(),
       readMetadata,

@@ -24,7 +24,7 @@ LePal Desktop 和 Web composition 中的产品分析保持关闭：`desktop-prod
 
 ## 更新与账号
 
-自动更新在本地未签名默认打包中关闭；LePal 打包产物不携带上游更新 feed，也不会检查上游更新服务。发布负责人在打包时提供统一前置域名并启用 test 更新模式后，产物会内置该域名的 LePal test 更新 feed 与强制更新策略，运行时从该域名检查更新与策略。上游 DeepSeek 账号登录和账号 UI 不在 LePal composition 中挂载。
+自动更新在本地未签名默认打包中关闭；LePal 打包产物不携带上游更新 feed，也不会检查上游更新服务。发布负责人在打包时提供统一前置域名并启用 test 更新模式后，产物会内置该域名的 LePal test 更新 feed 与强制更新策略，运行时从该域名检查更新与策略。已打包且启用更新的 Desktop 应用可在 profile/home `cordis.patch.yml` 的 `lepal-services.updateServerUrl` 中把更新 feed 与强制更新策略请求改指另一个更新服务器 origin；该设置同时把新 origin 加入策略页面与登录来源白名单，更新 release ID 与路径仍来自打包配置。上游 DeepSeek 账号登录和账号 UI 不在 LePal composition 中挂载。
 
 LePal 自己的账号入口只在用户发起登录后，才访问配置的认证源。打包时设置 `LEPAL_PORTAL_URL` 后，产物内置同源认证地址；源码直跑时在 `.env` 或进程环境设置同一个 `LEPAL_PORTAL_URL` 也会派生认证地址。运行时可在 profile 或 home 的 `cordis.patch.yml` 的 `lepal-services` 行设置 `authServerUrl` 覆盖上述默认值，不再读取逐服务运行时环境变量。本地完整开发栈由 lepal-server 的 `npm run dev` 启动，统一域名为 `http://127.0.0.1:8080`；账号认证内嵌在 lepal-server 中。用户在浏览器页面输入的用户名、可选显示名称和密码只发送给这个配置的 LePal 认证服务。浏览器保存该服务的 `HttpOnly` 会话 Cookie；LePal 通过本地回环回调接收一次性授权码，使用 PKCE 换取令牌，并把访问令牌、刷新令牌、issuer、过期时间、用户名和显示名称保存到 `~/.lepal` 下的本地凭证文件。浏览器账号对话框只接收已登录身份和登录状态，密码与令牌不会进入该对话框。退出登录删除本地授权，并请求认证服务撤销整个令牌族。模型请求不会附带账号凭证，模型供应商的计费或 API Key 仍在“设置 → 模型”中单独配置。认证服务持有的账号数据由该服务的运营方控制。
 

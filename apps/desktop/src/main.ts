@@ -74,6 +74,7 @@ import { DesktopUpdateOverlays } from './update-overlay.ts'
 import { DesktopQuitConfirmation } from './quit-confirmation.ts'
 import { DesktopTray } from './tray.ts'
 import { DesktopBackgroundNotice } from './background-notice.ts'
+import { applyLePalRuntimeUpdatePolicy, readLePalRuntimeUpdateServerUrl, resolveLePalRuntimeUpdateFeedUrl } from './lepal-runtime-update.ts'
 
 let focusPrimaryWindow = (): void => {}
 let stopForRecovery = async (): Promise<void> => { await stopOperationReports() }
@@ -382,6 +383,11 @@ function createWindow(preload: string, show = false, primary = false): BrowserWi
   return window
 }
 
+function packagedPolicyInput(manifest: unknown): unknown {
+  if (typeof manifest !== 'object' || manifest === null) throw new Error('desktop policy: invalid application manifest')
+  return 'dshMandatoryUpdatePolicy' in manifest ? manifest.dshMandatoryUpdatePolicy : undefined
+}
+
 async function main(): Promise<void> {
   const desktopSettings = await readDesktopSettings(app.getPath('userData'))
   let startupPagePolicy = desktopSettings.startupPage
@@ -673,8 +679,19 @@ async function main(): Promise<void> {
   }
 
   const manifest: unknown = JSON.parse(await readFile(join(app.getAppPath(), 'package.json'), 'utf8'))
+  const developmentPolicy = app.isPackaged ? undefined : process.env.DSH_DESKTOP_MANDATORY_UPDATE_CONFIG
+  const policyInput: unknown = app.isPackaged
+    ? packagedPolicyInput(manifest)
+    : developmentPolicy === undefined ? undefined : JSON.parse(developmentPolicy) as unknown
+  const packagedPolicyConfig = resolveDesktopPolicyConfig(policyInput, !app.isPackaged)
   const updatesDisabled = typeof manifest === 'object' && manifest !== null
     && Reflect.get(manifest, 'dshDesktopUpdatesDisabled') === true
+  const runtimeUpdateServerUrl = updatesDisabled
+    ? undefined : readLePalRuntimeUpdateServerUrl(paths.profile, packagedPolicyConfig?.allowInsecureHttp ?? false)
+  const policyConfig = runtimeUpdateServerUrl === undefined
+    ? packagedPolicyConfig : applyLePalRuntimeUpdatePolicy(packagedPolicyConfig, runtimeUpdateServerUrl)
+  const runtimeUpdateFeedUrl = runtimeUpdateServerUrl === undefined
+    ? undefined : resolveLePalRuntimeUpdateFeedUrl(process.resourcesPath, runtimeUpdateServerUrl)
   desktopUpdatesDisabled = updatesDisabled
   const defaultChannel = typeof manifest === 'object' && manifest !== null
     && 'dshDesktopUpdateChannel' in manifest && manifest.dshDesktopUpdateChannel === 'develop' ? 'develop' : 'stable'
@@ -756,6 +773,7 @@ async function main(): Promise<void> {
     updateChannel,
     undefined,
     () => ({ configVersion, unlocked: channelState?.unlocked ?? false, bundledDshVersion: readBundledDshVersion() }),
+    () => runtimeUpdateFeedUrl,
   )
 
   if (initialChannel.kind === 'error') updates.suspendConfiguration(initialChannel.error.path)
@@ -1591,12 +1609,6 @@ async function main(): Promise<void> {
   })
 
   mainWindow = createMainWindow()
-  if (typeof manifest !== 'object' || manifest === null) throw new Error('desktop policy: invalid application manifest')
-  const developmentPolicy = app.isPackaged ? undefined : process.env.DSH_DESKTOP_MANDATORY_UPDATE_CONFIG
-  const policyInput: unknown = app.isPackaged
-    ? ('dshMandatoryUpdatePolicy' in manifest ? manifest.dshMandatoryUpdatePolicy : undefined)
-    : developmentPolicy === undefined ? undefined : JSON.parse(developmentPolicy) as unknown
-  const policyConfig = resolveDesktopPolicyConfig(policyInput, !app.isPackaged)
   if (policyConfig !== undefined) {
     if (policyConfig.authentication === 'feishu-test') {
       policyAuth = new DesktopPolicyTestAuth(policyConfig.origin, policyConfig.allowedAuthOrigins, locale,

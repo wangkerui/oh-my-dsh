@@ -42,8 +42,11 @@ kind: "package-reference"
 | `feedbackServerUrl` | `FEEDBACK_ONLY` 模式使用的完整 OTLP/HTTP 日志端点。 |
 | `feedbackServerToken` | 反馈端点的可选 Bearer token。 |
 | `pluginIndexUrls` | 按显示顺序排列的插件索引 URL；显式空数组会禁用内置索引。 |
+| `updateServerUrl` | 供 Desktop Electron 更新器与强制更新策略使用的更新服务器源；保留打包时的 release、目标平台与渠道路径。 |
 
 未在 patch 中填写的字段依次回退到打包内置 Desktop 默认值、`LEPAL_PORTAL_URL` 源码/开发派生值与本地开发默认值；运行时不再读取 `LEPAL_AUTH_SERVER_URL`、`LEPAL_FEEDBACK_SERVER_URL` 等逐服务环境变量。覆盖反馈 URL 时应同时提供自己的 `feedbackServerToken`；只有仍在选用打包内置端点时才会复用打包 token。`DSH_TELEMETRY_DISABLED` 仍是遥测强制关闭开关。
+
+`updateServerUrl` 由 Desktop Electron 主进程从 profile 或 home `cordis.patch.yml` 的同一个 `lepal-services` 行读取，在启动时生效，并同步把强制更新策略源站指向该服务器。它要求已打包构建本身启用了更新；只有打包 test 策略允许不安全 HTTP 时才接受 HTTP。打包的 release 前缀、目标目录、渠道路径与 release ID 保持不变。
 
 -----
 
@@ -72,7 +75,7 @@ kind: "package-reference"
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- 更新 feed 与强制更新策略仍是打包在 Electron 元数据中的配置；本行只覆盖 Cordis 管理的认证、反馈与插件索引客户端。
+- 更新地址覆盖只对包含打包更新源的 Desktop 构建生效；Web 与 CLI profile 忽略 `updateServerUrl`，修改更新 release ID 仍需打包配置。
 
 <a id="dev-note"></a>
 ### 开发备注
