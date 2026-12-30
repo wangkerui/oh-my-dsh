@@ -69,6 +69,20 @@ const publicNativePackages = new Set([
 ])
 /** Public source home recorded in maintained package manifests. */
 const publishedRepositoryUrl = 'git+https://github.com/deepseek-ai/deepseek-harness.git'
+/** Source home recorded by LePal application package manifests. */
+const lepalRepositoryUrl = 'git+https://github.com/wangkerui/le-pal.git'
+/**
+ * LePal application packages distributed inside the LePal build. They are never
+ * published to the inherited @deepseek-ai npm scope, so each stays private with
+ * the LePal source home.
+ */
+const lepalApplicationPackageDirectories = new Set([
+  'packages/client/ui-lepal-auth',
+  'packages/client/ui-lepal-brand',
+  'packages/client/ui-lepal-changelog',
+  'packages/client/ui-lepal-skill-explorer',
+  'packages/client/ui-lepal-weknora-config',
+])
 /** Packages that participate in the experimental policy. */
 const experimentalPackageDirectory = /^packages\/experimental\/[^/]+$/
 /** Private reference tool run from the repository; it publishes no files. */
@@ -234,6 +248,8 @@ const packageFileExtras: Readonly<Record<string, readonly string[]>> = {
   '@deepseek-ai/dsh-wecom': ['skills'],
   // The Tencent Meeting plugin ships its entry skill; the upstream guide it indexes is downloaded at load.
   '@deepseek-ai/dsh-tencent-meeting': ['skills'],
+  // The LePal skill explorer ships the bundled skill-authoring skills the Host registers.
+  '@deepseek-ai/dsh-client-ui-lepal-skill-explorer': ['skills'],
   // The DingTalk entry skill travels with the package; the plugin copies it beside the downloaded guides.
   '@deepseek-ai/dsh-dingtalk': ['skills'],
   '@deepseek-ai/dsh-experimental-speech-to-text-sensevoice': ['runtime/assets.json'],
@@ -556,6 +572,18 @@ export function checkWorkspaceManifest({ dir, manifest }: WorkspaceManifest): st
       || manifest.repository.url !== publishedRepositoryUrl
       || manifest.repository.directory !== expectedDirectory) {
       errors.push(`${label}: published Landlock package repository must use ${publishedRepositoryUrl} with directory ${expectedDirectory}`)
+    }
+  } else if (lepalApplicationPackageDirectories.has(dir)) {
+    if (manifest.private !== true) {
+      errors.push(`${label}: LePal application package must set "private": true`)
+    }
+    if (manifest.publishConfig !== undefined) {
+      errors.push(`${label}: LePal application package must omit publishConfig`)
+    }
+    if (manifest.repository?.type !== 'git'
+      || manifest.repository.url !== lepalRepositoryUrl
+      || manifest.repository.directory !== dir) {
+      errors.push(`${label}: LePal application package repository must use ${lepalRepositoryUrl} with directory ${dir}`)
     }
   } else if (isReleaseMemberDirectory(dir)) {
     // Release members state that they are publishable: npm refuses a private

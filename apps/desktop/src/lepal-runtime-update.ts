@@ -18,7 +18,8 @@ function applyLePalServicesPatch(
   const patch = record(candidate)
   if (patch === undefined) return config
   let current = config
-  const entries: unknown[] = [patch, ...Array.isArray(patch.insert) ? patch.insert : []]
+  const insert: readonly unknown[] = Array.isArray(patch.insert) ? patch.insert as readonly unknown[] : []
+  const entries: unknown[] = [patch, ...insert]
   for (const entry of entries) {
     const row = record(entry)
     if (row?.id !== 'lepal-services' || row.config === undefined) continue

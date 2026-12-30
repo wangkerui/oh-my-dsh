@@ -2,6 +2,7 @@
   "name": "@deepseek-ai/dsh-client-ui-lepal-changelog",
   "description": "LePal release notes as a Settings section",
   "version": "0.3.0-rc.1",
+  "private": true,
   "author": {
     "name": "LePal"
   },
@@ -23,6 +24,7 @@
       "default": "./lib/client.js"
     },
     "./src/*": "./src/*",
+    "./locale/*.json": "./locale/*.json",
     "./package.json": "./package.json"
   },
   "dsh": {
@@ -49,10 +51,11 @@
     "@deepseek-ai/dsh-client-ui-settings": "workspace:*",
     "@deepseek-ai/dsh-client-ui-slots": "workspace:*",
     "@testing-library/react": "^16.3.3",
-    "react": "^18.2.0",
-    "react-dom": "^18.2.0"
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
   },
   "files": [
+    "locale/*.json",
     "lib/index.js",
     "lib/client.js",
     "lib/types/**/*.d.ts",

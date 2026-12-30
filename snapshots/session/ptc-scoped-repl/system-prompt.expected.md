@@ -1,4 +1,4 @@
-You are an AI agent powered by DeepSeek Harness.
+You are an AI agent powered by LePal.
 
 You are a coding assistant powered by the deepseek-flash model.
 

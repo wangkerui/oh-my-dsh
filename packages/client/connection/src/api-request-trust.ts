@@ -116,6 +116,7 @@ function isBindAddressAuthority(hostUrl: URL, bindHost: string | undefined): boo
  * @param trustedHosts - non-loopback authorities this deployment serves: exact `host:port`, or port-less `host` matching any port.
  * @param bindHost - the listener's own bind IP literal, accepted on any port independently of `trustedHosts`.
  * @param protocol - listener protocol for default Host ports; HTTP when no Web carrier is mounted.
+ * @param crossOriginCallbackPaths - exact callback paths allowed for a cross-site top-level browser navigation.
  * @returns true when the Host is ours (loopback, the bind address, or trusted) and any attached browser markers are same-origin.
  */
 export function isTrustedApiRequest(
@@ -183,7 +184,11 @@ export function isCrossOriginCallbackNavigation(
     && header(headers, 'sec-fetch-dest') === 'document'
 }
 
-/** @param {string} path @returns {void} validates one configured callback path. */
+/**
+ * Validate one configured cross-origin callback path.
+ * @param path - configured callback path; it must be an absolute pathname without a query, fragment, repeated slash, or trailing slash.
+ * @returns nothing.
+ */
 export function assertCrossOriginCallbackPath(path: string): void {
   if (typeof path !== 'string' || !path.startsWith('/') || path === '/' || path.includes('?')
     || path.includes('#') || path.includes('//') || path.endsWith('/')) {

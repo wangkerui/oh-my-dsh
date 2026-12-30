@@ -26,34 +26,9 @@ declare module '@deepseek-ai/dsh-llm' {
   }
 }
 
-/** Reviewer verdict from one candidate bundle. */
-export type ImportReviewVerdict = 'allow' | 'allow-with-warnings' | 'block' | 'needs-human-review'
+import type { ImportReviewFinding, ImportReviewVerdict, ReviewedImportCandidate } from './import-types.ts'
 
-/** One actionable issue returned by skill-reviewer. */
-export interface ImportReviewFinding {
-  readonly severity: 'high' | 'medium' | 'low' | 'info'
-  readonly evidence: string
-  readonly finding: string
-  readonly impact: string
-  readonly fix: string
-  readonly source?: 'local' | 'ai'
-  readonly rule?: string
-}
-
-/** One reviewed candidate shown before import. */
-export interface ReviewedImportCandidate {
-  readonly name: string
-  readonly description: string
-  readonly whenToUse?: string
-  readonly files: readonly string[]
-  readonly verdict: ImportReviewVerdict
-  readonly summary: string
-  readonly findings: readonly ImportReviewFinding[]
-  readonly residualRisk: string
-  readonly category: string
-  readonly categorySource: 'llm' | 'other'
-  readonly reviewSource?: 'ai' | 'local'
-}
+export type { ImportReviewFinding, ImportReviewVerdict, ReviewedImportCandidate } from './import-types.ts'
 
 /** Observable lifecycle of one review task. */
 export type ImportReviewStatus = 'running' | 'completed' | 'failed' | 'cancelled'
@@ -364,6 +339,7 @@ export class ImportReviewService {
   /** @param deps - model route resolution, reviewer instructions, and validated bounds. */
   constructor(private readonly deps: ImportReviewDeps) {}
 
+  /* jscpd:ignore-start -- create and review job controllers keep the same timer/status/cancel lifecycle over their own records. */
   /**
    * Parse an import payload and start its asynchronous review.
    * @param source - original archive or browser-packed directory.
@@ -425,6 +401,7 @@ export class ImportReviewService {
     this.jobs.delete(id)
     return true
   }
+  /* jscpd:ignore-end */
 
   /**
    * Take the source and results of one completed review for import.

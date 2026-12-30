@@ -277,6 +277,22 @@ const SERVICE_ROLES: ServiceRole[] = [
     note: 'The dsh launcher supplies data-only profile locations and composition inputs; reload scheduling belongs to dsh-hmr.',
   },
   {
+    key: 'lepalServices',
+    pkg: 'lepal-services',
+    title: 'LePal service addresses',
+    mode: 'service',
+    consumers: ['session-telemetry-otel', 'client-ui-lepal-auth', 'experimental-plugin-market-bundle'],
+    note: 'Resolves the auth, feedback, plugin-index, and update addresses from its patchable row, packaged defaults, and the portal origin.',
+  },
+  {
+    key: 'lepalAuth',
+    pkg: 'client-ui-lepal-auth',
+    title: 'Current LePal authorization',
+    mode: 'service',
+    consumers: ['client-ui-lepal-skill-explorer'],
+    note: 'Issues the current user access grant from the single shared refresher and announces authorization changes without exposing tokens.',
+  },
+  {
     key: 'connection',
     pkg: 'client-connection',
     title: 'Authenticated browser transport',

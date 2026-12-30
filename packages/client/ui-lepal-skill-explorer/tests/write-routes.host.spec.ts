@@ -1,5 +1,5 @@
 /** Write routes enforce admitted requests, fresh scan paths, and non-destructive imports. */
-import type { IncomingMessage, ServerResponse } from 'node:http'
+import type { IncomingMessage } from 'node:http'
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -13,7 +13,12 @@ import { digestSkillAt, SkillReviewStates } from '../src/reviews.ts'
 
 interface CapturedRoute {
   path: string
-  handler(req: IncomingMessage, res: ServerResponse): void | Promise<void>
+  handler(req: IncomingMessage, res: TestResponse): void | Promise<void>
+}
+
+interface TestResponse {
+  writeHead(value: number): TestResponse
+  end(value?: string | Uint8Array): TestResponse
 }
 
 let cwd = ''
@@ -22,13 +27,18 @@ let previousHome: string | undefined
 let ctx: Context
 let routes: CapturedRoute[]
 
-function response(): { res: ServerResponse; body(): string; status(): number } {
+function response(): { res: TestResponse; body(): string; status(): number } {
   let body = ''
   let status = 0
-  const res = {
+  const res: TestResponse = {
     writeHead(value: number) { status = value; return res },
-    end(value?: string) { body = value ?? ''; return res },
-  } as unknown as ServerResponse
+    end(value?: string | Uint8Array) {
+      if (typeof value === 'string') body = value
+      else if (value === undefined) body = ''
+      else body = Buffer.from(value).toString()
+      return res
+    },
+  }
   return { res, body: () => body, status: () => status }
 }
 
@@ -68,10 +78,10 @@ async function callBinary(path: string): Promise<{ status: number; body: Buffer 
   if (route === undefined) throw new Error(`route missing: ${path}`)
   let body = Buffer.alloc(0)
   let status = 0
-  const res = {
+  const res: TestResponse = {
     writeHead(value: number) { status = value; return res },
     end(value?: string | Uint8Array) { body = Buffer.from(value ?? ''); return res },
-  } as unknown as ServerResponse
+  }
   await route.handler(request(path, 'GET'), res)
   return { status, body }
 }

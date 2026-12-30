@@ -1,6 +1,6 @@
 import { Context } from '@deepseek-ai/cordis'
 import { describe, expect, it, onTestFinished } from 'vitest'
-import LePalServicesProvider, { resolveLePalServices } from '../src/index.ts'
+import LePalServicesProvider from '../src/index.ts'
 
 const PORTAL = 'https://portal.example.com'
 
@@ -19,7 +19,7 @@ describe('LePal runtime service defaults', () => {
   })
 
   it('uses local-development defaults without configuration', () => {
-    expect(resolveLePalServices({}, {})).toEqual({
+    expect(LePalServicesProvider.resolve({}, {})).toEqual({
       authServerUrl: 'http://127.0.0.1:8080',
       feedbackServerUrl: undefined,
       feedbackServerToken: undefined,
@@ -28,7 +28,7 @@ describe('LePal runtime service defaults', () => {
   })
 
   it('derives auth, feedback, and both indexes from LEPAL_PORTAL_URL', () => {
-    expect(resolveLePalServices({}, { LEPAL_PORTAL_URL: `${PORTAL}/` })).toEqual({
+    expect(LePalServicesProvider.resolve({}, { LEPAL_PORTAL_URL: `${PORTAL}/` })).toEqual({
       authServerUrl: PORTAL,
       feedbackServerUrl: `${PORTAL}/v1/logs`,
       feedbackServerToken: undefined,
@@ -43,13 +43,13 @@ describe('LePal runtime service defaults', () => {
       LEPAL_FEEDBACK_SERVER_TOKEN: 'env-token',
       LEPAL_PLUGIN_INDEX_URLS: '["https://env-index.example.com/index.json"]',
     }
-    expect(resolveLePalServices({}, env)).toEqual({
+    expect(LePalServicesProvider.resolve({}, env)).toEqual({
       authServerUrl: 'http://127.0.0.1:8080',
       feedbackServerUrl: undefined,
       feedbackServerToken: undefined,
       pluginIndexUrls: [],
     })
-    expect(resolveLePalServices({}, {
+    expect(LePalServicesProvider.resolve({}, {
       ...env,
       LEPAL_PORTAL_URL: PORTAL,
       LEPAL_PACKAGED_AUTH_SERVER_URL: 'https://packaged-auth.example.com',
@@ -72,13 +72,13 @@ describe('LePal runtime service defaults', () => {
       LEPAL_PACKAGED_PLUGIN_INDEX_URLS: '["https://packaged-index.example.com/index.json"]',
       LEPAL_PORTAL_URL: PORTAL,
     }
-    expect(resolveLePalServices({}, packaged)).toEqual({
+    expect(LePalServicesProvider.resolve({}, packaged)).toEqual({
       authServerUrl: 'https://packaged-auth.example.com',
       feedbackServerUrl: 'https://packaged.example.com/v1/logs',
       feedbackServerToken: 'packaged-token',
       pluginIndexUrls: ['https://packaged-index.example.com/index.json'],
     })
-    expect(resolveLePalServices({ feedbackServerUrl: 'https://feedback.example.com/v1/logs' }, packaged)).toEqual({
+    expect(LePalServicesProvider.resolve({ feedbackServerUrl: 'https://feedback.example.com/v1/logs' }, packaged)).toEqual({
       authServerUrl: 'https://packaged-auth.example.com',
       feedbackServerUrl: 'https://feedback.example.com/v1/logs',
       feedbackServerToken: undefined,
@@ -87,7 +87,7 @@ describe('LePal runtime service defaults', () => {
   })
 
   it('lets cordis.patch.yml fields override packaged and portal-derived values', () => {
-    expect(resolveLePalServices({
+    expect(LePalServicesProvider.resolve({
       authServerUrl: ' https://runtime-auth.example.com ',
       feedbackServerUrl: 'https://runtime-feedback.example.com/v1/logs',
       feedbackServerToken: ' runtime-token ',
@@ -107,7 +107,7 @@ describe('LePal runtime service defaults', () => {
   })
 
   it('keeps omitted runtime fields on their fallback and allows an explicit empty index list', () => {
-    expect(resolveLePalServices({ pluginIndexUrls: [] }, {
+    expect(LePalServicesProvider.resolve({ pluginIndexUrls: [] }, {
       LEPAL_PORTAL_URL: PORTAL,
       LEPAL_PACKAGED_AUTH_SERVER_URL: 'https://packaged-auth.example.com',
     })).toEqual({
@@ -119,9 +119,9 @@ describe('LePal runtime service defaults', () => {
   })
 
   it('rejects a malformed plugin index JSON override', () => {
-    expect(() => resolveLePalServices({}, { LEPAL_PACKAGED_PLUGIN_INDEX_URLS: '{"indexes":[]}' }))
+    expect(() => LePalServicesProvider.resolve({}, { LEPAL_PACKAGED_PLUGIN_INDEX_URLS: '{"indexes":[]}' }))
       .toThrow('lepal-services: plugin index URLs must be a JSON array of strings')
-    expect(() => resolveLePalServices({}, { LEPAL_PACKAGED_PLUGIN_INDEX_URLS: '[1]' }))
+    expect(() => LePalServicesProvider.resolve({}, { LEPAL_PACKAGED_PLUGIN_INDEX_URLS: '[1]' }))
       .toThrow('lepal-services: plugin index URLs must be a JSON array of strings')
   })
 })

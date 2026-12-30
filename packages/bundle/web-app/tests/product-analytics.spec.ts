@@ -8,7 +8,7 @@ import Loader, { interpolate } from '@deepseek-ai/cordis-plugin-loader'
 import { loadOverlayPatches } from '@deepseek-ai/dsh-app-boot'
 import * as Telemetry from '@deepseek-ai/dsh-host-product-telemetry-otel'
 import Analytics from '@deepseek-ai/dsh-client-product-analytics'
-import { resolveLePalServices } from '@deepseek-ai/dsh-lepal-services'
+import LePalServicesProvider from '@deepseek-ai/dsh-lepal-services'
 import { afterEach, expect, it, onTestFinished, vi } from 'vitest'
 
 afterEach(() => { vi.unstubAllEnvs() })
@@ -130,7 +130,7 @@ it.each([
   ctx.baseUrl = 'file:///'
   await ctx.plugin(Loader).await()
   ctx.loader.builtins.feedbackTelemetry = CaptureConfig as never
-  ctx.provide('lepalServices', resolveLePalServices(runtime ?? {}, process.env))
+  ctx.provide('lepalServices', LePalServicesProvider.resolve(runtime ?? {}, process.env))
   await ctx.loader.root.update([{
     id: 'session-telemetry-otel',
     name: 'cordis:feedbackTelemetry',
@@ -159,7 +159,7 @@ it.each([
   vi.stubEnv('LEPAL_PORTAL_URL', portal)
   const row = patchRows().flatMap(patch => patch.insert ?? []).find(candidate => candidate.id === 'ui-lepal-auth')
   expect(row?.config).toBeDefined()
-  const services = resolveLePalServices(runtime ?? {}, process.env)
+  const services = LePalServicesProvider.resolve(runtime ?? {}, process.env)
   const config = interpolate({
     get: (name: string) => name === 'lepalServices' ? services : undefined,
   }, row?.config) as { issuer?: string }
@@ -192,7 +192,7 @@ it.each([
   const rows = (loadOverlayPatches('plugin-market', patchPath) as PatchRow[]).flatMap(patch => patch.insert ?? [])
   const row = rows.find(candidate => candidate.id === 'plugin-market')
   expect(row?.config).toBeDefined()
-  const services = resolveLePalServices(runtime ?? {}, process.env)
+  const services = LePalServicesProvider.resolve(runtime ?? {}, process.env)
   const config = interpolate({
     get: (name: string) => name === 'lepalServices' ? services : undefined,
   }, row?.config) as { indexes?: string[] }

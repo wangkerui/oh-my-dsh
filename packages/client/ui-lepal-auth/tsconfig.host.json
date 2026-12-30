@@ -8,6 +8,7 @@
   "files": [
     "src/index.ts",
     "src/contract.ts",
+    "src/config.ts",
     "src/errors.ts",
     "src/auth-host.ts",
     "src/locales/callback.ts"

@@ -114,6 +114,7 @@ export class SkillCategoryOverrides implements CategoryOverrideReader {
     })
   }
 
+  /* jscpd:ignore-start -- each owned JSON state file validates its own schema and reports its own error copy. */
   private async readFile(): Promise<Record<string, string>> {
     let source: string
     try {
@@ -138,6 +139,7 @@ export class SkillCategoryOverrides implements CategoryOverrideReader {
     }
     return categories
   }
+  /* jscpd:ignore-end */
 
   private serialize<T>(operation: () => Promise<T>): Promise<T> {
     const next = this.queue.then(operation, operation)

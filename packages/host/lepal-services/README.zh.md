@@ -56,7 +56,7 @@ kind: "package-reference"
 <details>
 <summary>实现细节 — 点击展开</summary>
 
-`resolveLePalServices` 是基于行配置与 `process.env` 的纯解析函数。`LePalServicesProvider` 继承 `Service`，把结果发布为 `ctx.lepalServices`。随附的 `packages/bundle/web-app/cordis.patch.yml` 与 `packages/experimental/plugin-market-bundle/cordis.patch.yml` 读取该服务；`ui-lepal-auth` 与 `session-telemetry-otel` 通过条目级依赖等待该服务可用后再求值配置表达式。
+`LePalServicesProvider.resolve` 是基于行配置与 `process.env` 的纯解析方法。`LePalServicesProvider` 继承 `Service`，把结果发布为 `ctx.lepalServices`。随附的 `packages/bundle/web-app/cordis.patch.yml` 与 `packages/experimental/plugin-market-bundle/cordis.patch.yml` 读取该服务；`ui-lepal-auth` 与 `session-telemetry-otel` 通过条目级依赖等待该服务可用后再求值配置表达式。
 
 </details>
 

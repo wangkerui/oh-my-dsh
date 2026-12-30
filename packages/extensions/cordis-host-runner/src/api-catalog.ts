@@ -3106,6 +3106,52 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'lepalAuth',
+    summary: 'LePal sign-in Host plugin.',
+    description: 'LePal sign-in Host plugin. It registers the local callback and authenticated account API, and exposes the in-process `ctx.lepalAuth` service. Access tokens stay inside this Host process and are never returned to the browser.',
+    methods: [
+      {
+        signature: 'getState(): Promise<AuthState>',
+        description: 'Read client-safe sign-in state.',
+        parameters: [],
+        returns: 'safe account state without credentials or PKCE secrets.',
+      },
+      {
+        signature: 'getAccessGrant(): Promise<LePalAccessGrant | undefined>',
+        description: 'Read the current access grant for another bundled Host plugin, refreshing through the single shared refresher shortly before expiry.',
+        parameters: [],
+        returns: 'access token, expiry and safe user, or undefined when signed out.',
+      },
+    ],
+  },
+  {
+    key: 'lepalServices',
+    summary: 'Client service addresses consumed by LePal Host plugins.',
+    description: 'Client service addresses consumed by LePal Host plugins.',
+    methods: [
+      {
+        signature: 'readonly authServerUrl: string',
+        description: 'Browser-facing auth server origin.',
+        parameters: [],
+      },
+      {
+        signature: 'readonly feedbackServerUrl: string | undefined',
+        description: 'Full OTLP/HTTP logs endpoint, or undefined when feedback upload is not configured.',
+        parameters: [],
+      },
+      {
+        signature: 'readonly feedbackServerToken: string | undefined',
+        description: 'Optional Bearer token sent to the feedback endpoint.',
+        parameters: [],
+      },
+      {
+        signature: 'readonly pluginIndexUrls: readonly string[]',
+        description: 'Ordered plugin index URLs shown in Discover.',
+        parameters: [],
+      },
+    ],
+  },
+  {
     key: 'liveshareShares',
     summary: 'Owner-only Remote surface over the share-management operations.',
     description: 'Owner-only Remote surface over the share-management operations.\n\nThe Gateway decides each call through remote access, so a `share-viewer` Peer is refused before a method runs; the owner Peer reaches the one implementation that owns each share-management side effect. `create` takes its Session as the `sessionId` of its single request object, so the Session resource kind\'s default resolver names that Session for the call without a reader declared here.',
@@ -7010,6 +7056,14 @@ export const EVENT_API: readonly EventApiEntry[] = [
     parameters: [{ name: 'message', description: 'the stored record with its per-chat sequence number.' }],
   },
   {
+    name: 'lepal-auth/changed',
+    mode: 'emit',
+    signature: '\'lepal-auth/changed\'(reason: LePalAuthChangeReason): void',
+    summary: 'Local LePal authorization changed through sign-in, refresh, or sign-out.',
+    description: 'Local LePal authorization changed through sign-in, refresh, or sign-out. Host plugins use this to drop user-scoped caches; tokens are never part of the payload.',
+    parameters: [{ name: 'reason', description: 'Why the local authorization changed.' }],
+  },
+  {
     name: 'llm-pi-ai/request-headers',
     mode: 'waterfall',
     signature: '\'llm-pi-ai/request-headers\'(request: PiAiRequestHeaderContext, headers: Headers, next: () => Headers): Headers',
@@ -7836,6 +7890,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'AuthorizationStatus',
     declaration: 'export type AuthorizationStatus = \'authorized\' | \'cancelled\';',
+  },
+  {
+    name: 'AuthState',
+    declaration: 'export type AuthState = z.infer<typeof authStateSchema>;',
+  },
+  {
+    name: 'AuthUser',
+    declaration: 'export type AuthUser = z.infer<typeof authUserSchema>;',
   },
   {
     name: 'AutomationCandidate',
@@ -10244,6 +10306,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'KvUnitDescriptor',
     declaration: 'export interface KvUnitDescriptor {\n    readonly name: string;\n    readonly version: number;\n    readonly tables: readonly string[];\n    readonly hasGlobal: boolean;\n    readonly layout?: \'single\' | \'per-record\';\n    readonly compatibleVersions?: readonly number[];\n}',
+  },
+  {
+    name: 'LePalAccessGrant',
+    declaration: 'export interface LePalAccessGrant {\n    accessToken: string;\n    issuer: string;\n    expiresAt: number;\n    user: AuthUser;\n}',
+  },
+  {
+    name: 'LePalAuthChangeReason',
+    declaration: 'export type LePalAuthChangeReason = \'signed-in\' | \'refreshed\' | \'signed-out\' | \'account-changed\';',
   },
   {
     name: 'ListBundlesOptions',

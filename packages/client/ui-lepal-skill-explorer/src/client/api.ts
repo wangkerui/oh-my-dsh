@@ -390,34 +390,9 @@ export function setSkillCategory(
 /** Import a base64 zip into the chosen root. */
 export type ImportSource = { readonly archive: string } | { readonly files: Readonly<Record<string, string>> }
 
-/** Verdict returned by the Host-side skill-reviewer run. */
-export type ImportReviewVerdict = 'allow' | 'allow-with-warnings' | 'block' | 'needs-human-review'
+import type { ImportReviewFinding, ImportReviewVerdict, ReviewedImportCandidate } from '../import-types.ts'
 
-/** One review finding shown before import. */
-export interface ImportReviewFinding {
-  readonly severity: 'high' | 'medium' | 'low' | 'info'
-  readonly evidence: string
-  readonly finding: string
-  readonly impact: string
-  readonly fix: string
-  readonly source?: 'local' | 'ai'
-  readonly rule?: string
-}
-
-/** One candidate after skill-reviewer and purpose classification. */
-export interface ReviewedImportCandidate {
-  readonly name: string
-  readonly description: string
-  readonly whenToUse?: string
-  readonly files: readonly string[]
-  readonly verdict: ImportReviewVerdict
-  readonly summary: string
-  readonly findings: readonly ImportReviewFinding[]
-  readonly residualRisk: string
-  readonly category: string
-  readonly categorySource: 'llm' | 'other'
-  readonly reviewSource?: 'ai' | 'local'
-}
+export type { ImportReviewFinding, ImportReviewVerdict, ReviewedImportCandidate } from '../import-types.ts'
 
 /** Current file-level progress reported by a running review task. */
 export interface ReviewActivity {

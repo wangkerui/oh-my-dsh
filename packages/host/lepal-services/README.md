@@ -56,7 +56,7 @@ Fields omitted from the patch keep the fallback order: packaged Desktop defaults
 <details>
 <summary>Implementation internals — click to expand</summary>
 
-`resolveLePalServices` is a pure resolver over the row config and `process.env`. `LePalServicesProvider` extends `Service` and publishes that result as `ctx.lepalServices`. The shipped `packages/bundle/web-app/cordis.patch.yml` and `packages/experimental/plugin-market-bundle/cordis.patch.yml` read the service; `ui-lepal-auth` and `session-telemetry-otel` declare the service as an entry-level dependency so their config expressions evaluate after it is available.
+`LePalServicesProvider.resolve` is a pure resolver over the row config and `process.env`. `LePalServicesProvider` extends `Service` and publishes that result as `ctx.lepalServices`. The shipped `packages/bundle/web-app/cordis.patch.yml` and `packages/experimental/plugin-market-bundle/cordis.patch.yml` read the service; `ui-lepal-auth` and `session-telemetry-otel` declare the service as an entry-level dependency so their config expressions evaluate after it is available.
 
 </details>
 

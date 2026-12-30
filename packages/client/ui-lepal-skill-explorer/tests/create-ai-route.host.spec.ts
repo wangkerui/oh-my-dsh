@@ -1,5 +1,5 @@
 /** AI-generated skills are written disabled, reviewed, and enabled only after approval. */
-import type { IncomingMessage, ServerResponse } from 'node:http'
+import type { IncomingMessage } from 'node:http'
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -12,7 +12,12 @@ import * as SkillExplorer from '../src/index.ts'
 
 interface CapturedRoute {
   path: string
-  handler(req: IncomingMessage, res: ServerResponse): void | Promise<void>
+  handler(req: IncomingMessage, res: TestResponse): void | Promise<void>
+}
+
+interface TestResponse {
+  writeHead(value: number): TestResponse
+  end(value?: string): TestResponse
 }
 
 interface ListedSkill {
@@ -52,13 +57,13 @@ let previousAgentsHome: string | undefined
 let ctx: Context
 let routes: CapturedRoute[]
 
-function response(): { res: ServerResponse; body(): string; status(): number } {
+function response(): { res: TestResponse; body(): string; status(): number } {
   let body = ''
   let status = 0
-  const res = {
+  const res: TestResponse = {
     writeHead(value: number) { status = value; return res },
     end(value?: string) { body = value ?? ''; return res },
-  } as unknown as ServerResponse
+  }
   return { res, body: () => body, status: () => status }
 }
 

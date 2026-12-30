@@ -211,8 +211,9 @@ export class LePalAuthHost {
     if (this.onChanged === undefined) return
     try {
       this.onChanged(reason)
-    } catch {
+    } catch (error) {
       // Change observers must not alter authorization outcomes.
+      void error
     }
   }
 

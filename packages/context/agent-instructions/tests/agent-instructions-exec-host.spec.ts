@@ -83,16 +83,16 @@ async function checkouts(): Promise<{ local: string; remote: string; hostHome: s
 }
 
 /** The user-global instruction files in a home directory of the execution host, as headings show them. */
-function homeFilesOf(hostHome: string): { dsh: string; agents: string } {
-  return { dsh: join(hostHome, '.dsh', 'AGENTS.md'), agents: join(hostHome, '.agents', 'AGENTS.md') }
+function homeFilesOf(hostHome: string): { lepal: string; agents: string } {
+  return { lepal: join(hostHome, '.lepal', 'AGENTS.md'), agents: join(hostHome, '.agents', 'AGENTS.md') }
 }
 
 /**
  * Give this machine the default user-global roots of the execution host's home directory, as when both machines give
- * the user one home path; this machine's files then show as `~/.dsh/AGENTS.md` and `~/.agents/AGENTS.md`.
+ * the user one home path; this machine's files then show as `~/.lepal/AGENTS.md` and `~/.agents/AGENTS.md`.
  */
 function shareHomePath(hostHome: string): void {
-  vi.stubEnv('DSH_HOME', join(hostHome, '.dsh'))
+  vi.stubEnv('DSH_HOME', join(hostHome, '.lepal'))
   vi.stubEnv('DSH_AGENTS_HOME', join(hostHome, '.agents'))
 }
 
@@ -369,7 +369,7 @@ describe('workspace instructions of the selected checkout', () => {
   it('adds the execution host\'s home files when host switching is turned off and removes them when it is turned on', async () => {
     const { local, remote, hostHome } = await checkouts()
     const home = homeFilesOf(hostHome)
-    await write(home.dsh, 'host home rule')
+    await write(home.lepal, 'host home rule')
     const hostSwitch = named()
     const { ctx, agent } = await setup(local, inProcess, { hostSwitch })
     try {
@@ -382,16 +382,16 @@ describe('workspace instructions of the selected checkout', () => {
       expect(joined[0]?.source).not.toMatchObject({ baseline: true })
       expect(text(joined)).not.toContain('Updated instructions from:')
       expect(text(joined)).toContain(
-        `Additional instructions from: ${home.dsh}\n\nThese user-global instructions apply to all work. ${ADDITIONAL_GUIDANCE}\n\nhost home rule`,
+        `Additional instructions from: ${home.lepal}\n\nThese user-global instructions apply to all work. ${ADDITIONAL_GUIDANCE}\n\nhost home rule`,
       )
       const source = joined[0]?.source
       expect(source?.kind === 'agent-instructions' ? source.changes : []).toContainEqual({
-        action: 'set', scope: `${join(hostHome, '.dsh')}\u0000AGENTS.md`, path: home.dsh, digest: instructionContentSha1('host home rule'),
+        action: 'set', scope: `${join(hostHome, '.lepal')}\u0000AGENTS.md`, path: home.lepal, digest: instructionContentSha1('host home rule'),
       })
 
       hostSwitch.allowHostSwitch = true
       const switched = text(await step(ctx, agent))
-      expect(switched).toContain(`Instructions removed: ${home.dsh}\n`)
+      expect(switched).toContain(`Instructions removed: ${home.lepal}\n`)
       expect(switched).not.toContain('host home rule')
     } finally {
       await ctx.fiber.dispose()
@@ -402,7 +402,7 @@ describe('workspace instructions of the selected checkout', () => {
     const { local, remote, hostHome } = await checkouts()
     const home = homeFilesOf(hostHome)
     // The two home files hold the same content after trimming, which renders once.
-    await write(home.dsh, 'host home rule')
+    await write(home.lepal, 'host home rule')
     await write(home.agents, '\nhost home rule\n')
     const { ctx, agent } = await setup(local, inProcess, { hostSwitch: single() })
     try {
@@ -415,7 +415,7 @@ describe('workspace instructions of the selected checkout', () => {
       const replaced = 'This file changed after it was loaded. Use the following content instead of the previously loaded instructions from this file.'
       expect(text(await step(ctx, agent))).toBe([
         '<system-reminder>',
-        `Additional instructions from: ${home.dsh}`, '', `These user-global instructions apply to all work. ${ADDITIONAL_GUIDANCE}`, '', 'host home rule', '',
+        `Additional instructions from: ${home.lepal}`, '', `These user-global instructions apply to all work. ${ADDITIONAL_GUIDANCE}`, '', 'host home rule', '',
         'Updated instructions from: AGENTS.md', '', replaced, '', 'remote checkout rule',
         '</system-reminder>',
       ].join('\n'))
@@ -425,9 +425,9 @@ describe('workspace instructions of the selected checkout', () => {
       const back = await step(ctx, agent)
       const source = back[0]?.source
       expect(source?.kind === 'agent-instructions' ? source.changes : []).toContainEqual({
-        action: 'remove', scope: `${join(hostHome, '.dsh')}\u0000AGENTS.md`, path: home.dsh,
+        action: 'remove', scope: `${join(hostHome, '.lepal')}\u0000AGENTS.md`, path: home.lepal,
       })
-      expect(text(back)).toContain(`Instructions removed: ${home.dsh}\n`)
+      expect(text(back)).toContain(`Instructions removed: ${home.lepal}\n`)
       expect(text(back)).toContain('Updated instructions from: AGENTS.md\n')
       expect(text(back)).toContain('local checkout rule')
       expect(text(back)).not.toContain('host home rule')
@@ -441,41 +441,41 @@ describe('workspace instructions of the selected checkout', () => {
   it('reconciles the execution host\'s home files in the 1 snapshot RPC of each request over one connection', async () => {
     const { local, remote, hostHome } = await checkouts()
     const home = homeFilesOf(hostHome)
-    await write(home.dsh, 'host home rule')
+    await write(home.lepal, 'host home rule')
     let opens = 0
     const counted: ExecHostTransport = { open: (options) => { opens += 1; return inProcess.open(options) } }
     const { ctx, agent, rpcCalls } = await setup(local, counted, { countRpcs: true, hostSwitch: single() })
     try {
       agent.session.append('workspace-root/change', { cwd: local, host: { id: 'build', cwd: remote } })
-      expect(text(await step(ctx, agent))).toContain(`Instructions from: ${home.dsh}\n\nhost home rule`)
+      expect(text(await step(ctx, agent))).toContain(`Instructions from: ${home.lepal}\n\nhost home rule`)
       expect(rpcCalls).toHaveLength(1)
-      expect(rpcCalls[0]).toMatchObject({ homeFiles: [home.dsh, home.agents] })
+      expect(rpcCalls[0]).toMatchObject({ homeFiles: [home.lepal, home.agents] })
 
       // An unchanged home file is neither streamed nor sent to the model again.
       expect(await step(ctx, agent)).toEqual([])
       expect(rpcCalls).toHaveLength(2)
-      expect((rpcCalls[1] as { expectedVersions: Record<string, string> }).expectedVersions).toHaveProperty([home.dsh])
+      expect((rpcCalls[1] as { expectedVersions: Record<string, string> }).expectedVersions).toHaveProperty([home.lepal])
 
       await write(home.agents, 'shared host rule')
       expect(text(await step(ctx, agent))).toContain(
         `Additional instructions from: ${home.agents}\n\nThese user-global instructions apply to all work. ${ADDITIONAL_GUIDANCE}\n\nshared host rule`,
       )
 
-      await write(home.dsh, 'edited host home rule')
+      await write(home.lepal, 'edited host home rule')
       const updated = text(await step(ctx, agent))
-      expect(updated).toContain(`Updated instructions from: ${home.dsh}\n\n`)
+      expect(updated).toContain(`Updated instructions from: ${home.lepal}\n\n`)
       expect(updated).toContain('edited host home rule')
       expect(updated).not.toContain('shared host rule')
 
       // An oversized file is unavailable, which keeps the visible files of its group.
-      await write(home.dsh, 'x'.repeat(2_000_000))
+      await write(home.lepal, 'x'.repeat(2_000_000))
       expect(await step(ctx, agent)).toEqual([])
 
-      await write(home.dsh, 'edited host home rule')
+      await write(home.lepal, 'edited host home rule')
       await rm(home.agents)
       const removed = text(await step(ctx, agent))
       expect(removed).toContain(`Instructions removed: ${home.agents}\n\nThe previously loaded instructions from this file no longer apply.`)
-      expect(removed).not.toContain(home.dsh)
+      expect(removed).not.toContain(home.lepal)
       expect(rpcCalls).toHaveLength(6)
       expect(opens).toBe(1)
     } finally {
@@ -488,34 +488,34 @@ describe('workspace instructions of the selected checkout', () => {
     const home = homeFilesOf(hostHome)
     const thisMachine = join(hostHome, '..', 'this-machine')
     shareHomePath(hostHome)
-    await write(join(thisMachine, '.dsh', 'AGENTS.md'), 'this machine home rule')
-    await write(home.dsh, 'host home rule')
+    await write(join(thisMachine, '.lepal', 'AGENTS.md'), 'this machine home rule')
+    await write(home.lepal, 'host home rule')
     const { ctx, agent } = await setup(local, inProcess, { hostSwitch: single() })
     separateMachines(ctx, hostHome, thisMachine)
     try {
       agent.session.append('workspace-root/change', { cwd: local, host: { id: 'build', cwd: remote } })
       expect(text(await step(ctx, agent))).toContain([
-        'Instructions from: ~/.dsh/AGENTS.md', '', 'this machine home rule', '',
-        `Instructions from: ${home.dsh}`, '', 'host home rule', '',
+        'Instructions from: ~/.lepal/AGENTS.md', '', 'this machine home rule', '',
+        `Instructions from: ${home.lepal}`, '', 'host home rule', '',
         'Instructions from: AGENTS.md', '', 'remote checkout rule',
       ].join('\n'))
       expect(await step(ctx, agent)).toEqual([])
 
       // One request updates both files.
-      await write(join(thisMachine, '.dsh', 'AGENTS.md'), 'edited this machine home rule')
-      await write(home.dsh, 'edited host home rule')
+      await write(join(thisMachine, '.lepal', 'AGENTS.md'), 'edited this machine home rule')
+      await write(home.lepal, 'edited host home rule')
       const replaced = 'This file changed after it was loaded. Use the following content instead of the previously loaded instructions from this file.'
       expect(text(await step(ctx, agent))).toBe([
         '<system-reminder>',
-        'Updated instructions from: ~/.dsh/AGENTS.md', '', replaced, '', 'edited this machine home rule', '',
-        `Updated instructions from: ${home.dsh}`, '', replaced, '', 'edited host home rule',
+        'Updated instructions from: ~/.lepal/AGENTS.md', '', replaced, '', 'edited this machine home rule', '',
+        `Updated instructions from: ${home.lepal}`, '', replaced, '', 'edited host home rule',
         '</system-reminder>',
       ].join('\n'))
 
-      await write(home.dsh, 'host home rule edited again')
+      await write(home.lepal, 'host home rule edited again')
       const again = text(await step(ctx, agent))
-      expect(again).toContain(`Updated instructions from: ${home.dsh}\n\n`)
-      expect(again).not.toContain('~/.dsh/AGENTS.md')
+      expect(again).toContain(`Updated instructions from: ${home.lepal}\n\n`)
+      expect(again).not.toContain('~/.lepal/AGENTS.md')
       expect(await step(ctx, agent)).toEqual([])
     } finally {
       await ctx.fiber.dispose()
@@ -526,19 +526,19 @@ describe('workspace instructions of the selected checkout', () => {
     const { local, remote, hostHome } = await checkouts()
     const home = homeFilesOf(hostHome)
     shareHomePath(hostHome)
-    await write(home.dsh, 'shared home rule')
+    await write(home.lepal, 'shared home rule')
     const { ctx, agent } = await setup(local, inProcess, { hostSwitch: single() })
     try {
       agent.session.append('workspace-root/change', { cwd: local, host: { id: 'build', cwd: remote } })
       const first = text(await step(ctx, agent))
-      expect(first).toContain('Instructions from: ~/.dsh/AGENTS.md\n\nshared home rule')
+      expect(first).toContain('Instructions from: ~/.lepal/AGENTS.md\n\nshared home rule')
       expect(first.split('shared home rule')).toHaveLength(2)
       expect(await step(ctx, agent)).toEqual([])
 
-      await write(home.dsh, 'edited shared home rule')
+      await write(home.lepal, 'edited shared home rule')
       expect(text(await step(ctx, agent))).toBe([
         '<system-reminder>',
-        'Updated instructions from: ~/.dsh/AGENTS.md',
+        'Updated instructions from: ~/.lepal/AGENTS.md',
         '',
         'This file changed after it was loaded. Use the following content instead of the previously loaded instructions from this file.',
         '',
@@ -556,22 +556,22 @@ describe('workspace instructions of the selected checkout', () => {
     const home = homeFilesOf(hostHome)
     const thisMachine = join(hostHome, '..', 'this-machine')
     shareHomePath(hostHome)
-    await write(join(thisMachine, '.dsh', 'AGENTS.md'), 'synced home rule')
-    await write(home.dsh, '\nsynced home rule\n')
+    await write(join(thisMachine, '.lepal', 'AGENTS.md'), 'synced home rule')
+    await write(home.lepal, '\nsynced home rule\n')
     const { ctx, agent } = await setup(local, inProcess, { hostSwitch: single() })
     separateMachines(ctx, hostHome, thisMachine)
     try {
       agent.session.append('workspace-root/change', { cwd: local, host: { id: 'build', cwd: remote } })
       const first = text(await step(ctx, agent))
-      expect(first).toContain('Instructions from: ~/.dsh/AGENTS.md\n\nsynced home rule')
-      expect(first).not.toContain(home.dsh)
+      expect(first).toContain('Instructions from: ~/.lepal/AGENTS.md\n\nsynced home rule')
+      expect(first).not.toContain(home.lepal)
       expect(await step(ctx, agent)).toEqual([])
 
       // The hidden copy stays reconciled, so it appears once its content differs.
-      await write(home.dsh, 'diverged host home rule')
+      await write(home.lepal, 'diverged host home rule')
       expect(text(await step(ctx, agent))).toBe([
         '<system-reminder>',
-        `Additional instructions from: ${home.dsh}`,
+        `Additional instructions from: ${home.lepal}`,
         '',
         `These user-global instructions apply to all work. ${ADDITIONAL_GUIDANCE}`,
         '',
@@ -585,7 +585,7 @@ describe('workspace instructions of the selected checkout', () => {
 
   it('reads no home file of the execution host without the tool-exec-host service', async () => {
     const { local, remote, hostHome } = await checkouts()
-    await write(homeFilesOf(hostHome).dsh, 'host home rule')
+    await write(homeFilesOf(hostHome).lepal, 'host home rule')
     const { ctx, agent, rpcCalls } = await setup(local, inProcess, { countRpcs: true })
     try {
       agent.session.append('workspace-root/change', { cwd: local, host: { id: 'build', cwd: remote } })
@@ -598,8 +598,8 @@ describe('workspace instructions of the selected checkout', () => {
 
   it('removes a home file with its execution host, although this machine\'s checkout holds a file at that path', async () => {
     const { remote, hostHome } = await checkouts()
-    // This machine works in the directory that is the `.dsh` home root of the execution host.
-    const local = join(hostHome, '.dsh')
+    // This machine works in the directory that is the `.lepal` home root of the execution host.
+    const local = join(hostHome, '.lepal')
     await write(join(local, 'AGENTS.md'), 'host home rule')
     const { ctx, agent } = await setup(local, inProcess, { hostSwitch: single() })
     try {
@@ -621,13 +621,13 @@ describe('workspace instructions of the selected checkout', () => {
 
   it('names hosts in the budget marker of a baseline', () => {
     const files = [
-      { absolutePath: '/home/u/.dsh/AGENTS.md', displayPath: '~/.dsh/AGENTS.md', content: 'user rule' },
+      { absolutePath: '/home/u/.lepal/AGENTS.md', displayPath: '~/.lepal/AGENTS.md', content: 'user rule' },
       { absolutePath: '/repo/AGENTS.md', displayPath: 'AGENTS.md', content: 'r'.repeat(400) },
       { absolutePath: '/repo/sub/AGENTS.md', displayPath: 'sub/AGENTS.md', content: 's'.repeat(900) },
     ]
     const { rendered } = renderAgentInstructionSet(files, { maxBytes: 700, hosts: { userGlobal: 'local', project: 'build' } })
     expect(rendered.text).toContain('budget 700 bytes: omitted AGENTS.md on host "build"; truncated sub/AGENTS.md on host "build" from 900 to ')
-    expect(rendered.text).toContain('Instructions from: ~/.dsh/AGENTS.md on host "local"\n\nuser rule')
+    expect(rendered.text).toContain('Instructions from: ~/.lepal/AGENTS.md on host "local"\n\nuser rule')
   })
 
   it('names hosts in the budget marker of a change batch', () => {
@@ -1270,7 +1270,7 @@ describe('inspectProjectInstructions', () => {
     const home = homeFilesOf(join(root, 'home'))
     await mkdir(join(repo, '.git'), { recursive: true })
     await write(projectFile, 'project rule')
-    await write(home.dsh, 'home rule')
+    await write(home.lepal, 'home rule')
     await write(home.agents, 'shared home rule')
     const { files, dispose } = await localFiles(root)
     try {
@@ -1282,14 +1282,14 @@ describe('inspectProjectInstructions', () => {
         localInstructionFileCandidates: [],
         extraDirectories: [],
         touchedPaths: [],
-        homeFiles: [home.dsh, home.agents, join(root, 'home', '.missing', 'AGENTS.md')],
-        expectedVersions: { [home.dsh]: await versionOf(home.dsh) },
+        homeFiles: [home.lepal, home.agents, join(root, 'home', '.missing', 'AGENTS.md')],
+        expectedVersions: { [home.lepal]: await versionOf(home.lepal) },
         expectedRelativeRoot: JSON.stringify(''),
         maxSourceBytes: 1024,
       }
       const snapshot = await inspectProjectInstructions(request, { files, path: nodePath })
       expect(snapshot.entries).toEqual({
-        [home.dsh]: { status: 'unchanged', version: await versionOf(home.dsh), size: 9 },
+        [home.lepal]: { status: 'unchanged', version: await versionOf(home.lepal), size: 9 },
         [home.agents]: { status: 'loaded', version: await versionOf(home.agents), size: 16, content: 'shared home rule' },
         [projectFile]: { status: 'loaded', version: await versionOf(projectFile), size: 12, content: 'project rule' },
       })
@@ -1301,7 +1301,7 @@ describe('inspectProjectInstructions', () => {
       })
       expect(bounded.entries[projectFile]).toMatchObject({ status: 'loaded', content: 'project rule' })
       expect(bounded.entries[home.agents]).toEqual({ status: 'unavailable' })
-      expect(bounded.entries[home.dsh]).toEqual({ status: 'unavailable' })
+      expect(bounded.entries[home.lepal]).toEqual({ status: 'unavailable' })
     } finally {
       await dispose()
     }
@@ -1582,8 +1582,8 @@ describe('snapshotFileSystem', () => {
 
 describe('execution-host home scopes', () => {
   it('lists the home files of an execution host in the path form of its platform', () => {
-    expect(executionHostHomeFiles('/home/u', 'linux')).toEqual(['/home/u/.dsh/AGENTS.md', '/home/u/.agents/AGENTS.md'])
-    expect(executionHostHomeFiles('C:\\Users\\u', 'win32')).toEqual(['C:\\Users\\u\\.dsh\\AGENTS.md', 'C:\\Users\\u\\.agents\\AGENTS.md'])
+    expect(executionHostHomeFiles('/home/u', 'linux')).toEqual(['/home/u/.lepal/AGENTS.md', '/home/u/.agents/AGENTS.md'])
+    expect(executionHostHomeFiles('C:\\Users\\u', 'win32')).toEqual(['C:\\Users\\u\\.lepal\\AGENTS.md', 'C:\\Users\\u\\.agents\\AGENTS.md'])
   })
 
   it.each([
@@ -1605,8 +1605,8 @@ describe('execution-host home scopes', () => {
 
   it('renders files that share an absolute path on two machines as separate sections when the chains are budgeted apart', () => {
     const files = [
-      { absolutePath: '/home/u/.dsh/AGENTS.md', displayPath: '~/.dsh/AGENTS.md', content: 'this machine rule' },
-      { absolutePath: '/home/u/.dsh/AGENTS.md', displayPath: '/home/u/.dsh/AGENTS.md', content: 'host home rule' },
+      { absolutePath: '/home/u/.lepal/AGENTS.md', displayPath: '~/.lepal/AGENTS.md', content: 'this machine rule' },
+      { absolutePath: '/home/u/.lepal/AGENTS.md', displayPath: '/home/u/.lepal/AGENTS.md', content: 'host home rule' },
       { absolutePath: '/repo/AGENTS.md', displayPath: 'AGENTS.md', content: 'project rule' },
     ]
     // The user-global chain fits alone and the whole set does not, so each chain renders under its own budget.
@@ -1614,8 +1614,8 @@ describe('execution-host home scopes', () => {
     const { rendered, included } = renderAgentInstructionSet(files, { maxBytes })
     expect(Buffer.byteLength(renderAgentInstructionSet(files, { maxBytes: 65536 }).rendered.text)).toBeGreaterThan(maxBytes)
     expect(rendered.text).toContain([
-      'Instructions from: ~/.dsh/AGENTS.md', '', 'this machine rule', '',
-      'Instructions from: /home/u/.dsh/AGENTS.md', '', 'host home rule', '',
+      'Instructions from: ~/.lepal/AGENTS.md', '', 'this machine rule', '',
+      'Instructions from: /home/u/.lepal/AGENTS.md', '', 'host home rule', '',
       'Instructions from: AGENTS.md', '', 'project rule',
     ].join('\n'))
     expect(included.map(file => file.displayPath)).toEqual(files.map(file => file.displayPath))
@@ -1623,15 +1623,15 @@ describe('execution-host home scopes', () => {
 
   it('budgets a home file of the execution host with the user-global chain', () => {
     const files = [
-      { absolutePath: '/this/.dsh/AGENTS.md', displayPath: '~/.dsh/AGENTS.md', content: 'l'.repeat(100) },
-      { absolutePath: '/home/u/.dsh/AGENTS.md', displayPath: '/home/u/.dsh/AGENTS.md', content: 'h'.repeat(500) },
+      { absolutePath: '/this/.lepal/AGENTS.md', displayPath: '~/.lepal/AGENTS.md', content: 'l'.repeat(100) },
+      { absolutePath: '/home/u/.lepal/AGENTS.md', displayPath: '/home/u/.lepal/AGENTS.md', content: 'h'.repeat(500) },
       { absolutePath: '/repo/AGENTS.md', displayPath: 'AGENTS.md', content: 'p'.repeat(300) },
     ]
     // One byte short of the two user-global files: their chain drops its broadest file, and the project chain fits.
     const maxBytes = Buffer.byteLength(renderAgentInstructionSet(files.slice(0, 2), { maxBytes: 65536 }).rendered.text) - 1
     const { rendered } = renderAgentInstructionSet(files, { maxBytes })
-    expect(rendered.omitted.map(file => file.displayPath)).toEqual(['~/.dsh/AGENTS.md'])
-    expect(rendered.text).toContain(`Instructions from: /home/u/.dsh/AGENTS.md\n\n${'h'.repeat(500)}`)
+    expect(rendered.omitted.map(file => file.displayPath)).toEqual(['~/.lepal/AGENTS.md'])
+    expect(rendered.text).toContain(`Instructions from: /home/u/.lepal/AGENTS.md\n\n${'h'.repeat(500)}`)
     expect(rendered.text).toContain(`Instructions from: AGENTS.md\n\n${'p'.repeat(300)}`)
   })
 

@@ -1,5 +1,5 @@
 /** Read-only Skill Explorer routes use the registry and the Host admission fence. */
-import type { IncomingMessage, ServerResponse } from 'node:http'
+import type { IncomingMessage } from 'node:http'
 import { Context } from '@deepseek-ai/cordis'
 import SkillRegistry from '@deepseek-ai/dsh-skill'
 import { describe, expect, it } from 'vitest'
@@ -7,16 +7,21 @@ import * as SkillExplorer from '../src/index.ts'
 
 interface CapturedRoute {
   path: string
-  handler(req: IncomingMessage, res: ServerResponse): void | Promise<void>
+  handler(req: IncomingMessage, res: TestResponse): void | Promise<void>
 }
 
-function response(): { res: ServerResponse; body(): string; status(): number } {
+interface TestResponse {
+  writeHead(value: number): TestResponse
+  end(value?: string): TestResponse
+}
+
+function response(): { res: TestResponse; body(): string; status(): number } {
   let body = ''
   let status = 0
-  const res = {
+  const res: TestResponse = {
     writeHead(value: number) { status = value; return res },
     end(value?: string) { body = value ?? ''; return res },
-  } as unknown as ServerResponse
+  }
   return { res, body: () => body, status: () => status }
 }
 

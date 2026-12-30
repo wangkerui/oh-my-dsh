@@ -61,4 +61,9 @@ export const PRODUCT_PACKAGE_POLICY: Readonly<Record<string, ProductPackagePolic
   'packages/client/ui-dockkit': { category: 'web-distribution', reason: 'Dock layout package composed into the Web distribution.' },
   'packages/util/package-manifest': { category: 'declarations', reason: 'Shared package metadata declarations have no runtime mount.' },
   'packages/client/config': { category: 'declarations', reason: 'Types of browser-synced plugin configuration; Client Modules implements them and plugins import them type-only.' },
+  'packages/client/ui-account-notifications': { category: 'optional', reason: 'Account notification UI retained for upstream compositions; the LePal Web and Desktop compositions disable its row.' },
+  'packages/client/ui-settings-account': { category: 'optional', reason: 'DeepSeek account settings retained for upstream compositions; the LePal Web and Desktop compositions disable its row.' },
+  'packages/client/ui-brand-official': { category: 'optional', reason: 'Official brand UI retained for upstream compositions; the LePal Web and Desktop compositions replace it with ui-lepal-brand.' },
+  'packages/client/ui-lepal-weknora-config': { category: 'optional', reason: 'Legacy WeKnora configuration page retained for explicit opt-in profiles; the LePal Web and Desktop compositions disable its row in favour of the LeKnora plugin.' },
+  'packages/host/product-telemetry-otel': { category: 'optional', reason: 'Upstream product telemetry sender retained for non-LePal compositions; the LePal Web and Desktop compositions disable its row.' },
 }
