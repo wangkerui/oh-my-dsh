@@ -121,3 +121,18 @@ export const authGrantSchema = z.object({
 
 /** Persisted grant payload; never sent to the browser. */
 export type AuthGrant = z.infer<typeof authGrantSchema>
+
+/** In-process access grant handed to Host plugins through `ctx.lepalAuth`; never sent to the browser. */
+export interface LePalAccessGrant {
+  /** Bearer access token for LePal-backed resource servers such as LeKnora Core. */
+  accessToken: string
+  /** Normalized auth-server origin that issued the grant. */
+  issuer: string
+  /** Epoch-millisecond expiry of the access token. */
+  expiresAt: number
+  /** Client-safe account identity stored with the grant. */
+  user: AuthUser
+}
+
+/** Reasons emitted with the `lepal-auth/changed` Host event. */
+export type LePalAuthChangeReason = 'signed-in' | 'refreshed' | 'signed-out' | 'account-changed'
