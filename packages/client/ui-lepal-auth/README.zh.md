@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-本包把 LePal 侧边栏底部收拢为一个账号菜单。入口显示当前登录者；菜单提供“设置”、配置的意见反馈表单以及“登录”或“退出登录”。登录会在系统浏览器中打开 LePal 认证服务，通过回环回调接收一次性授权码，在本地 Host 使用 PKCE 换取令牌，并通过 credentials 服务保存授权。浏览器界面只收到安全的账号状态。Host 还通过进程内 `ctx.lepalAuth` 服务让内置 Host 插件读取当前访问授权，但不会提供 refresh token。LePal 的发布组合以内置插件方式挂载本包。
+本包把 LePal 侧边栏底部收拢为一个账号菜单。入口显示当前登录者；菜单提供“设置”、配置的意见反馈表单以及“登录”或“退出登录”。登录会在系统浏览器中打开 LePal 认证服务，通过回环回调接收一次性授权码，在本地 Host 使用 PKCE 换取令牌，并通过 credentials 服务保存授权。浏览器界面只收到安全的账号状态。Host 还通过进程内 `ctx.lepalAuth` 服务让内置 Host 插件读取当前访问授权，但不会提供 refresh token。
 
 ## 目录
 
@@ -51,7 +51,9 @@ Host 还接受 `requestTimeoutMs`（默认 `15000`）、`attemptTimeoutMs`（默
 
 Host 注册需要认证的 `GET /lepal-auth/api/state`、`POST /lepal-auth/api/start`、`/cancel`、`/logout`，以及匿名的精确回调 `/lepal-auth/callback`。`start` 生成随机 state 和 PKCE verifier，派生 S256 challenge，只返回授权 URL、尝试 id、阶段和过期时间。回调使用定长比较校验 state，消费当前唯一尝试，在 `/oauth/token` 用 verifier 换取授权码，再读取 `/oauth/userinfo`，并把授权保存到凭证键 `lepal-auth/account`。回调 HTML 是不含凭证材料的静态本地化完成页。
 
-保存的授权包含 access token、refresh token、过期时间、issuer 和显示身份，这些字段不会出现在路由状态中。`getState()` 会在 access token 过期前刷新它，合并并发刷新调用以避免轮换 refresh token 被重复提交；服务拒绝刷新时清除本地授权。临时刷新失败保留授权供以后重试。退出登录即使无法访问服务端撤销接口，也会删除本地授权。读取时重新检查 issuer，来自其他认证服务的授权会被丢弃。`LePalAuthService.getAccessGrant()` 通过同一刷新器向其他 Host 插件返回 issuer、access token、过期时间和安全用户身份；未登录时返回 `undefined`，仍有有效授权但无法刷新时报告 `LEPAL_AUTH_REFRESH_UNAVAILABLE`。
+保存的授权包含 access token、refresh token、过期时间、issuer 和显示身份，这些字段不会出现在路由状态中。`getState()` 会在 access token 过期前刷新它，合并并发刷新调用以避免轮换 refresh token 被重复提交；服务拒绝刷新时清除本地授权。临时刷新失败保留授权供以后重试。退出登录即使无法访问服务端撤销接口，也会删除本地授权。读取时重新检查 issuer，来自其他认证服务的授权会被丢弃。
+
+Host 半边同时把同一个 `LePalAuthHost` 实例注册为进程内 Cordis 服务 `lepalAuth`，向同进程的随附 Host 插件提供 `getState()` 与 `getAccessGrant()`；`getAccessGrant()` 复用同一刷新器，返回访问令牌、到期时间与安全身份（不含 refresh token），只在已登录时可用，绝不注册返回令牌的 HTTP 路由。登录成功、刷新成功和退出登录后触发 `lepal-auth/changed` 事件，供插件清理用户相关缓存；令牌与刷新错误不会通过事件泄漏。
 
 </details>
 

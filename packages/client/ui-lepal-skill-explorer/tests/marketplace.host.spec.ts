@@ -109,7 +109,11 @@ interface TestGrant {
   user: { id: string; username: string; displayName: string }
 }
 
-async function setup(options: { grant?: TestGrant | undefined; withAuth?: boolean } = {}) {
+async function setup(options: {
+  grant?: TestGrant | undefined
+  grantError?: Error & { readonly code: string }
+  withAuth?: boolean
+} = {}) {
   ctx = new Context()
   await ctx.plugin(SkillRegistry)
   routes = []
@@ -121,9 +125,12 @@ async function setup(options: { grant?: TestGrant | undefined; withAuth?: boolea
   ctx.provide('workspaceRegistry', { list: () => [{ id: 'workspace', title: 'Workspace', path: cwd }] } as never)
   if (options.withAuth !== false) {
     ctx.provide('lepalAuth', {
-      getAccessGrant: async () => options.grant === undefined
-        ? undefined
-        : { ...options.grant, user: { id: 'user-1', username: 'lin.xiao', displayName: 'Lin Xiao' } },
+      getAccessGrant: async () => {
+        if (options.grantError !== undefined) throw options.grantError
+        return options.grant === undefined
+          ? undefined
+          : { ...options.grant, user: { id: 'user-1', username: 'lin.xiao', displayName: 'Lin Xiao' } }
+      },
     } as never)
   }
   await ctx.plugin(SkillExplorer)
@@ -176,6 +183,23 @@ describe('Skill Explorer marketplace routes', () => {
     const missing = await call('/api/lepal-skill-explorer/market/catalog')
     expect(missing.status()).toBe(401)
     expect(JSON.parse(missing.body())).toMatchObject({ code: 'LEPAL_LOGIN_REQUIRED' })
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('keeps a temporary token refresh failure distinct from a sign-in requirement', async () => {
+    const grantError = Object.assign(
+      new Error('The LePal authorization could not be refreshed.'),
+      { code: 'LEPAL_AUTH_REFRESH_UNAVAILABLE' },
+    )
+    await setup({ grantError })
+    const fetchMock = vi.fn()
+    vi.stubGlobal('fetch', fetchMock)
+    const listed = await call('/api/lepal-skill-explorer/market/catalog')
+    expect(listed.status()).toBe(503)
+    expect(JSON.parse(listed.body())).toMatchObject({
+      code: 'LEPAL_AUTH_REFRESH_UNAVAILABLE',
+      error: 'Your LePal sign-in could not be refreshed. Try again later.',
+    })
     expect(fetchMock).not.toHaveBeenCalled()
   })
 

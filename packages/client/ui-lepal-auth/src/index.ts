@@ -23,6 +23,7 @@ import {
   cancelRequestSchema,
   type AuthState,
   type LePalAccessGrant,
+  type LePalAuthChangeReason,
   type LePalAuthSyncedConfig,
 } from './contract.ts'
 import { LePalAuthRouteError } from './errors.ts'
@@ -33,6 +34,14 @@ declare module '@deepseek-ai/cordis' {
   interface Context {
     /** In-process access to the local LePal authorization for bundled Host plugins. */
     lepalAuth: LePalAuthService
+  }
+  interface Events {
+    /**
+     * Local LePal authorization changed through sign-in, refresh, or sign-out.
+     * Host plugins use this to drop user-scoped caches; tokens are never part of the payload.
+     * @mode emit
+     */
+    'lepal-auth/changed'(reason: LePalAuthChangeReason): void
   }
 }
 
@@ -149,6 +158,13 @@ export class LePalAuthService extends Service {
       requestTimeoutMs: config.requestTimeoutMs ?? 15_000,
       attemptTimeoutMs: config.attemptTimeoutMs ?? 600_000,
       revokeTimeoutMs: config.revokeTimeoutMs ?? 3_000,
+      onChanged: (reason) => {
+        try {
+          ctx.emit('lepal-auth/changed', reason)
+        } catch {
+          // Event listeners must not break authorization flows.
+        }
+      },
     })
     this.host = host
     ctx.effect(() => () => { host.dispose() }, 'ui-lepal-auth: attempt lifetime')
@@ -177,7 +193,7 @@ export class LePalAuthService extends Service {
   /**
    * Read the current access grant for another bundled Host plugin, refreshing
    * through the single shared refresher shortly before expiry.
-   * @returns access token, issuer, expiry, and safe user, or undefined when signed out.
+   * @returns access token, expiry and safe user, or undefined when signed out.
    */
   getAccessGrant(): Promise<LePalAccessGrant | undefined> {
     return this.host.getAccessGrant()

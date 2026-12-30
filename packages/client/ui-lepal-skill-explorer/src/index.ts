@@ -214,7 +214,7 @@ async function withMarketAccess<T>(
   } catch (error) {
     const code = typeof error === 'object' && error !== null && 'code' in error ? error.code : undefined
     if (code === 'LEPAL_AUTH_REFRESH_UNAVAILABLE') {
-      throw new SkillMarketError(401, 'LEPAL_LOGIN_REQUIRED', 'Your LePal sign-in could not be refreshed. Sign in again.')
+      throw new SkillMarketError(503, code, 'Your LePal sign-in could not be refreshed. Try again later.')
     }
     throw error
   }

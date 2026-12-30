@@ -4,7 +4,7 @@
 
 ## 登录要求
 
-浏览、订阅、安装和分享都要求本地 LePal 已登录。浏览器端的技能市场页面在加载任何技能市场数据前读取 `/lepal-auth/api/state`；未登录时只提示通过左下角账号菜单登录并定时刷新登录状态，不提供额外的浏览器登录按钮。Host 端通过 `ctx.lepalAuth.getAccessGrant()` 读取当前 OAuth access token（由 `ui-lepal-auth` 暴露，只存在于 Host 进程，不返回浏览器），再以 `Authorization: Bearer <access_token>` 调用 `lepal-server`。未登录、令牌缺失或失效时 Host 返回 `401 LEPAL_LOGIN_REQUIRED`。
+浏览、订阅、安装和分享都要求本地 LePal 已登录。浏览器端的技能市场页面在加载任何技能市场数据前读取 `/lepal-auth/api/state`；未登录时只提示通过左下角账号菜单登录并定时刷新登录状态，不提供额外的浏览器登录按钮。Host 端通过 `ctx.lepalAuth.getAccessGrant()` 读取当前 OAuth access token（由 `ui-lepal-auth` 暴露，只存在于 Host 进程，不返回浏览器），再以 `Authorization: Bearer <access_token>` 调用 `lepal-server`。未登录、令牌缺失或失效时 Host 返回 `401 LEPAL_LOGIN_REQUIRED`；认证服务暂时不可用导致访问令牌无法刷新时返回 `503 LEPAL_AUTH_REFRESH_UNAVAILABLE`，保留本地授权供稍后重试。
 
 `lepal-server` 的 `/portal-api/skills` 及子路径同时接受浏览器 Cookie 会话和 OAuth Bearer 令牌。Bearer 令牌通过内嵌认证服务的 `/oauth/userinfo` 校验，按返回用户的角色复用与网页相同的技能市场权限；其他 `/portal-api/*` 路由仍不接受 Bearer。Cookie 写操作继续要求 `X-Portal-CSRF`，Bearer 写操作不需要该头。
 

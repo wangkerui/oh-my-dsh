@@ -487,10 +487,12 @@
     - id: ui-lepal-changelog
       name: '@deepseek-ai/dsh-client-ui-lepal-changelog'
 
-    # LePal WeKnora configuration page in Settings; edits the built-in weknora
-    # row through configEditor and probes connectivity with unsaved values.
+    # Legacy WeKnora API-key configuration page in Settings. The LeKnora
+    # knowledge plugin authenticates with the LePal login token and owns its
+    # own connection/settings UI, so this row stays installed but disabled.
     - id: ui-lepal-weknora-config
       name: '@deepseek-ai/dsh-client-ui-lepal-weknora-config'
+      disabled: true
 
     # LePal sidebar account menu: Settings, feedback, and browser sign-in. The
     # Host owns PKCE, callback exchange, and the stored grant, and never sends
@@ -501,11 +503,13 @@
       config:
         issuer: !!js ctx.get('lepalServices').authServerUrl
 
-    # WeKnora knowledge-base tools from the external package. The shipped
-    # configuration layer reads the environment; a profile patch overrides the
-    # whole config block.
+    # Legacy WeKnora API-key tools from the external package. Disabled in
+    # favour of the LeKnora knowledge plugin (row id `leknora`), which carries
+    # the current LePal user's access token; keeping the row disabled avoids
+    # duplicate knowledge-base tools while preserving explicit opt-in profiles.
     - id: weknora
       name: '@wxg-prc-cpg/dsh-weknora'
+      disabled: true
       config:
         baseUrl: !!js process.env.WEKNORA_BASE_URL ?? 'http://localhost:8080/api/v1'
         apiKey: !!js process.env.WEKNORA_API_KEY

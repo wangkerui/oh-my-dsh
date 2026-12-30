@@ -74,6 +74,7 @@ function createHarness(options: {
   now?: () => number
   attemptTimeoutMs?: number
   webServerOrigin?: () => string
+  onChanged?: (reason: string) => void
 } = {}) {
   const credentials = memoryCredentials(options.initial)
   const fetchImpl = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
@@ -91,6 +92,7 @@ function createHarness(options: {
     requestTimeoutMs: 2_000,
     attemptTimeoutMs: options.attemptTimeoutMs ?? 60_000,
     revokeTimeoutMs: 500,
+    ...(options.onChanged === undefined ? {} : { onChanged: options.onChanged }),
   })
   return { host, credentials, fetchImpl }
 }
@@ -416,7 +418,11 @@ describe('LePalAuthHost token lifetime and sign-out', () => {
   })
 
   it('returns the current access grant to in-process Host consumers without the refresh token', async () => {
-    const { host } = createHarness({ initial: { kind: 'grant', payload: storedGrant() } })
+    const events: string[] = []
+    const { host } = createHarness({
+      initial: { kind: 'grant', payload: storedGrant() },
+      onChanged: reason => events.push(reason),
+    })
     const grant = await host.getAccessGrant()
     expect(grant).toEqual({
       accessToken: 'stored-access-token',
@@ -425,18 +431,21 @@ describe('LePalAuthHost token lifetime and sign-out', () => {
       user: { id: 'user-1', username: 'lin.xiao', displayName: 'Lin Xiao' },
     })
     expect(JSON.stringify(grant)).not.toContain('refresh')
+    expect(events).toEqual([])
   })
 
-  it('returns undefined from getAccessGrant when signed out', async () => {
+  it('returns undefined for getAccessGrant when signed out', async () => {
     const { host } = createHarness()
     expect(await host.getAccessGrant()).toBeUndefined()
   })
 
-  it('shares one refresh between concurrent getAccessGrant and getState calls', async () => {
+  it('refreshes through the shared refresher once for concurrent getAccessGrant and getState', async () => {
     let release: ((response: Response) => void) | undefined
     const gate = new Promise<Response>((resolveGate) => { release = resolveGate })
+    const events: string[] = []
     const { host, credentials, fetchImpl } = createHarness({
       initial: { kind: 'grant', payload: storedGrant({ accessExpiresAt: NOW + 1_000 }) },
+      onChanged: reason => events.push(reason),
       handler: (url) => {
         expect(url.pathname).toBe('/oauth/token')
         return gate
@@ -454,15 +463,19 @@ describe('LePalAuthHost token lifetime and sign-out', () => {
     const current = credentials.current()
     if (current?.kind !== 'grant') throw new Error('missing refreshed grant')
     expect(current.payload).toMatchObject({ accessToken: 'access-2', refreshToken: 'refresh-2' })
+    expect(events).toContain('refreshed')
   })
 
   it('distinguishes refresh rejection from a transient auth-server failure', async () => {
+    const rejectedEvents: string[] = []
     const rejected = createHarness({
       initial: { kind: 'grant', payload: storedGrant({ accessExpiresAt: NOW - 1 }) },
+      onChanged: reason => rejectedEvents.push(reason),
       handler: () => json({ error: 'invalid_grant' }, 400),
     })
     expect(await rejected.host.getAccessGrant()).toBeUndefined()
     expect(rejected.credentials.current()).toBeUndefined()
+    expect(rejectedEvents).toContain('signed-out')
 
     const unavailable = createHarness({
       initial: { kind: 'grant', payload: storedGrant({ accessExpiresAt: NOW - 1 }) },
@@ -475,12 +488,15 @@ describe('LePalAuthHost token lifetime and sign-out', () => {
     expect(unavailable.credentials.current()?.kind).toBe('grant')
   })
 
-  it('stops returning a grant after logout', async () => {
+  it('stops returning a grant after logout and notifies change observers', async () => {
+    const events: string[] = []
     const { host } = createHarness({
       initial: { kind: 'grant', payload: storedGrant() },
+      onChanged: reason => events.push(reason),
       handler: () => json({ ok: true }),
     })
     await host.logout()
     expect(await host.getAccessGrant()).toBeUndefined()
+    expect(events).toContain('signed-out')
   })
 })
