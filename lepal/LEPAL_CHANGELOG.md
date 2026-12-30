@@ -6,6 +6,13 @@
 
 发布日期：未发布 　基线：DeepSeek Harness `0.3.0-rc.1`
 
+### 技能市场（新）
+
+- 内置技能浏览器新增“技能市场”入口：可浏览已发布技能、搜索与排序、查看版本记录和更新说明、订阅/取消订阅，并安装最新版本或任意历史版本。详见 [LePal 技能市场](LEPAL_SKILL_MARKET.md)。
+- 从技能市场安装技能先选择保存位置，再执行可选的 AI 评审、分类与确认，最终结果和启用状态与本地导入保持一致；同名技能不会覆盖。
+- 本地技能卡片新增“分享”，仅当 AI 评审已通过或带警告通过且内容摘要仍与评审一致时可分享到技能市场，可发布新技能或新的不可变版本。
+- 技能市场的浏览、订阅、安装和分享均要求登录 LePal；客户端通过本地授权调用技能市场服务，访问令牌不会返回浏览器界面。
+
 ### 运行时服务地址覆盖（新）
 
 - 在 profile 或 home 的 `cordis.patch.yml` 中修改 `lepal-services` 行，即可按 `authServerUrl`、`feedbackServerUrl`、`feedbackServerToken`、`pluginIndexUrls` 覆盖打包内置或 `LEPAL_PORTAL_URL` 派生的认证、反馈与插件索引地址，无需重新打包；只需填写要覆盖的字段。详见 [运行时覆盖](LEPAL_PORTAL.md#运行时覆盖cordispatchyml)。

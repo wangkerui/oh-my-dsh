@@ -103,15 +103,28 @@ export interface SkillDetail {
 const LIST = 'api/lepal-skill-explorer/list'
 const READ = 'api/lepal-skill-explorer/read'
 
+/** One host route failure with its stable code and HTTP status when available. */
+export class SkillExplorerApiError extends Error {
+  constructor(message: string, readonly status?: number, readonly code?: string) {
+    super(message)
+    this.name = 'SkillExplorerApiError'
+  }
+}
+
+function failure(body: unknown, status: number): SkillExplorerApiError {
+  const record = typeof body === 'object' && body !== null ? body as { error?: unknown; code?: unknown } : undefined
+  const message = typeof record?.error === 'string'
+    ? record.error
+    : typeof body === 'string' && body !== ''
+      ? body
+      : String(status)
+  return new SkillExplorerApiError(message, status, typeof record?.code === 'string' ? record.code : undefined)
+}
+
 async function request<T>(path: string): Promise<T> {
   const response = await fetch(path, { headers: { accept: 'application/json' } })
   const body: unknown = await response.json().catch(() => undefined)
-  if (!response.ok) {
-    const message = typeof body === 'object' && body !== null && typeof (body as { error?: unknown }).error === 'string'
-      ? (body as { error: string }).error
-      : String(response.status)
-    throw new Error(message)
-  }
+  if (!response.ok) throw failure(body, response.status)
   return body as T
 }
 
@@ -217,12 +230,7 @@ async function mutate<T>(path: string, body: unknown): Promise<T> {
     body: JSON.stringify(body),
   })
   const value: unknown = await response.json().catch(() => undefined)
-  if (!response.ok) {
-    const message = typeof value === 'object' && value !== null && typeof (value as { error?: unknown }).error === 'string'
-      ? (value as { error: string }).error
-      : String(response.status)
-    throw new Error(message)
-  }
+  if (!response.ok) throw failure(value, response.status)
   return value as T
 }
 
@@ -581,4 +589,212 @@ export async function downloadSkill(name: string, cwd?: string): Promise<void> {
   anchor.download = `${name}.zip`
   anchor.click()
   setTimeout(() => { URL.revokeObjectURL(url) }, 0)
+}
+
+/** Local LePal account snapshot used by marketplace sign-in gates. */
+export interface MarketAccountState {
+  readonly ok: true
+  readonly signedIn: boolean
+  readonly issuer: string
+  readonly user?: {
+    readonly id: string
+    readonly username: string
+    readonly displayName: string
+  }
+  readonly attempt?: {
+    readonly id: string
+    readonly phase: 'waiting-browser' | 'exchanging' | 'succeeded' | 'cancelled' | 'expired' | 'failed'
+    readonly authorizeUrl?: string
+    readonly errorCode?: string
+  }
+}
+
+async function accountRequest(path: string, method: 'GET' | 'POST', body?: unknown): Promise<MarketAccountState> {
+  let response: Response
+  try {
+    response = await fetch(`/lepal-auth/api${path}`, {
+      method,
+      credentials: 'same-origin',
+      headers: { accept: 'application/json', ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    })
+  } catch {
+    throw new SkillExplorerApiError('Could not reach the local LePal account service.')
+  }
+  const value: unknown = await response.json().catch(() => undefined)
+  if (!response.ok) throw failure(value, response.status)
+  return value as MarketAccountState
+}
+
+/**
+ * Read the local LePal sign-in state used to gate marketplace operations.
+ * @returns the current account state from the LePal auth plugin.
+ */
+export function readMarketAccount(): Promise<MarketAccountState> {
+  return accountRequest('/state', 'GET')
+}
+
+/**
+ * Start or join one browser sign-in attempt for the marketplace.
+ * @returns the updated account state, including the authorization URL while waiting.
+ */
+export function startMarketSignIn(): Promise<MarketAccountState> {
+  return accountRequest('/start', 'POST')
+}
+
+/** Identity attached to a marketplace skill or version. */
+export interface MarketPublisher {
+  readonly sub: string
+  readonly username: string
+  readonly displayName: string
+}
+
+/** One immutable marketplace version. */
+export interface MarketSkillVersion {
+  readonly version: string
+  readonly changelog: string
+  readonly createdAt: string
+  readonly createdBy: MarketPublisher
+  readonly size: number
+  readonly sha256: string
+  readonly fileCount: number
+  readonly downloadCount: number
+}
+
+/** One marketplace skill summary. */
+export interface MarketSkillSummary {
+  readonly name: string
+  readonly title: string
+  readonly description: string
+  readonly createdAt: string
+  readonly updatedAt: string
+  readonly createdBy: MarketPublisher
+  readonly latestVersion: string
+  readonly latestChangelog: string
+  readonly latestPublisher: MarketPublisher
+  readonly versionCount: number
+  readonly fileCount: number
+  readonly archiveSize: number
+  readonly subscriberCount: number
+  readonly downloadCount: number
+  readonly subscribed: boolean
+}
+
+/** Marketplace skill detail with its version history. */
+export interface MarketSkillDetail extends MarketSkillSummary {
+  readonly versions: readonly MarketSkillVersion[]
+}
+
+/** Aggregate marketplace counts. */
+export interface MarketStats {
+  readonly skillCount: number
+  readonly totalVersions: number
+  readonly totalSubscriptions: number
+  readonly totalDownloads: number
+  readonly mySubscriptions: number
+}
+
+/** Marketplace list response. */
+export interface MarketList {
+  readonly items: readonly MarketSkillSummary[]
+  readonly stats: MarketStats
+  readonly generatedAt: string
+}
+
+/** Subscription and download counters after a subscription change. */
+export interface MarketSubscriptionResult {
+  readonly subscribed: boolean
+  readonly subscriberCount: number
+  readonly downloadCount: number
+}
+
+/** Result of sharing one local skill. */
+export interface MarketShareResult {
+  readonly created: boolean
+  readonly skill: MarketSkillDetail
+}
+
+/**
+ * Read the signed-in user's skill marketplace list.
+ * @returns marketplace items, aggregate stats, and generation time.
+ */
+export function listMarketSkills(): Promise<MarketList> {
+  return request<MarketList>('api/lepal-skill-explorer/market/catalog')
+}
+
+/**
+ * Read one marketplace skill and its versions.
+ * @param name - marketplace skill name.
+ * @returns detail including immutable versions.
+ */
+export function getMarketSkill(name: string): Promise<MarketSkillDetail> {
+  const query = new URLSearchParams({ name })
+  return request<MarketSkillDetail>(`api/lepal-skill-explorer/market/detail?${query.toString()}`)
+}
+
+/**
+ * Subscribe or unsubscribe one marketplace skill.
+ * @param name - marketplace skill name.
+ * @param subscribed - desired subscription state.
+ * @returns updated subscription and download counts.
+ */
+export async function setMarketSubscription(
+  name: string,
+  subscribed: boolean,
+): Promise<MarketSubscriptionResult> {
+  const result = await mutate<MarketSubscriptionResult & { ok: true }>(
+    'api/lepal-skill-explorer/market/subscribe',
+    { name, subscribed },
+  )
+  return {
+    subscribed: result.subscribed,
+    subscriberCount: result.subscriberCount,
+    downloadCount: result.downloadCount,
+  }
+}
+
+/**
+ * Download one marketplace version for installation through the shared import review.
+ * @param name - marketplace skill name.
+ * @param version - exact immutable version.
+ * @returns ZIP archive bytes.
+ */
+export async function downloadMarketSkill(name: string, version: string): Promise<Uint8Array> {
+  const query = new URLSearchParams({ name, version })
+  const response = await fetch(`api/lepal-skill-explorer/market/download?${query.toString()}`, {
+    headers: { accept: 'application/zip' },
+  })
+  if (!response.ok) {
+    const text = await response.text().catch(() => '')
+    let body: unknown = text
+    try { body = text === '' ? undefined : JSON.parse(text) } catch (_notJson) {
+      // Non-JSON transport failures keep their text and status.
+    }
+    throw failure(body, response.status)
+  }
+  try {
+    return new Uint8Array(await response.arrayBuffer())
+  } catch {
+    throw new SkillExplorerApiError('Could not read the downloaded skill archive.', response.status)
+  }
+}
+
+/** Input for sharing one reviewed local skill. */
+export interface ShareSkillInput {
+  readonly name: string
+  readonly path: string
+  readonly cwd?: string | undefined
+  readonly version: string
+  readonly title?: string | undefined
+  readonly changelog?: string | undefined
+}
+
+/**
+ * Publish one reviewed local skill to the marketplace.
+ * @param input - resolved local target and release metadata.
+ * @returns whether a new skill was created and its marketplace detail.
+ */
+export async function shareLocalSkill(input: ShareSkillInput): Promise<MarketShareResult> {
+  const result = await mutate<MarketShareResult & { ok: true }>('api/lepal-skill-explorer/market/share', input)
+  return { created: result.created, skill: result.skill }
 }

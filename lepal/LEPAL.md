@@ -86,6 +86,7 @@ Windows 命令在 Windows 环境执行。如果打包主机无法访问 GitHub�
 - [LEPAL_COMPACTION_HEADROOM.md](LEPAL_COMPACTION_HEADROOM.md) — 压缩触发余量按上下文窗口缩放的当前默认行为与调优。
 - [LEPAL_DESKTOP_STARTUP.md](LEPAL_DESKTOP_STARTUP.md) — 每次启动的启动页、文案与进入工作区。
 - [LEPAL_PLUGIN_EXCEPTIONS.md](LEPAL_PLUGIN_EXCEPTIONS.md) — 默认启用的可选插件、隐藏的官方连接器目录和内置内部插件索引。
+- [LEPAL_SKILL_MARKET.md](LEPAL_SKILL_MARKET.md) — 内置技能浏览器的技能市场浏览、订阅、安装和本地技能分享。
 - [LePal 账号插件包](../packages/client/ui-lepal-auth/README.zh.md) — 浏览器登录入口、本地回调与保存的授权。
 
 ### 开发与发布

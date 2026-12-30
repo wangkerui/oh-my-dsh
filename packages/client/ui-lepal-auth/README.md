@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-This package turns the LePal sidebar footer into one account menu. The trigger shows the signed-in account name; the menu opens Settings, the configured feedback form, and sign-in or sign-out. Sign-in opens the LePal authentication service in the system browser, receives the one-time authorization code on a loopback callback, exchanges it with PKCE on the local Host, and stores the resulting grant through the credentials service. The browser UI receives only safe account state. The shipped LePal compositions mount it as a built-in plugin.
+This package turns the LePal sidebar footer into one account menu. The trigger shows the signed-in account name; the menu opens Settings, the configured feedback form, and sign-in or sign-out. Sign-in opens the LePal authentication service in the system browser, receives the one-time authorization code on a loopback callback, exchanges it with PKCE on the local Host, and stores the resulting grant through the credentials service. The browser UI receives only safe account state. The Host also exposes the in-process `ctx.lepalAuth` service so bundled Host plugins can read the current access grant without receiving refresh tokens.
 
 ## Table of Contents
 

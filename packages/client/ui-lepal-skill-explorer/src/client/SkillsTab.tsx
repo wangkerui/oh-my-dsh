@@ -10,6 +10,7 @@ import {
   IconInfoOutlineRegular,
   IconRefreshOutlineRegular,
   IconSearchOutlineRegular,
+  IconShareOutlineRegular,
   IconSkillOutlineMedium,
   IconSlidersTwoOutlineRegular,
   IconTrashOutlineRegular,
@@ -32,6 +33,7 @@ import {
 } from './categories.ts'
 import { ResultNotice, writeResultView, type WriteResult } from './feedback.tsx'
 import type { SkillExplorerKey } from './locales.ts'
+import { skillCanShare } from './ShareSkillDialog.tsx'
 import css from './panel.module.css'
 
 type Translate = (key: SkillExplorerKey) => string
@@ -43,6 +45,7 @@ interface Props {
   readonly all: boolean
   readonly workspaces: readonly WorkspaceItem[]
   readonly onEdit: (skill: SkillEntry) => void
+  readonly onShare: (skill: SkillEntry, cwd?: string) => void
   readonly onWorkspace: (workspace: string) => void
   readonly onLoaded: (list: SkillList) => void
   readonly notice: WriteResult | undefined
@@ -97,13 +100,14 @@ function matches(skill: SkillEntry, needle: string): 0 | 1 | undefined {
 }
 
 /** One card with its own expansion, busy, and confirmation state. */
-function SkillRow({ skill, t, cwd, categories, onChanged, onEdit }: {
+function SkillRow({ skill, t, cwd, categories, onChanged, onEdit, onShare }: {
   readonly skill: SkillEntry
   readonly t: Translate
   readonly cwd?: string | undefined
   readonly categories: readonly string[]
   readonly onChanged: () => void
   readonly onEdit: (skill: SkillEntry) => void
+  readonly onShare: (skill: SkillEntry, cwd?: string) => void
 }) {
   const [busy, setBusy] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
@@ -201,6 +205,7 @@ function SkillRow({ skill, t, cwd, categories, onChanged, onEdit }: {
   const onToggle = useCallback((): void => { void toggle() }, [toggle])
   const onReview = useCallback((): void => { void review() }, [review])
   const onEditClick = useCallback((): void => { onEdit(skill) }, [onEdit, skill])
+  const onShareClick = useCallback((): void => { onShare(skill, cwd) }, [cwd, onShare, skill])
   const selectDelete = useCallback((): void => {
     if (!confirmDelete) { setConfirmDelete(true); return }
     setMenuOpen(false)
@@ -247,8 +252,8 @@ function SkillRow({ skill, t, cwd, categories, onChanged, onEdit }: {
     })),
   ]
   const menuItems: MenuEntry[] = [
-    { id: 'export', label: t('action.export'), icon: <IconDownloadOutlineRegular size={14} /> },
     { id: 'category', label: t('list.category'), submenu: categoryItems },
+    { id: 'export', label: t('action.export'), icon: <IconDownloadOutlineRegular size={14} /> },
   ]
 
   return <article className={css.skillCard} data-dsh-part="skill-row"
@@ -270,16 +275,16 @@ function SkillRow({ skill, t, cwd, categories, onChanged, onEdit }: {
       {!skill.writable ? <Tag tone="outline">{t('list.readonly')}</Tag> : null}
       {marks.length === 0 ? null : <Tag tone="info">{marks.join(' / ')}</Tag>}
       {skill.review === undefined ? null : <Tag tone={reviewTone(skill.review)}>{reviewLabel(skill.review, t)}</Tag>}
-    </div>
-    <p className={css.skillDesc}>{skill.description}</p>
-    {detailsPinned ? <div className={css.skillDetails}>{details}</div> : null}
-    {error === '' ? null : <p className={css.banner} data-kind="error" role="alert">{error}</p>}
-    <footer className={css.cardFooter}>
       <HoverCard inline openDelayMs={200} disabled={detailsPinned} content={details} anchor={<button type="button"
         className={css.infoButton} aria-label={detailsPinned ? t('list.hideDetails') : t('list.details')}
         aria-expanded={detailsPinned} onClick={toggleDetails}>
         <IconInfoOutlineRegular size={14} />
       </button>} />
+    </div>
+    <p className={css.skillDesc}>{skill.description}</p>
+    {detailsPinned ? <div className={css.skillDetails}>{details}</div> : null}
+    {error === '' ? null : <p className={css.banner} data-kind="error" role="alert">{error}</p>}
+    <footer className={css.cardFooter}>
       {path === undefined ? null : <span className={css.skillActions}>
         {skill.writable ? <Button size="sm" variant="ghost" icon={<IconRefreshOutlineRegular size={14} />}
           disabled={busy || reviewing} onClick={onReview}>
@@ -287,6 +292,10 @@ function SkillRow({ skill, t, cwd, categories, onChanged, onEdit }: {
         </Button> : null}
         {skill.writable ? <Button size="sm" variant="ghost" icon={<IconEditOutlineRegular size={14} />} disabled={busy || reviewing}
           onClick={onEditClick}>{t('action.edit')}</Button> : null}
+        {skill.writable ? <Button size="sm" variant="ghost" icon={<IconShareOutlineRegular size={14} />}
+          disabled={busy || reviewing || !skillCanShare(skill)}
+          title={skillCanShare(skill) ? t('action.share') : t('share.reviewRequired')}
+          onClick={onShareClick}>{t('action.share')}</Button> : null}
         <Menu open={menuOpen} onClose={closeMenu} items={menuItems} onSelect={onMenuSelect}
           submenuBackLabel={t('action.more')}
           align="end" portal compact autoFocus anchor={<Tooltip label={t('action.more')} portal><span>
@@ -319,7 +328,7 @@ function LoadingCards({ label }: { readonly label: string }) {
 }
 
 /** The skills tab body. */
-export function SkillsTab({ t, cwd, all, workspaces, onEdit, onWorkspace, onLoaded, notice, onDismissNotice, refreshKey }: Props) {
+export function SkillsTab({ t, cwd, all, workspaces, onEdit, onShare, onWorkspace, onLoaded, notice, onDismissNotice, refreshKey }: Props) {
   const [list, setList] = useState<SkillList>()
   const [query, setQuery] = useState('')
   const [levels, setLevels] = useState<readonly string[]>([])
@@ -523,7 +532,7 @@ export function SkillsTab({ t, cwd, all, workspaces, onEdit, onWorkspace, onLoad
           </div>
           {expanded ? <div className={css.cardGrid}>
             {group.skills.map(skill => <SkillRow key={`${skill.workspacePath ?? cwd ?? ''}:${skill.name}`} skill={skill} t={t} cwd={skill.workspacePath ?? cwd}
-              categories={categories} onChanged={refresh} onEdit={onEdit} />)}
+              categories={categories} onChanged={refresh} onEdit={onEdit} onShare={onShare} />)}
           </div> : null}
         </section>
       })}

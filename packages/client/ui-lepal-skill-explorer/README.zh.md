@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-本包负责 LePal Skill Explorer 的 Host 半边、随包提供的 skills 和浏览器面板。它通过 `ctx.skills` 注册 `skill-creator` 和 `skill-reviewer`，通过受认证路由提供分组元数据、受保护的文件操作和评审任务，并在 LePal Web 与 Desktop 中挂载卡片式技能库，以及由 skill-creator 引导的创建、编辑、带评审的本地导入和带评审的 ClawPartner 批量导入。
+本包负责 LePal Skill Explorer 的 Host 半边、随包提供的 skills 和浏览器面板。它通过 `ctx.skills` 注册 `skill-creator` 和 `skill-reviewer`，通过受认证路由提供分组元数据、受保护的文件操作和评审任务，并在 LePal Web 与 Desktop 中挂载卡片式技能库，以及由 skill-creator 引导的创建、编辑、带评审的本地导入、带评审的 ClawPartner 批量导入和 LePal 技能市场。
 
 ## 目录
 
@@ -25,7 +25,9 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用本包
 
-LePal 的正式组合会挂载本包，无需配置；本地和 ClawPartner 导入评审使用当前默认模型。
+LePal 的正式组合会挂载本包，无需配置；本地、技能市场和 ClawPartner 导入评审使用当前默认模型。
+
+“技能市场”入口从配置的 LePal 门户服务获取已发布技能，以卡片式展示技能，并展示版本与更新说明、切换订阅，通过与本地导入一致的目标位置、可选 AI 评审、确认和结果向导安装所选版本。市场页提供“返回技能列表”回到本地技能卡片库。浏览、订阅、安装和分享都需要本地 LePal 账号；未登录时页面仅提示通过左下角账号菜单登录，不加载技能市场数据，也不重复显示当前登录用户信息。本地技能卡片只有在保存的 AI 评审状态为通过且结论为 `allow` 或 `allow-with-warnings` 时提供“分享”，Host 在上传前会再次核对结论与当前内容摘要。分享会发布技能本身或一个新的不可变 SemVer 版本。
 
 ### 选择本包的场景
 
@@ -33,7 +35,7 @@ LePal 的正式组合会挂载本包，无需配置；本地和 ClawPartner 导�
 
 ### 最小配置
 
-本包没有必填配置字段。可在 `cordis.yml` 调整评审限制、创建生成限制和可选的显式模型路由：`reviewTimeoutMs`、`reviewTtlMs`、`maxCandidates`、`maxReviewFiles`、`maxReviewBytes`、`maxFileBytes`、`maxOutputTokens`、`createTimeoutMs`、`createTtlMs`、`createMaxInputBytes`、`createMaxOutputTokens`、`createMaxContentBytes`、`provider` 和 `model`。`provider` 与 `model` 必须同时提供；省略时使用 `agentDefaultModel`。
+本包没有必填配置字段。可在 `cordis.yml` 调整评审限制、创建生成限制、技能市场请求超时和可选的显式模型路由：`reviewTimeoutMs`、`reviewTtlMs`、`maxCandidates`、`maxReviewFiles`、`maxReviewBytes`、`maxFileBytes`、`maxOutputTokens`、`createTimeoutMs`、`createTtlMs`、`createMaxInputBytes`、`createMaxOutputTokens`、`createMaxContentBytes`、`marketRequestTimeoutMs`（默认 `15000`）、`marketTransferTimeoutMs`（默认 `120000`）、`provider` 和 `model`。`provider` 与 `model` 必须同时提供；省略时使用 `agentDefaultModel`。
 
 -----
 
@@ -44,6 +46,8 @@ LePal 的正式组合会挂载本包，无需配置；本地和 ClawPartner 导�
 <summary>实现内部细节 — 点击展开</summary>
 
 Host 半边在 `BUNDLED_SKILL_RANK` 注册 `SkillProvider`。它读取内置的 `skill-creator` 和 `skill-reviewer` 指令，移除 YAML frontmatter，并暴露两个 skill 定义。文件及其 Apache-2.0 许可证和 NOTICE 随 `skills/` 发布。精确 Web 路由负责列出、读取、预览、创建、更新、启用、分类、导出、移入 `.trash`、导入和评审本地及 ClawPartner 导入；所有路由都经过 Connection 准入，写操作重新解析扫描路径。默认导入 zip；目录选择在浏览器中打包成同一归档。ClawPartner 页面列出 `~/.pal/workspaces/default/skills` 中的目录型技能包和单文件 Markdown 技能，预览单个候选的指令正文和有大小限制的文件清单，并导入勾选的批次。此页只显示已安装到 ClawPartnerDesktop 的技能；ClawPartner 技能市场中的下载技能可通过本地导入，或先安装到 ClawPartnerDesktop。每个候选在预览、评审和导入前都在 Host 重新核对，并使用同一套有大小限制的归档流程，导入结果逐项保留。选中的 ClawPartner 批次会合并成一个 Host 拥有的来源；最后一步评审该来源，已评审导入路由消费保留的快照。
+
+技能市场路由为 `GET /api/lepal-skill-explorer/market/catalog`、`GET /api/lepal-skill-explorer/market/detail`、`POST /api/lepal-skill-explorer/market/subscribe`、`GET /api/lepal-skill-explorer/market/download` 和 `POST /api/lepal-skill-explorer/market/share`。它们通过 `ctx.lepalAuth.getAccessGrant()` 读取当前访问授权，并以 OAuth Bearer 令牌调用同级 LePal 门户的 `/portal-api/skills*` API；缺少、过期或被拒绝的授权返回 `LEPAL_LOGIN_REQUIRED`，刷新暂时失败返回 503 `LEPAL_AUTH_REFRESH_UNAVAILABLE` 并保留本地授权。浏览器不会收到令牌。下载的字节会交给与本地 zip 相同的导入评审、已评审提交和跳过评审导入路由。分享会解析可写本地路径，要求已跟踪评审为 `approved` 且结论为 `allow` 或 `allow-with-warnings`，并核对内容摘要，再导出有大小限制的归档并携带请求的 SemVer 版本以及可选的展示标题和更新说明发布。
 
 本地或 ClawPartner 导入先选择保存位置，最后再执行可选的 AI 评审。调用模型之前，Host 对候选的每个文件执行确定性检查：凭据文件、可执行或启用宏的负载、嵌套归档、密钥、危险命令模式、动态执行和带脚本的 SVG 资源。本地发现高危会直接结束评审，不调用模型。其余情况由 Host 解析来源，在配置限制内把 `SKILL.md` 和每个本地有发现的文件分别放进独立的单文件请求，连同内置 `skill-reviewer` 指令发送给默认模型；通过本地检查的文件不发送。请求结论、发现、剩余风险和内置目录内的用途分类。Host 合并每个文件的结论和发现，并只采用 `SKILL.md` 请求的分类。无法放进 AI 评审限制的 `SKILL.md` 会使评审进入需要人工确认；因限制被省略的本地标记文本会保留本地发现并添加覆盖发现。评审发现带有本地或 AI 来源与规则摘要，运行中的评审会用单行显示当前文件和检查类型，并显示已评审技能数和 AI 文件数。浏览器轮询任务状态，可取消或手动跳过，并且只在用户显式确认后导入已评审的原始来源。评审通过（`allow` 或 `allow-with-warnings`）的技能自动启用；`block`、`needs-human-review`、模型失败或跳过的评审仍可导入，但 Host 会强制禁用。待评审来源和模型输出只在内存中保留到配置的 TTL 过期；每个技能的评审状态和内容摘要会持久化。
 
