@@ -2,7 +2,6 @@
   "name": "@deepseek-ai/dsh-client-ui-lepal-skill-explorer",
   "description": "LePal skill explorer host package with bundled skill-authoring skills",
   "version": "0.3.0-rc.1",
-  "private": true,
   "author": {
     "name": "LePal"
   },

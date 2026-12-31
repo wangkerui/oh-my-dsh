@@ -487,11 +487,11 @@ describe('package payload constraints', () => {
     'packages/client/ui-lepal-changelog',
     'packages/client/ui-lepal-skill-explorer',
     'packages/client/ui-lepal-weknora-config',
-  ])('requires LePal application package %s to stay private with the LePal source home', (dir) => {
+  ])('keeps LePal application package %s packable while barring public npm publication', (dir) => {
     const manifest = JSON.parse(readFileSync(new URL(`../${dir}/package.json`, import.meta.url), 'utf8')) as WorkspaceManifest['manifest']
     expect(checkWorkspaceManifest({ dir, manifest })).toEqual([])
-    expect(checkWorkspaceManifest({ dir, manifest: { ...manifest, private: false } }))
-      .toEqual([expect.stringContaining('LePal application package must set "private": true')])
+    expect(checkWorkspaceManifest({ dir, manifest: { ...manifest, private: true } }))
+      .toEqual([expect.stringContaining('LePal application package must not set "private": true')])
     expect(checkWorkspaceManifest({ dir, manifest: { ...manifest, publishConfig: { access: 'public' } } }))
       .toEqual([expect.stringContaining('LePal application package must omit publishConfig')])
     expect(checkWorkspaceManifest({ dir, manifest: { ...manifest, repository: {

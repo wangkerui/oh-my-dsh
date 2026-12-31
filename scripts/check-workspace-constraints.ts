@@ -72,9 +72,10 @@ const publishedRepositoryUrl = 'git+https://github.com/deepseek-ai/deepseek-harn
 /** Source home recorded by LePal application package manifests. */
 const lepalRepositoryUrl = 'git+https://github.com/wangkerui/le-pal.git'
 /**
- * LePal application packages distributed inside the LePal build. They are never
- * published to the inherited @deepseek-ai npm scope, so each stays private with
- * the LePal source home.
+ * LePal application packages distributed inside the LePal build. Desktop
+ * packaging packs them as workspace tarballs, so they must stay packable
+ * (not private), while the LePal source home and omitted publishConfig keep
+ * them out of the inherited @deepseek-ai npm publication path.
  */
 const lepalApplicationPackageDirectories = new Set([
   'packages/client/ui-lepal-auth',
@@ -574,8 +575,8 @@ export function checkWorkspaceManifest({ dir, manifest }: WorkspaceManifest): st
       errors.push(`${label}: published Landlock package repository must use ${publishedRepositoryUrl} with directory ${expectedDirectory}`)
     }
   } else if (lepalApplicationPackageDirectories.has(dir)) {
-    if (manifest.private !== true) {
-      errors.push(`${label}: LePal application package must set "private": true`)
+    if (manifest.private === true) {
+      errors.push(`${label}: LePal application package must not set "private": true; desktop packaging requires it to be packed`)
     }
     if (manifest.publishConfig !== undefined) {
       errors.push(`${label}: LePal application package must omit publishConfig`)

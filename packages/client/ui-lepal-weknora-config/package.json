@@ -2,7 +2,6 @@
   "name": "@deepseek-ai/dsh-client-ui-lepal-weknora-config",
   "description": "LePal Settings page for the built-in WeKnora knowledge-base plugin",
   "version": "0.3.0-rc.1",
-  "private": true,
   "author": {
     "name": "LePal"
   },

@@ -40,6 +40,7 @@
 - 包与仓库约束门禁：`verify-locale-metadata`、`constraints`、`verify-product-use`、`verify-config-source-ownership`、`verify-plugin-entry-exports`、`verify-empty-catch`、`verify-no-unknown-casts`、`verify-package-dependencies`、`verify-client-packages` 均通过。
 - 聚焦测试：32 个测试文件、434 个测试通过；`scripts/locale-dictionary-parity.spec.ts` 在单独以较长超时运行后 2 个测试通过，并行运行时因本机 I/O 竞争触发 60 秒超时。
 - 本轮新增的 6 种语言技能市场字典通过 key 对称性与占位符检查。
+- Windows x64 未签名桌面打包：`pnpm run package:desktop:win:x64:unsigned` 成功，版本 `0.3.0-rc.1`，构建阶段 11 个 gate 全部通过；运行时 smoke 覆盖 CLI 离线插件安装/移除、Office skills 加载与 DOCX/XLSX/PPTX 转换和计算。产物为 `apps/desktop/.desktop-build/targets/win-x64/unsigned-artifacts/lepal-0.3.0-rc.1-win-x64-unsigned.exe`，SHA256 `4498223E1175A606EBF09A049C8A1E8466C523E0E7F0B4DC23BDFFD610FE167B`。该包未签名，仅用于内部测试。
 
 ### 仍失败或未完整执行
 
@@ -67,13 +68,14 @@
 - 细化配置来源门禁：允许通过 Cordis 上下文服务或启动环境快照读取凭据/端点，继续拒绝直接 `process.env` 和字面量凭据：[verify-config-source-ownership.ts](../scripts/verify-config-source-ownership.ts)。
 - 将 WeKnora 行的环境读取迁到启动环境快照，并补充回归测试；保留最新默认分支中 WeKnora 行被 LeKnora 替代而禁用的行为：[cordis.patch.yml](../packages/bundle/web-app/cordis.patch.yml)。
 - 为被 LePal 组合禁用的上游包和旧 WeKnora 配置页声明可选产品角色：[product-package-policy.ts](../scripts/product-package-policy.ts)。
-- 为 5 个 LePal Client 包标记私有并补充 LePal 来源仓库约束，避免误发布到上游 `@deepseek-ai` npm scope：[check-workspace-constraints.ts](../scripts/check-workspace-constraints.ts)。
+- 为 5 个 LePal Client 包补充 LePal 来源仓库约束，要求保持可打包且省略公开 npm 发布配置；打包流程需要以工作区包形式打包这些依赖，因此不能直接设置 `"private": true`：[check-workspace-constraints.ts](../scripts/check-workspace-constraints.ts)。
 
 ### 包元数据与本地化
 
 - 为 `ui-lepal-auth`、`ui-lepal-changelog`、`ui-lepal-skill-explorer`、`ui-lepal-weknora-config` 与 `lepal-services` 补齐 8 种 shipped locale 的插件元数据，并为技能市场的 75 个新 key 补齐日语、西班牙语、法语、德语、俄语、葡萄牙语翻译。
 - 修正 LePal 包的文件清单与 locale 导出，使其通过 publint、包约束与客户端包检查。
 - 将 `lepal-services` 与 `ui-lepal-auth` 的配置 schema 和解析实现移入内部模块，服务插件入口只保留插件类与合法的 `Config` 类型导出：[lepal-services](../packages/host/lepal-services)、[ui-lepal-auth](../packages/client/ui-lepal-auth)。
+- 修复 Windows 桌面打包在运行时准备阶段因私有工作区包失败的问题：移除 5 个 LePal Client 包的 `private`，改为由工作区约束禁止 `publishConfig` 公开配置、要求 LePal 来源仓库，从而既不误发布也能被桌面打包。
 
 ### 代码与测试
 
