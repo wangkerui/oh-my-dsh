@@ -5,7 +5,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar/client'
 import type {} from '@deepseek-ai/dsh-client-ui-slots/client'
-import { en, zh, type SkillExplorerKey } from './locales.ts'
+import { en, zh, ja, es, fr, de, ru, pt, type SkillExplorerKey } from './locales.ts'
 import { SkillExplorerIcon, SkillExplorerPanel } from './panel.tsx'
 
 const NS = 'lepal-skill-explorer'
@@ -23,7 +23,7 @@ export const inject = ['slots', 'locale']
 
 /** Register the locale dictionary, sidebar row, and center page. */
 export function apply(ctx: Context): void {
-  ctx.effect(() => ctx.locale.register(NS, { en, zh }), 'lepal-skill-explorer: dictionaries')
+  ctx.effect(() => ctx.locale.register(NS, { zh, en, ja, es, fr, de, ru, pt }), 'lepal-skill-explorer: dictionaries')
   const t = ctx.locale.bind(NS)
   const slots = ctx.slots as {
     inject(key: string, callback: () => () => void): () => void

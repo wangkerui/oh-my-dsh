@@ -5,7 +5,7 @@
     "outDir": "lib/types",
     "tsBuildInfoFile": "lib/tsconfig.client.tsbuildinfo"
   },
-  "include": ["src/client", "src/category-catalog.ts"],
+  "include": ["src/client", "src/category-catalog.ts", "src/import-types.ts"],
   "references": [
     { "path": "../../../vendor/cordis" },
     { "path": "../locale/tsconfig.client.json" },

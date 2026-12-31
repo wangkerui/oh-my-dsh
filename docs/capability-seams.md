@@ -59,6 +59,13 @@ flowchart LR
   svc_pluginMarket["ctx.pluginMarket<br/>Plugin market index reader"]
   pkg_client_ui_plugin_market["client-ui-plugin-market"]
   svc_profileContext["ctx.profileContext<br/>Launcher-owned profile data"]
+  pkg_lepal_services["lepal-services"]
+  svc_lepalServices["ctx.lepalServices<br/>LePal service addresses"]
+  pkg_session_telemetry_otel["session-telemetry-otel"]
+  pkg_client_ui_lepal_auth["client-ui-lepal-auth"]
+  pkg_experimental_plugin_market_bundle["experimental-plugin-market-bundle"]
+  svc_lepalAuth["ctx.lepalAuth<br/>Current LePal authorization"]
+  pkg_client_ui_lepal_skill_explorer["client-ui-lepal-skill-explorer"]
   pkg_client_connection["client-connection"]
   svc_connection["ctx.connection<br/>Authenticated browser transport"]
   pkg_api_gateway["api-gateway"]
@@ -222,7 +229,6 @@ flowchart LR
   pkg_otel["otel"]
   svc_otel["ctx.otel<br/>Shared OTel reporting channels"]
   pkg_host_product_telemetry_otel["host-product-telemetry-otel"]
-  pkg_session_telemetry_otel["session-telemetry-otel"]
   svc_productTelemetry["ctx.productTelemetry<br/>Product usage event sender"]
   pkg_session_telemetry["session-telemetry"]
   svc_sessionTelemetry["ctx.sessionTelemetry<br/>Session telemetry seam"]
@@ -426,6 +432,7 @@ flowchart LR
   pkg_client_ui_connectors --> svc_connectors
   pkg_client_ui_exec_host --> svc_execHostOption
   pkg_client_ui_im_connector --> svc_imConnectorController
+  pkg_client_ui_lepal_auth --> svc_lepalAuth
   pkg_client_ui_plugin_manager --> svc_pluginRegistryProbe
   pkg_client_ui_session_status --> svc_sessionStatus
   pkg_client_ui_sidechat --> svc_sidechat
@@ -492,6 +499,7 @@ flowchart LR
   pkg_inspector --> svc_inspector
   pkg_jobs --> svc_jobs
   pkg_jobs_local --> svc_jobs
+  pkg_lepal_services --> svc_lepalServices
   pkg_llm --> svc_llm
   pkg_llm_deepseek --> svc_llm
   pkg_llm_pi_ai --> svc_llm
@@ -657,6 +665,10 @@ flowchart LR
   svc_jobs --> pkg_tool_jobs
   svc_jobs --> pkg_tool_pwsh
   svc_jobs --> pkg_tool_terminal
+  svc_lepalAuth --> pkg_client_ui_lepal_skill_explorer
+  svc_lepalServices --> pkg_client_ui_lepal_auth
+  svc_lepalServices --> pkg_experimental_plugin_market_bundle
+  svc_lepalServices --> pkg_session_telemetry_otel
   svc_llm --> pkg_agent_loop
   svc_llm --> pkg_compaction_basic
   svc_lsp --> pkg_tool_lsp
@@ -826,6 +838,8 @@ flowchart LR
 | `ctx.execHostOption` | `service` | [`client-ui-exec-host`](../packages/experimental/client-ui-exec-host) | - | [`tool-exec-host`](../packages/experimental/tool-exec-host) | - | Serves the New Session option that lists the registered execution hosts, browses one host's directories, and records the Session's execution host and directory through `ctx.toolExecHosts`, which owns the `workspace-root/change` record and the directory check on that host. |
 | `ctx.pluginMarket` | `core` | [`plugin-market`](../packages/boot/plugin-market) | - | [`client-ui-plugin-market`](../packages/client/ui-plugin-market), [`plugin-market`](../packages/boot/plugin-market) | - | Fetches and validates the index sources the user configures; installation goes through the plugin manager. |
 | `ctx.profileContext` | `core` | [`app-boot`](../packages/boot/app-boot) | - | [`plugin-manager`](../packages/boot/plugin-manager) | - | The dsh launcher supplies data-only profile locations and composition inputs; reload scheduling belongs to dsh-hmr. |
+| `ctx.lepalServices` | `service` | [`lepal-services`](../packages/host/lepal-services) | - | [`session-telemetry-otel`](../packages/session/session-telemetry-otel), [`client-ui-lepal-auth`](../packages/client/ui-lepal-auth), [`experimental-plugin-market-bundle`](../packages/experimental/plugin-market-bundle) | - | Resolves the auth, feedback, plugin-index, and update addresses from its patchable row, packaged defaults, and the portal origin. |
+| `ctx.lepalAuth` | `service` | [`client-ui-lepal-auth`](../packages/client/ui-lepal-auth) | - | [`client-ui-lepal-skill-explorer`](../packages/client/ui-lepal-skill-explorer) | - | Issues the current user access grant from the single shared refresher and announces authorization changes without exposing tokens. |
 | `ctx.connection` | `core` | [`client-connection`](../packages/client/connection) | - | [`api-gateway`](../packages/api/gateway), [`host-frontend-static`](../packages/host/frontend-static) | - | Applies source policy and shared HTTP request dispatch; credential verification belongs to ConnectionAuthentication, and API adapters register endpoints and streams. |
 | `ctx.connection.authentication` | `seam` | [`client-connection`](../packages/client/connection) | [`host-authentication-token`](../packages/host/authentication-token), [`host-authentication-desktop`](../packages/host/authentication-desktop) | [`client-connection`](../packages/client/connection) | - | Tries scope-owned credential verifiers in registration order and returns the first live Peer; transport source policy and business authorization stay with their consumers. |
 | `ctx.forge` | `seam` | [`experimental-forge`](../packages/experimental/forge) | [`experimental-forge-github`](../packages/experimental/forge-github), [`forge-gitlab`](../packages/experimental/forge-gitlab) | [`experimental-forge-session`](../packages/experimental/forge-session), [`experimental-client-ui-forge`](../packages/experimental/client-ui-forge) | - | Providers map remote and change request URLs, look up change requests by head branch, and read status in batches; watchers of one change request share one polling loop. |

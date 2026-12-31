@@ -16,6 +16,7 @@ import { ChatSettingsSchema as ChatConfig } from '../../ui-chat/src/chat-setting
 import { DeveloperToolsSettingsSchema as SettingsConfig } from '../../ui-settings/src/developer-tools-settings.ts'
 import type { DesktopOnboardingInjected } from '../src/client/DesktopOnboardingEntry.tsx'
 import type { AccountSectionInjected } from '../src/client/AccountSection.tsx'
+import { AccountMenu } from '../src/client/AccountMenu.tsx'
 import { CONTACT_CONFIG_GLOBAL } from '../src/contact-config.ts'
 import { AccountPlatformHost } from '../src/client/AccountPlatformHost.tsx'
 import type { AccountPlatformHostInjected } from '../src/client/AccountPlatformHost.tsx'
@@ -52,8 +53,12 @@ const view: AccountView = {
 }
 const stored: AccountView = { ...view, status: 'credential-stored' }
 const profile: AccountDetails['profile'] = { status: 'ready', value: { id: 'account-user' as AccountUserId, name: 'User', contact: null } }
+/** The account feature's launcher entries; the LePal roster also owns this seat. */
+function accountLauncherEntries(c: TestClient) {
+  return c.ctx.slots.entries('settings.launcher').filter(entry => entry.component === AccountMenu)
+}
 function operations(c: TestClient): AccountSectionInjected {
-  const injected: object = c.ctx.slots.entries('settings.launcher')[0]!.inject!()
+  const injected: object = accountLauncherEntries(c)[0]!.inject!()
   return injected as AccountSectionInjected
 }
 /** The account take-over registered into the Chat-owned frame-wide quota notice chain. */
@@ -81,7 +86,7 @@ it('registers account sign-in in a plain browser without the Desktop-only surfac
   for (const reload of [false, true]) {
     if (reload) await c.reload(SELF)
     await c.mock.streams.opened('account/watch', reload ? 2 : 1)
-    expect(c.ctx.slots.entries('settings.launcher')).toHaveLength(1)
+    expect(accountLauncherEntries(c)).toHaveLength(1)
     expect(c.ctx.slots.entries('settings.models.sign-in')).toHaveLength(1)
     expect(quotaNoticeEntry(c)).toBeDefined()
     expect(platformHostEntry(c)).toBeUndefined()
@@ -93,7 +98,7 @@ it('registers account sign-in in a plain browser without the Desktop-only surfac
 withoutAccountAccess('opens no account stream and registers no account surface while the current Peer may not watch the account', async ({ start }) => {
   const c = await start()
   expect(c.mock.streams.end('account/watch')).toBe(0)
-  expect(c.ctx.slots.entries('settings.launcher')).toHaveLength(0)
+  expect(accountLauncherEntries(c)).toHaveLength(0)
   expect(quotaNoticeEntry(c)).toBeUndefined()
   expect(c.ctx.slots.entries('settings.models.sign-in')).toHaveLength(0)
   expect(c.ctx.slots.entries('settings.section').some(entry => entry.options.id === 'account')).toBe(false)
@@ -178,7 +183,7 @@ it('shares account actions across seats, publishes dialog ownership, and opens c
   expect(signedOutAgain.searchParams.has('prefill_uid')).toBe(false)
   expect(signedOutAgain.searchParams.get('hide_uid')).toBe('1')
   await c.unload(SELF)
-  expect(c.ctx.slots.entries('settings.launcher')).toHaveLength(0)
+  expect(accountLauncherEntries(c)).toHaveLength(0)
 }, 60_000)
 
 it('prefills the native device description from the Desktop bridge on every click', async ({ start }) => {

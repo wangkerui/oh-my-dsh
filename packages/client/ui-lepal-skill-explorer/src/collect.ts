@@ -1,5 +1,6 @@
 /** Read-only skill discovery for the LePal Skill Explorer. */
 
+import type { Dirent } from 'node:fs'
 import { readdir, readFile, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { parse as parseYaml } from 'yaml'
@@ -81,6 +82,27 @@ function frontmatter(source: string): ParsedFrontmatter | undefined {
   }
 }
 
+async function readRootSkill(root: SkillRoot, entry: Dirent): Promise<ExplorerSkill | undefined> {
+  let path: string | undefined
+  if (entry.isDirectory()) path = join(root.path, entry.name, 'SKILL.md')
+  else if (entry.isFile() && entry.name.endsWith('.md')) path = join(root.path, entry.name)
+  if (path === undefined) return undefined
+  if (!(await stat(path)).isFile()) return undefined
+  const parsed = frontmatter(await readFile(path, 'utf8'))
+  if (parsed === undefined) return undefined
+  const resolved = resolveCategory(parsed.category)
+  return {
+    ...parsed,
+    ...resolved,
+    source: root.key,
+    path,
+    rank: root.rank,
+    modelInvocable: parsed.modelInvocable,
+    userInvocable: parsed.userInvocable,
+    writable: root.writable,
+  }
+}
+
 /**
  * Scan immediate directory bundles and flat Markdown files under one root.
  * @param root - Source metadata and whether its entries are writable.
@@ -91,28 +113,14 @@ export async function scanRoot(root: SkillRoot): Promise<ExplorerSkill[]> {
   try { entries = await readdir(root.path, { withFileTypes: true }) } catch { return [] }
   const skills: ExplorerSkill[] = []
   for (const entry of entries) {
-    let path: string | undefined
-    if (entry.isDirectory()) path = join(root.path, entry.name, 'SKILL.md')
-    else if (entry.isFile() && entry.name.endsWith('.md')) path = join(root.path, entry.name)
-    if (path === undefined) continue
+    let skill: ExplorerSkill | undefined
     try {
-      if (!(await stat(path)).isFile()) continue
-      const parsed = frontmatter(await readFile(path, 'utf8'))
-      if (parsed === undefined) continue
-      const resolved = resolveCategory(parsed.category)
-      skills.push({
-        ...parsed,
-        ...resolved,
-        source: root.key,
-        path,
-        rank: root.rank,
-        modelInvocable: parsed.modelInvocable,
-        userInvocable: parsed.userInvocable,
-        writable: root.writable,
-      })
-    } catch {
+      skill = await readRootSkill(root, entry)
+    } catch (error) {
       // One unreadable skill must not hide the rest of the root.
+      void error
     }
+    if (skill !== undefined) skills.push(skill)
   }
   return skills
 }

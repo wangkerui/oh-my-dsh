@@ -92,6 +92,7 @@ Windows 命令在 Windows 环境执行。如果打包主机无法访问 GitHub�
 ### 开发与发布
 
 - [LEPAL_BUILD_CHECK.md](LEPAL_BUILD_CHECK.md) — `build:check` 的检查范围、内存限制和本地验证命令。
+- [LEPAL_QUALITY_REPORT.md](LEPAL_QUALITY_REPORT.md) — 仓库质量门禁盘点、本次运行结果、已修复问题与仍存在的限制。
 - [LEPAL_DESKTOP_WORKTREE_CACHE.md](LEPAL_DESKTOP_WORKTREE_CACHE.md) — 复用主工作根的 Electron 与 Desktop pnpm 缓存。
 - [LEPAL_MACOS_PACKAGING_ENVIRONMENT.md](LEPAL_MACOS_PACKAGING_ENVIRONMENT.md) — C++ 头文件、Electron 归档与主运行时缓存的 macOS 主机绕过方法。
 - [LEPAL_OFFLINE_WINDOWS_PACKAGING.md](LEPAL_OFFLINE_WINDOWS_PACKAGING.md) — 无外网 Windows x64 桌面安装包的缓存准备与离线打包步骤。

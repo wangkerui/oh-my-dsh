@@ -46,7 +46,7 @@ it('prints and opens its authenticated advertised URL in order', async () => {
   const expected = auth.authenticatedUrl('https://public.test/ui/')
   await vi.waitFor(() => { expect(events).toEqual([
     `dsh web: ${expected}`,
-    'dsh web: opening the default browser; pass --no-open to disable',
+    'lepal web: opening the default browser; pass --no-open to disable',
     `open:${expected}`,
   ]) })
 })
@@ -205,7 +205,7 @@ it.each([new Error('launcher unavailable'), 'launcher unavailable'])('reports op
   open.mockRejectedValue(failure)
   publishStartup(ctx, { printUrl: true, openBrowser: true }, baseUrl)
   await vi.waitFor(() => { expect(error).toHaveBeenCalledOnce() })
-  expect(error).toHaveBeenCalledWith('web-app: could not open the default browser because launcher unavailable; use the dsh web URL printed at startup')
+  expect(error).toHaveBeenCalledWith('web-app: could not open the default browser because launcher unavailable; use the lepal web URL printed at startup')
   expect(error.mock.calls.flat().join(' ')).not.toContain(new URL(auth.authenticatedUrl('http://localhost')).searchParams.get('token'))
 })
 
@@ -226,7 +226,7 @@ it('prints all contributed entries and opens only the first eligible entry', asy
     'dsh remote: https://remote.test/invite',
     'dsh web: https://web.test/?token=first',
     'dsh other: https://other.test/',
-    'dsh web: opening the default browser; pass --no-open to disable',
+    'lepal web: opening the default browser; pass --no-open to disable',
   ])
   expect(open).toHaveBeenCalledOnce()
   expect(open).toHaveBeenCalledWith('https://web.test/?token=first', expect.any(AbortSignal))

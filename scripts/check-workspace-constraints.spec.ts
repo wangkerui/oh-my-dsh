@@ -481,6 +481,25 @@ describe('package payload constraints', () => {
     expect(checkWorkspaceManifest({ dir: 'apps/other-tool', manifest })).not.toEqual([])
   })
 
+  it.each([
+    'packages/client/ui-lepal-auth',
+    'packages/client/ui-lepal-brand',
+    'packages/client/ui-lepal-changelog',
+    'packages/client/ui-lepal-skill-explorer',
+    'packages/client/ui-lepal-weknora-config',
+  ])('keeps LePal application package %s packable while barring public npm publication', (dir) => {
+    const manifest = JSON.parse(readFileSync(new URL(`../${dir}/package.json`, import.meta.url), 'utf8')) as WorkspaceManifest['manifest']
+    expect(checkWorkspaceManifest({ dir, manifest })).toEqual([])
+    expect(checkWorkspaceManifest({ dir, manifest: { ...manifest, private: true } }))
+      .toEqual([expect.stringContaining('LePal application package must not set "private": true')])
+    expect(checkWorkspaceManifest({ dir, manifest: { ...manifest, publishConfig: { access: 'public' } } }))
+      .toEqual([expect.stringContaining('LePal application package must omit publishConfig')])
+    expect(checkWorkspaceManifest({ dir, manifest: { ...manifest, repository: {
+      type: 'git', url: 'git+https://github.com/deepseek-ai/deepseek-harness.git', directory: dir,
+    } } })).toEqual([expect.stringContaining('LePal application package repository must use')])
+    expect(checkWorkspaceManifest({ dir: 'packages/client/other-package', manifest })).not.toEqual([])
+  })
+
   it('rejects locale publication entries without their resource exports', () => {
     const dir = 'packages/experimental/auto-review'
     const manifest = JSON.parse(readFileSync(new URL(`../${dir}/package.json`, import.meta.url), 'utf8')) as WorkspaceManifest['manifest']

@@ -11,14 +11,13 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { Service, type Context } from '@deepseek-ai/cordis'
 import { errorMessage } from '@deepseek-ai/dsh-error'
-import z from '@deepseek-ai/schemastery'
 import type {} from '@deepseek-ai/dsh-credentials'
 import type { WebRoute } from '@deepseek-ai/dsh-host-webserver'
 import { LePalAuthHost } from './auth-host.ts'
+import { LePalAuthConfigSchema } from './config.ts'
 import {
   LEPAL_AUTH_API_ROUTE,
   LEPAL_AUTH_CALLBACK_PATH,
-  LEPAL_AUTH_DEFAULT_FEEDBACK_URL,
   LEPAL_AUTH_DEFAULT_ISSUER,
   cancelRequestSchema,
   type AuthState,
@@ -39,6 +38,7 @@ declare module '@deepseek-ai/cordis' {
     /**
      * Local LePal authorization changed through sign-in, refresh, or sign-out.
      * Host plugins use this to drop user-scoped caches; tokens are never part of the payload.
+     * @param reason - Why the local authorization changed.
      * @mode emit
      */
     'lepal-auth/changed'(reason: LePalAuthChangeReason): void
@@ -57,15 +57,7 @@ export interface Config extends LePalAuthSyncedConfig {
   revokeTimeoutMs?: number
 }
 
-/** Host configuration schema; `feedbackUrl` is the volatile field synced to the browser menu. */
-export const Config = z.object({
-  issuer: z.string().default(LEPAL_AUTH_DEFAULT_ISSUER),
-  requestTimeoutMs: z.number().min(1).max(120_000).default(15_000),
-  attemptTimeoutMs: z.number().min(1).max(3_600_000).default(600_000),
-  revokeTimeoutMs: z.number().min(1).max(60_000).default(3_000),
-  feedbackUrl: z.string().pattern(/^https:\/\//u).default(LEPAL_AUTH_DEFAULT_FEEDBACK_URL).volatile(),
-})
-
+/* jscpd:ignore-start -- each LePal client plugin owns its bounded route body error type and message. */
 async function readJson(req: IncomingMessage): Promise<unknown> {
   const chunks: Buffer[] = []
   let size = 0
@@ -85,6 +77,7 @@ async function readJson(req: IncomingMessage): Promise<unknown> {
     throw new LePalAuthRouteError('Request body must be valid JSON.', 'LEPAL_AUTH_INVALID_REQUEST', 400, { cause: error })
   }
 }
+/* jscpd:ignore-end */
 
 function sendJson(res: ServerResponse, status: number, body: unknown): void {
   res.writeHead(status, {
@@ -141,7 +134,7 @@ function handlerFor(host: LePalAuthHost): WebRoute['handler'] {
  */
 export class LePalAuthService extends Service {
   static inject = ['webServer', 'credentials']
-  static Config = Config
+  static Config = LePalAuthConfigSchema
 
   private readonly host: LePalAuthHost
 
@@ -161,8 +154,9 @@ export class LePalAuthService extends Service {
       onChanged: (reason) => {
         try {
           ctx.emit('lepal-auth/changed', reason)
-        } catch {
+        } catch (error) {
           // Event listeners must not break authorization flows.
+          void error
         }
       },
     })

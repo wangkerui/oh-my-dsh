@@ -11,7 +11,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-slots/client'
 import { LEPAL_AUTH_DEFAULT_FEEDBACK_URL, type LePalAuthSyncedConfig } from '../contract.ts'
 import { api } from './api.ts'
 import { AuthAction } from './AuthAction.tsx'
-import { en, zh, type LePalAuthKey } from './locales.ts'
+import { de, en, es, fr, ja, pt, ru, zh, type LePalAuthKey } from './locales.ts'
 
 const NS = 'lepalAuth'
 
@@ -36,7 +36,7 @@ export const inject = ['slots', 'locale']
  * @param config - Host-synced feedback destination.
  */
 export function apply(ctx: Context, config: SyncedConfig<LePalAuthSyncedConfig>): void {
-  ctx.effect(() => ctx.locale.register(NS, { en, zh }), 'ui-lepal-auth: dictionaries')
+  ctx.effect(() => ctx.locale.register(NS, { zh, en, ja, es, fr, de, ru, pt }), 'ui-lepal-auth: dictionaries')
   const t = ctx.locale.bind(NS) as (key: LePalAuthKey, params?: Record<string, unknown>) => string
   const readFeedbackUrl = (): URL => {
     const target = new URL(config.feedbackUrl.get() ?? LEPAL_AUTH_DEFAULT_FEEDBACK_URL)

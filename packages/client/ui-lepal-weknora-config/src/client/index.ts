@@ -9,7 +9,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
 import { api } from './api.ts'
 import { WeknoraConfigIcon } from './Icon.tsx'
 import { WeknoraConfigPage } from './Page.tsx'
-import { en, zh, type WeknoraConfigKey } from './locales.ts'
+import { en, zh, ja, es, fr, de, ru, pt, type WeknoraConfigKey } from './locales.ts'
 
 /** Dictionary namespace owned by this plugin. */
 const NS = 'weknoraConfig'
@@ -32,7 +32,7 @@ export const inject = ['slots', 'locale']
  * @param ctx - browser plugin context.
  */
 export function apply(ctx: Context): void {
-  ctx.effect(() => ctx.locale.register(NS, { en, zh }), 'ui-lepal-weknora-config: dictionaries')
+  ctx.effect(() => ctx.locale.register(NS, { zh, en, ja, es, fr, de, ru, pt }), 'ui-lepal-weknora-config: dictionaries')
   const t = ctx.locale.bind(NS) as (key: WeknoraConfigKey) => string
   ctx.slots.inject('settings.section', () => ctx.slots.register({
     name: 'settings.section',

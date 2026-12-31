@@ -323,8 +323,8 @@ describe('skill roots in a non-local execution host', () => {
   it('replaces the roots of this machine with the execution host home roots while the model cannot switch hosts', async () => {
     const { home, workspace } = await checkouts()
     const remoteHome = join(await tempDir(), 'remote-home')
-    await writeSkill(join(remoteHome, '.dsh/skills'), 'remote-user-skill', 'In the remote DSH home', 'Remote user body.')
-    await writeSkill(join(remoteHome, '.dsh/skills/.system'), 'remote-system-skill', 'Remote system skill', 'System body.')
+    await writeSkill(join(remoteHome, '.lepal/skills'), 'remote-user-skill', 'In the remote DSH home', 'Remote user body.')
+    await writeSkill(join(remoteHome, '.lepal/skills/.system'), 'remote-system-skill', 'Remote system skill', 'System body.')
     await writeSkill(join(remoteHome, '.agents/skills'), 'remote-agents-skill', 'In the remote agents home', 'Remote agents body.')
     const { ctx, registry } = await countingSetup(home, { home: remoteHome })
     try {
@@ -339,14 +339,14 @@ describe('skill roots in a non-local execution host', () => {
       ])
       expect(await ctx.skills.get('remote-user-skill', lookup)).toMatchObject({
         content: 'Remote user body.',
-        resourceBase: { kind: 'directory', path: join(remoteHome, '.dsh/skills/remote-user-skill'), host: 'build' },
+        resourceBase: { kind: 'directory', path: join(remoteHome, '.lepal/skills/remote-user-skill'), host: 'build' },
       })
       expect(await ctx.skills.get('installed-skill', lookup)).toBeUndefined()
       // The home roots ride the project discovery run.
       expect(registry.requests.at(-1)).toEqual({
         projectCwd: workspace,
         roots: [
-          { source: 'user-dsh', path: join(remoteHome, '.dsh', 'skills'), skipSystem: true },
+          { source: 'user-dsh', path: join(remoteHome, '.lepal', 'skills'), skipSystem: true },
           { source: 'user-agents', path: join(remoteHome, '.agents', 'skills') },
         ],
       })
@@ -364,8 +364,8 @@ describe('skill roots in a non-local execution host', () => {
   }, 30_000)
 
   it.each([
-    ['win32', 'C:\\Users\\builder', ['C:\\Users\\builder\\.dsh\\skills', 'C:\\Users\\builder\\.agents\\skills']],
-    ['linux', '/home/builder', ['/home/builder/.dsh/skills', '/home/builder/.agents/skills']],
+    ['win32', 'C:\\Users\\builder', ['C:\\Users\\builder\\.lepal\\skills', 'C:\\Users\\builder\\.agents\\skills']],
+    ['linux', '/home/builder', ['/home/builder/.lepal/skills', '/home/builder/.agents/skills']],
   ] as const)('joins the home roots of a %s execution host with its own separators', async (platform, remoteHome, paths) => {
     const { home, workspace } = await checkouts()
     const { ctx, registry } = await countingSetup(home, { home: remoteHome, platform })

@@ -8,7 +8,7 @@ import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
 import { ChangelogSection } from './ChangelogSection.tsx'
-import { en, zh, type ChangelogKey } from './locales.ts'
+import { de, en, es, fr, ja, pt, ru, zh, type ChangelogKey } from './locales.ts'
 
 const NS = 'changelog'
 
@@ -25,7 +25,7 @@ export const inject = ['slots', 'locale']
  * @param ctx - plugin-owned Client context.
  */
 export function apply(ctx: Context): void {
-  ctx.effect(() => ctx.locale.register(NS, { en, zh }), 'ui-lepal-changelog: dictionaries')
+  ctx.effect(() => ctx.locale.register(NS, { zh, en, ja, es, fr, de, ru, pt }), 'ui-lepal-changelog: dictionaries')
   const t = ctx.locale.bind(NS) as (key: ChangelogKey) => string
   ctx.slots.inject('settings.section', () => ctx.slots.register({
     name: 'settings.section',

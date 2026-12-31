@@ -1,15 +1,25 @@
 // @vitest-environment jsdom
 import { cleanup, render } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
+import type { GlobalStandardProps } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { ChangelogSection } from '../src/client/ChangelogSection.tsx'
 import { en, zh, type ChangelogKey } from '../src/client/locales.ts'
 
 afterEach(cleanup)
 
+const unusedHook = (() => { throw new Error('unused by the changelog fixture') }) as never
+const kit = {
+  useResource: unusedHook, usePanelInfo: unusedHook,
+  useSessions: unusedHook, useSessionStatus: unusedHook, useSessionRetainInfo: unusedHook,
+  useSessionAccess: unusedHook, useWorkspaces: unusedHook, useWorkspaceAccess: unusedHook,
+  useRemoteAccess: unusedHook, useContextMenu: unusedHook,
+  useMediaQuery: unusedHook, useMobile: unusedHook, useDocumentPortal: unusedHook,
+  useDocumentViewport: unusedHook, useTheme: unusedHook,
+} satisfies GlobalStandardProps
+
 function mount(dictionary: Record<ChangelogKey, string>) {
-  const t = ((key: ChangelogKey) => dictionary[key]) as never
-  const props = { t } as unknown as Parameters<typeof ChangelogSection>[0]
-  return render(<ChangelogSection {...props} />)
+  const t = (key: string) => (dictionary as Record<string, string>)[key] ?? key
+  return render(<ChangelogSection {...kit} close={() => {}} t={t} />)
 }
 
 describe('changelog settings section', () => {

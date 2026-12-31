@@ -491,6 +491,7 @@ function formatIssues(issues: readonly { path: readonly PropertyKey[]; message: 
 }
 
 /** Read and parse one bounded JSON request body. */
+/* jscpd:ignore-start -- each LePal client plugin owns its bounded route body error type and message. */
 async function readRequestBody(req: IncomingMessage): Promise<unknown> {
   const chunks: Buffer[] = []
   let size = 0
@@ -512,6 +513,7 @@ async function readRequestBody(req: IncomingMessage): Promise<unknown> {
     throw new WeknoraConfigError('Request body must be valid JSON.', 'WEKNORA_CONFIG_INVALID_REQUEST', 400, { cause: error })
   }
 }
+/* jscpd:ignore-end */
 
 /** JSON response helper with no caching. */
 function send(res: ServerResponse, status: number, body: unknown): void {

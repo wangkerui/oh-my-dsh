@@ -57,6 +57,10 @@ on:
 permissions:
   contents: write
 
+env:
+  # Experimental TypeScript compiler switch (docs/development.md#typescript-project-layout).
+  DSH_EXPERIMENTAL_TYPESCRIPT_COMPILER: ${{ vars.DSH_EXPERIMENTAL_TYPESCRIPT_COMPILER }}
+
 concurrency:
   group: lepal-windows-desktop-package
   cancel-in-progress: false

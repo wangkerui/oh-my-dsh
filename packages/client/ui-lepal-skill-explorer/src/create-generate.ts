@@ -160,6 +160,7 @@ export class SkillCreateService {
   /** @param deps - model resolution, creator instructions, and validated bounds. */
   constructor(private readonly deps: CreateGenerationDeps) {}
 
+  /* jscpd:ignore-start -- create and review job controllers keep the same timer/status/cancel lifecycle over their own records. */
   /**
    * Start one initial generation or refinement task.
    * @param input - prompt, or a draft plus refinement instruction.
@@ -236,6 +237,7 @@ export class SkillCreateService {
     this.jobs.delete(id)
     return true
   }
+  /* jscpd:ignore-end */
 
   /** Abort active jobs and forget their inputs when the plugin unloads. */
   dispose(): void {

@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { collectConfigSourceOwnershipViolations } from './verify-config-source-ownership.ts'
+import { collectConfigSourceOwnershipViolations, isInlineEnvironmentSource } from './verify-config-source-ownership.ts'
 
 const roots: string[] = []
 
@@ -11,6 +11,28 @@ afterEach(() => {
 })
 
 describe('configuration source ownership gate', () => {
+  it('accepts a value resolved through a context owner without a process environment read', () => {
+    expect(isInlineEnvironmentSource(
+      '      headers: !!js "(() => { const token = ctx.get(\'lepalServices\').feedbackServerToken;'
+      + ' return token ? { authorization: \'Bearer \' + token } : {} })()"',
+    )).toBe(false)
+    expect(isInlineEnvironmentSource(
+      '        apiKey: !!js "ctx.get(\'launchEnvironment\').get(\'WEKNORA_API_KEY\')?.value"',
+    )).toBe(false)
+  })
+
+  it('rejects a context-owner expression that also reads the process environment', () => {
+    expect(isInlineEnvironmentSource(
+      '      headers: !!js "ctx.get(\'lepalServices\').headers ?? process.env.LEGACY_HEADERS"',
+    )).toBe(true)
+  })
+
+  it('rejects a literal credential expression', () => {
+    expect(isInlineEnvironmentSource(
+      '      headers: !!js "{ authorization: \'Bearer literal\' }"',
+    )).toBe(true)
+  })
+
   it('rejects inline endpoints in shipped bundle patches', () => {
     const root = mkdtempSync(join(tmpdir(), 'dsh-config-source-ownership-'))
     roots.push(root)

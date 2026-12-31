@@ -56,7 +56,8 @@ function unsignedWindowsConfig(appId: string, source: string) {
   return createElectronBuilderConfig({
     DSH_DESKTOP_APP_ID: appId, DSH_DESKTOP_MANDATORY_UPDATE_TEST_ORIGIN: 'https://policy.example.com',
     DSH_DESKTOP_MANDATORY_UPDATE_CONFIG: JSON.stringify({ allowedAuthOrigins: ['https://login.example.com'] }),
-    DSH_DESKTOP_UNSIGNED: '1',
+    DSH_DESKTOP_UNSIGNED: '1', DOWNLOAD_TEST_ORIGIN: 'https://updates.example.com',
+    DOWNLOAD_TEST_RELEASE_ID: '0123456789abcdef0123456789abcdef',
   }, 'win32', 'x64', source)
 }
 

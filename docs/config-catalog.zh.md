@@ -775,7 +775,7 @@ export interface ContextMenuConfig {
 
 - `inject`: `webServer` · `credentials`
 - `refs`: `Volatile` (`@deepseek-ai/cordis`)
-- `source`: [`packages/client/ui-lepal-auth/src/index.ts:29`](../packages/client/ui-lepal-auth/src/index.ts)
+- `source`: [`packages/client/ui-lepal-auth/src/index.ts:49`](../packages/client/ui-lepal-auth/src/index.ts)
 
 ```ts config-catalog
 /** Host deployment choices; every timing and origin is configurable from cordis.yml. */
@@ -804,7 +804,7 @@ export interface LePalAuthSyncedConfig {
 ## `@deepseek-ai/dsh-client-ui-lepal-skill-explorer`
 
 - `inject`: `skills`
-- `source`: [`packages/client/ui-lepal-skill-explorer/src/index.ts:1127`](../packages/client/ui-lepal-skill-explorer/src/index.ts)
+- `source`: [`packages/client/ui-lepal-skill-explorer/src/index.ts:1204`](../packages/client/ui-lepal-skill-explorer/src/index.ts)
 
 ```ts config-catalog
 /** Runtime controls for asynchronous import review. */
@@ -833,6 +833,10 @@ export interface Config {
   createMaxOutputTokens: number
   /** Maximum bytes in one generated SKILL.md body. */
   createMaxContentBytes: number
+  /** Deadline for one skill marketplace JSON request. */
+  marketRequestTimeoutMs: number
+  /** Deadline for one skill marketplace archive download or share upload. */
+  marketTransferTimeoutMs: number
   /** Optional provider override; requires model. */
   provider?: string
   /** Optional model override; requires provider. */

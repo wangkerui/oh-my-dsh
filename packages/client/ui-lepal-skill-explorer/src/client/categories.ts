@@ -57,7 +57,7 @@ export function categorySourceLabel(source: SkillCategorySource, t: Translate): 
 export function categoryChoices(values: readonly string[]): readonly string[] {
   const custom = [...new Set(values)]
     .filter(value => !AI_CLASSIFICATION_IDS.includes(value) && value !== UNCLASSIFIED_CATEGORY)
-    .sort((left, right) => left.localeCompare(right))
+    .sort()
   return [...AI_CLASSIFICATION_IDS, ...custom, UNCLASSIFIED_CATEGORY]
 }
 

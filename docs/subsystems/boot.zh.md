@@ -390,6 +390,37 @@ async reconcileProfile(requiredIds: readonly string[] = []): Promise<ProfileReco
 
 Source: [`packages/boot/hmr/src/index.ts`](../../packages/boot/hmr/src/index.ts)
 
+<a id="ctxlepalauth--lepalauthservice"></a>
+
+### `ctx.lepalAuth` — `LePalAuthService`
+
+LePal sign-in Host plugin. It registers the local callback and authenticated account API, and exposes the in-process `ctx.lepalAuth` service. Access tokens stay inside this Host process and are never returned to the browser.
+
+```ts cordis-catalog
+/**
+ * Read client-safe sign-in state.
+ * @returns safe account state without credentials or PKCE secrets.
+ */
+getState(): Promise<AuthState>
+
+/**
+ * Read the current access grant for another bundled Host plugin, refreshing
+ * through the single shared refresher shortly before expiry.
+ * @returns access token, expiry and safe user, or undefined when signed out.
+ */
+getAccessGrant(): Promise<LePalAccessGrant | undefined>
+```
+
+Source: [`packages/client/ui-lepal-auth/src/index.ts`](../../packages/client/ui-lepal-auth/src/index.ts)
+
+<a id="ctxlepalservices--lepalservices"></a>
+
+### `ctx.lepalServices` — `LePalServices`
+
+Client service addresses consumed by LePal Host plugins.
+
+Source: [`packages/host/lepal-services/src/index.ts`](../../packages/host/lepal-services/src/index.ts)
+
 <a id="ctxpluginmanager--pluginmanager"></a>
 
 ### `ctx.pluginManager` — `PluginManager`
@@ -501,7 +532,7 @@ Manage profile files and apply their declared reload lifecycle.
 @Remote setBundleEnabled(name: string, enabled: boolean): Promise<ChangeResult>
 
 /**
- * Install a package using the same pnpm implementation as dsh plugin. GitHub
+ * Install a package using the same pnpm implementation as lepal plugin. GitHub
  * repositories get a connection check bounded by githubConnectionTimeoutMs before pnpm starts;
  * only network failures or timeouts stop installation, and a stop streams the check's diagnostic
  * as the installation's install-log run under its request id, while pnpm owns authentication and transport fallback. An
@@ -530,7 +561,7 @@ Manage profile files and apply their declared reload lifecycle.
  */
 @Remote async cancelInstall(requestId: PluginInstallRequestId): Promise<PluginInstallCancellation>
 
-/** Unload and remove a profile-owned bundle dependency through dsh plugin's pnpm path; a selected name no
+/** Unload and remove a profile-owned bundle dependency through lepal plugin's pnpm path; a selected name no
  * dependency holds is only deselected.
  * @param name Installed dependency or selected bundle name.
  * @returns Removal diagnostics and the remaining profile state.
@@ -738,6 +769,28 @@ Module replacements have finished loading.
 ```
 
 Source: [`packages/boot/hmr/src/index.ts`](../../packages/boot/hmr/src/index.ts)
+
+<a id="lepal-auth-events"></a>
+
+### `lepal-auth/*` events
+
+<a id="lepal-authchanged--emit"></a>
+
+#### `lepal-auth/changed` — emit
+
+Local LePal authorization changed through sign-in, refresh, or sign-out. Host plugins use this to drop user-scoped caches; tokens are never part of the payload.
+
+```ts cordis-catalog
+/**
+ * Local LePal authorization changed through sign-in, refresh, or sign-out.
+ * Host plugins use this to drop user-scoped caches; tokens are never part of the payload.
+ * @param reason - Why the local authorization changed.
+ * @mode emit
+ */
+'lepal-auth/changed'(reason: LePalAuthChangeReason): void
+```
+
+Source: [`packages/client/ui-lepal-auth/src/index.ts`](../../packages/client/ui-lepal-auth/src/index.ts)
 
 <a id="plugin-manager-events"></a>
 

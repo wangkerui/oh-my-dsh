@@ -15,6 +15,7 @@ export class SkillMarketError extends Error {
   }
 }
 
+/* jscpd:ignore-start -- client and Host marketplace wire types are mirrored until shared type extraction. */
 /** Public identity attached to a marketplace skill or version. */
 export interface MarketPublisher {
   readonly sub: string
@@ -94,6 +95,7 @@ export interface MarketShareResult {
   readonly created: boolean
   readonly skill: MarketSkillDetail
 }
+/* jscpd:ignore-end */
 
 /** Marketplace transport configuration supplied by plugin Config. */
 export interface MarketPortalOptions {
@@ -196,14 +198,16 @@ function marketStats(value: unknown): MarketStats {
 function errorFromResponse(status: number, text: string): SkillMarketError {
   let code = `SKILL_MARKET_HTTP_${status}`
   let explanation = `The skill marketplace request failed with HTTP ${status}.`
+  let parsed: unknown
   try {
-    const parsed: unknown = JSON.parse(text)
-    if (record(parsed) && record(parsed.error)) {
-      if (typeof parsed.error.code === 'string' && parsed.error.code !== '') code = parsed.error.code
-      if (typeof parsed.error.message === 'string' && parsed.error.message !== '') explanation = parsed.error.message
-    }
-  } catch (_notJson) {
+    parsed = JSON.parse(text)
+  } catch (error) {
     // A proxy error page keeps the HTTP-status fallback.
+    void error
+  }
+  if (record(parsed) && record(parsed.error)) {
+    if (typeof parsed.error.code === 'string' && parsed.error.code !== '') code = parsed.error.code
+    if (typeof parsed.error.message === 'string' && parsed.error.message !== '') explanation = parsed.error.message
   }
   return new SkillMarketError(status, code, explanation)
 }
