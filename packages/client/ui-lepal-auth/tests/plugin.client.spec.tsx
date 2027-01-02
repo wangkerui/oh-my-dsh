@@ -6,7 +6,7 @@ import * as plugin from '../src/client/index.ts'
 import { AuthAction, type AuthActionProps } from '../src/client/AuthAction.tsx'
 import { LePalAuthApiError, type AuthApi } from '../src/client/api.ts'
 import { en, zh, type LePalAuthKey } from '../src/client/locales.ts'
-import { LEPAL_AUTH_DEFAULT_FEEDBACK_URL, type AuthState } from '../src/contract.ts'
+import { LEPAL_AUTH_DEFAULT_FEEDBACK_URL, type AuthState, type PointsState } from '../src/contract.ts'
 
 afterEach(() => {
   cleanup()
@@ -40,6 +40,10 @@ function signedIn(): AuthState {
   return { ok: true, signedIn: true, issuer: ISSUER, user: USER, attempt: { id: 'attempt-1', phase: 'succeeded' } }
 }
 
+function pointsState(): PointsState {
+  return { ok: true, signedIn: true, balance: 128, detailsUrl: `${ISSUER}/skills/points`, updatedAt: null }
+}
+
 function translate(key: LePalAuthKey, params?: Record<string, unknown>): string {
   let text: string = en[key]
   for (const [name, value] of Object.entries(params ?? {})) text = text.replaceAll(`{${name}}`, String(value))
@@ -52,6 +56,7 @@ function makeApi(initial: AuthState, overrides: Partial<AuthApi> = {}): AuthApi 
     start: vi.fn(async () => waiting()),
     cancel: vi.fn(async () => signedOut()),
     logout: vi.fn(async () => signedOut()),
+    points: vi.fn(async () => pointsState()),
     ...overrides,
   }
 }
@@ -170,7 +175,9 @@ describe('LePal account menu', () => {
     const entry = await screen.findByRole('button', { name: 'Signed in as Lin Xiao' })
     expect(entry.textContent).toBe('LLin Xiao')
     fireEvent.click(entry)
-    expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual(['Settings⌘,', 'Feedback', 'Sign out'])
+    await waitFor(() => {
+      expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual(['◆Points 128', 'Settings⌘,', 'Feedback', 'Sign out'])
+    })
     expect(screen.getByRole('menuitem', { name: 'Settings' }).getAttribute('aria-keyshortcuts')).toBe('Meta+,')
     expect(screen.getAllByText('Lin Xiao').length).toBeGreaterThan(0)
     expect(screen.getByText('@lin.xiao')).toBeTruthy()
@@ -181,6 +188,21 @@ describe('LePal account menu', () => {
     fireEvent.click(screen.getByRole('menuitem', { name: 'Sign out' }))
     await waitFor(() => { expect(api['logout']).toHaveBeenCalledOnce() })
     expect(await screen.findByRole('button', { name: 'Sign in' })).toBeTruthy()
+  })
+
+  it('shows points only after expanding the signed-in menu and opens the details page without extra copy', async () => {
+    const open = vi.spyOn(window, 'open').mockReturnValue(null)
+    const api = makeApi(signedIn())
+    renderAction(api)
+    const entry = await screen.findByRole('button', { name: 'Signed in as Lin Xiao' })
+    expect(entry.textContent).toBe('LLin Xiao')
+    expect(screen.queryByText(/Points/)).toBeNull()
+    fireEvent.click(entry)
+    const points = await screen.findByRole('menuitem', { name: 'Points 128' })
+    expect(points.textContent).toBe('◆Points 128')
+    expect(points.textContent).not.toContain('View details')
+    fireEvent.click(points)
+    expect(open).toHaveBeenCalledWith(`${ISSUER}/skills/points`, '_blank', 'noopener,noreferrer')
   })
 
   it('shows a toast when signing out fails and keeps the signed-in entry', async () => {

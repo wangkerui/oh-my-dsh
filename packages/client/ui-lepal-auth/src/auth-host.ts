@@ -8,6 +8,7 @@ import {
   LEPAL_AUTH_CLIENT_ID,
   authGrantSchema,
   authStateSchema,
+  pointsStateSchema,
   tokenResponseSchema,
   userInfoSchema,
   type AuthAttempt,
@@ -16,6 +17,7 @@ import {
   type AuthUser,
   type LePalAccessGrant,
   type LePalAuthChangeReason,
+  type PointsState,
   type TokenResponse,
 } from './contract.ts'
 import { LePalAuthRouteError } from './errors.ts'
@@ -431,6 +433,45 @@ export class LePalAuthHost {
       expiresAt: grant.accessExpiresAt,
       user: grant.user,
     }
+  }
+
+  /**
+   * Read the signed-in user's total through the unified LePal portal using the
+   * stored OAuth access token. The token never reaches the browser client.
+   * @returns points summary and the web details URL, or a signed-out placeholder.
+   */
+  async getPoints(): Promise<PointsState> {
+    const detailsUrl = `${this.issuer}/skills/points`
+    let grant = await this.readGrant()
+    if (grant !== undefined && this.now() >= grant.accessExpiresAt - REFRESH_SKEW_MS) {
+      const outcome = await this.ensureFresh(grant)
+      if (outcome.kind === 'grant') grant = outcome.grant
+      else if (outcome.kind === 'reread') grant = await this.readGrant()
+      else grant = undefined
+    }
+    if (grant === undefined) return pointsStateSchema.parse({ ok: true, signedIn: false, balance: 0, detailsUrl, updatedAt: null })
+    let response: Response
+    try {
+      response = await this.fetchImpl(new URL('/portal-api/points/me?limit=1', this.issuer), {
+        headers: { accept: 'application/json', authorization: `Bearer ${grant.accessToken}` },
+        signal: AbortSignal.timeout(Math.min(this.requestTimeoutMs, 8_000)),
+      })
+    } catch (cause) {
+      throw new LePalAuthRouteError('Could not read LePal points.', 'LEPAL_POINTS_FAILED', 502, { cause })
+    }
+    if (!response.ok) throw new LePalAuthRouteError('Could not read LePal points.', 'LEPAL_POINTS_FAILED', 502)
+    let body: unknown
+    try { body = await response.json() } catch (cause) {
+      throw new LePalAuthRouteError('LePal returned invalid points data.', 'LEPAL_POINTS_INVALID', 502, { cause })
+    }
+    const account = (body as { account?: { balance?: unknown; updatedAt?: unknown } } | null)?.account
+    if (typeof account?.balance !== 'number' || !Number.isInteger(account.balance) || account.balance < 0) {
+      throw new LePalAuthRouteError('LePal returned invalid points data.', 'LEPAL_POINTS_INVALID', 502)
+    }
+    return pointsStateSchema.parse({
+      ok: true, signedIn: true, balance: account.balance,
+      detailsUrl, updatedAt: typeof account.updatedAt === 'string' ? account.updatedAt : null,
+    })
   }
 
   private clearTimer(attempt: PendingAttempt): void {

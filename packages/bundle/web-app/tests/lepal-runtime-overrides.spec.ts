@@ -23,6 +23,7 @@ function evaluate(
   id: string,
   env: NodeJS.ProcessEnv,
   launchEnvironment?: LaunchEnvironmentSnapshot,
+  lepalAuth?: { getAccessGrant: () => Promise<{ accessToken: string } | undefined> },
 ): unknown {
   const config = rows.find(row => row.id === 'lepal-services')?.config as LePalServicesConfig | undefined
   const services = LePalServicesProvider.resolve(config, env)
@@ -32,13 +33,14 @@ function evaluate(
     get: (name: string) => {
       if (name === 'lepalServices') return services
       if (name === 'launchEnvironment') return launchEnvironment
+      if (name === 'lepalAuth') return lepalAuth
       return undefined
     },
   }, row?.config)
 }
 
 describe('LePal runtime service overrides through cordis.patch.yml', () => {
-  it('replaces built-in auth, feedback, token, and plugin-index addresses from the lepal-services row', () => {
+  it('replaces built-in auth, feedback, and plugin-index addresses and authorizes feedback with the current OAuth grant', async () => {
     const runtime = {
       authServerUrl: 'https://runtime-auth.example.com',
       feedbackServerUrl: 'https://runtime-feedback.example.com/v1/logs',
@@ -62,17 +64,23 @@ describe('LePal runtime service overrides through cordis.patch.yml', () => {
       LEPAL_PORTAL_URL: 'https://portal.example.com',
     }
     expect(evaluate(rows, 'ui-lepal-auth', env)).toEqual({ issuer: runtime.authServerUrl })
-    expect(evaluate(rows, 'session-telemetry-otel', env)).toMatchObject({
+    const lepalAuth = { getAccessGrant: vi.fn(async () => ({ accessToken: 'runtime-oauth-access-token' })) }
+    const telemetry = evaluate(rows, 'session-telemetry-otel', env, undefined, lepalAuth) as {
+      exporter: { headers: () => Promise<Record<string, string>> }
+    }
+    expect(telemetry).toMatchObject({
       mode: 'FEEDBACK_ONLY',
       exporter: {
         url: runtime.feedbackServerUrl,
-        headers: { authorization: `Bearer ${runtime.feedbackServerToken}` },
       },
     })
+    expect(typeof telemetry.exporter.headers).toBe('function')
+    await expect(telemetry.exporter.headers()).resolves.toEqual({ authorization: 'Bearer runtime-oauth-access-token' })
+    expect(lepalAuth.getAccessGrant).toHaveBeenCalled()
     expect(evaluate(rows, 'plugin-market', env)).toEqual({ indexes: runtime.pluginIndexUrls })
   })
 
-  it('keeps omitted fields on packaged defaults and does not send the packaged token to an overridden collector', () => {
+  it('does not send the packaged static token when OAuth is unavailable', async () => {
     const runtime = { feedbackServerUrl: 'https://other-feedback.example.com/v1/logs' }
     const rows = composedRows([{ id: 'lepal-services', config: runtime }])
     const env: NodeJS.ProcessEnv = {
@@ -82,13 +90,17 @@ describe('LePal runtime service overrides through cordis.patch.yml', () => {
       LEPAL_PACKAGED_PLUGIN_INDEX_URLS: '["https://packaged-index.example.com/index.json"]',
     }
     expect(evaluate(rows, 'ui-lepal-auth', env)).toEqual({ issuer: 'https://packaged-auth.example.com' })
-    expect(evaluate(rows, 'session-telemetry-otel', env)).toMatchObject({
+    const telemetry = evaluate(rows, 'session-telemetry-otel', env) as {
+      exporter: { headers: () => Promise<Record<string, string>> }
+    }
+    expect(telemetry).toMatchObject({
       mode: 'FEEDBACK_ONLY',
       exporter: {
         url: runtime.feedbackServerUrl,
-        headers: {},
       },
     })
+    expect(typeof telemetry.exporter.headers).toBe('function')
+    await expect(telemetry.exporter.headers()).resolves.toEqual({})
     expect(evaluate(rows, 'plugin-market', env)).toEqual({
       indexes: ['https://packaged-index.example.com/index.json'],
     })

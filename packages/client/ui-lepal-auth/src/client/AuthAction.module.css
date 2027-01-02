@@ -79,6 +79,11 @@
   margin-left: auto;
 }
 
+.pointsMenuIcon {
+  color: #7c3aed;
+  font-size: 10px;
+}
+
 .menu[role='menu'] {
   min-width: 200px;
   max-width: 280px;
