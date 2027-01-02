@@ -96,6 +96,10 @@ function handlerFor(host: LePalAuthHost): WebRoute['handler'] {
         sendJson(res, 200, await host.getState())
         return
       }
+      if (req.method === 'GET' && action === 'points') {
+        sendJson(res, 200, await host.getPoints())
+        return
+      }
       if (req.method === 'POST' && action === 'start') {
         sendJson(res, 200, await host.start())
         return

@@ -96,6 +96,7 @@ Windows 命令在 Windows 环境执行。如果打包主机无法访问 GitHub�
 - [LEPAL_DESKTOP_WORKTREE_CACHE.md](LEPAL_DESKTOP_WORKTREE_CACHE.md) — 复用主工作根的 Electron 与 Desktop pnpm 缓存。
 - [LEPAL_MACOS_PACKAGING_ENVIRONMENT.md](LEPAL_MACOS_PACKAGING_ENVIRONMENT.md) — C++ 头文件、Electron 归档与主运行时缓存的 macOS 主机绕过方法。
 - [LEPAL_OFFLINE_WINDOWS_PACKAGING.md](LEPAL_OFFLINE_WINDOWS_PACKAGING.md) — 无外网 Windows x64 桌面安装包的缓存准备与离线打包步骤。
+- [Windows 本地打包脚本](scripts/windows-packaging/USAGE.md) — 完整缓存打包与增量快速打包的 PowerShell 入口，支持在主工作区或链接工作树内执行。
 - [LEPAL_SERVER.md](LEPAL_SERVER.md) — 单 Node 服务 `lepal-server`：内嵌组件、唯一监听端口、三个令牌与数据边界。
 - [LEPAL_WEKNORA_INTEGRATION.md](LEPAL_WEKNORA_INTEGRATION.md) — LeKnora 知识库插件（`weknora-knowledge`）集成方案、LePal 登录身份传递与三端改造清单。
 - [LEPAL_PORTAL.md](LEPAL_PORTAL.md) — 统一前置服务器 `LEPAL_PORTAL_URL` 的派生规则、打包内置、生效优先级与自测。

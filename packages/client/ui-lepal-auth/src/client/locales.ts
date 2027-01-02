@@ -32,6 +32,8 @@ export const en = {
   accountService: 'Sign-in service: {issuer}',
   username: '@{username}',
   signedInAs: 'Signed in as {name}',
+  'points.loading': 'Points …',
+  'menu.points': 'Points {points}',
 } as const
 
 /** Translation key union. */
@@ -71,6 +73,8 @@ export const zh: Record<LePalAuthKey, string> = {
   accountService: '登录服务：{issuer}',
   username: '@{username}',
   signedInAs: '已登录：{name}',
+  'points.loading': '积分 …',
+  'menu.points': '积分 {points}',
 }
 
 /** Japanese copy, kept key-for-key with English. */
@@ -107,6 +111,8 @@ export const ja: Record<LePalAuthKey, string> = {
   accountService: 'サインインサービス：{issuer}',
   username: '@{username}',
   signedInAs: '{name} としてサインイン済み',
+  'points.loading': 'ポイント …',
+  'menu.points': 'ポイント {points}',
 }
 
 /** Spanish copy, kept key-for-key with English. */
@@ -143,6 +149,8 @@ export const es: Record<LePalAuthKey, string> = {
   accountService: 'Servicio de inicio de sesión: {issuer}',
   username: '@{username}',
   signedInAs: 'Sesión iniciada como {name}',
+  'points.loading': 'Puntos …',
+  'menu.points': 'Puntos {points}',
 }
 
 /** French copy, kept key-for-key with English. */
@@ -179,6 +187,8 @@ export const fr: Record<LePalAuthKey, string> = {
   accountService: 'Service de connexion : {issuer}',
   username: '@{username}',
   signedInAs: 'Connecté en tant que {name}',
+  'points.loading': 'Points …',
+  'menu.points': 'Points {points}',
 }
 
 /** German copy, kept key-for-key with English. */
@@ -215,6 +225,8 @@ export const de: Record<LePalAuthKey, string> = {
   accountService: 'Anmeldedienst: {issuer}',
   username: '@{username}',
   signedInAs: 'Angemeldet als {name}',
+  'points.loading': 'Punkte …',
+  'menu.points': 'Punkte {points}',
 }
 
 /** Russian copy, kept key-for-key with English. */
@@ -251,6 +263,8 @@ export const ru: Record<LePalAuthKey, string> = {
   accountService: 'Служба входа: {issuer}',
   username: '@{username}',
   signedInAs: 'Выполнен вход как {name}',
+  'points.loading': 'Баллы …',
+  'menu.points': 'Баллы {points}',
 }
 
 /** Portuguese copy, kept key-for-key with English. */
@@ -287,4 +301,6 @@ export const pt: Record<LePalAuthKey, string> = {
   accountService: 'Serviço de login: {issuer}',
   username: '@{username}',
   signedInAs: 'Conectado como {name}',
+  'points.loading': 'Pontos …',
+  'menu.points': 'Pontos {points}',
 }

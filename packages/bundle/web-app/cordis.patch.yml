@@ -30,6 +30,8 @@
   config:
     mode: !!js "ctx.get('lepalServices').feedbackServerUrl ? 'FEEDBACK_ONLY' : 'DISABLED'"
     # Report feedback under the signed-in LePal account when a valid grant exists.
+    # The OTLP exporter resolves Authorization for every export from the Host's
+    # lepal-auth service; the access token never reaches the browser or config.
     accountUserIdCredentialKey: 'lepal-auth/account'
     shutdownTimeoutMillis: 5000
     maxRequestBytes: 4000000
@@ -37,7 +39,7 @@
       url: !!js "ctx.get('lepalServices').feedbackServerUrl ?? ''"
       compression: gzip
       timeoutMillis: 5000
-      headers: !!js "(() => { const token = ctx.get('lepalServices').feedbackServerToken; return token ? { authorization: 'Bearer ' + token } : {} })()"
+      headers: !!js "async () => { const auth = ctx.get('lepalAuth'); if (auth === undefined) return {}; try { const grant = await auth.getAccessGrant(); return grant === undefined ? {} : { authorization: 'Bearer ' + grant.accessToken } } catch { return {} } }"
     processor:
       scheduledDelayMillis: 1000
       maxQueueSize: 2048

@@ -76,6 +76,18 @@ export const authStateSchema = z.object({
 /** Client-safe authentication state. */
 export type AuthState = z.infer<typeof authStateSchema>
 
+/** Points summary returned by `GET /lepal-auth/api/points`. */
+export const pointsStateSchema = z.object({
+  ok: z.literal(true),
+  signedIn: z.boolean(),
+  balance: z.number().int().nonnegative(),
+  detailsUrl: z.string().min(1),
+  updatedAt: z.string().nullable(),
+})
+
+/** Client-safe points summary for the sidebar account trigger. */
+export type PointsState = z.infer<typeof pointsStateSchema>
+
 /** Request body accepted by the cancel action. */
 export const cancelRequestSchema = z.object({
   attemptId: z.string().min(1),

@@ -8,7 +8,9 @@ import {
   LEPAL_AUTH_API_ROUTE,
   authStateSchema,
   errorResponseSchema,
+  pointsStateSchema,
   type AuthState,
+  type PointsState,
 } from '../contract.ts'
 
 /** A local sign-in route failure with a stable code for localized copy. */
@@ -32,6 +34,8 @@ export interface AuthApi {
   cancel(attemptId: string): Promise<AuthState>
   /** Remove the local grant and revoke it remotely when reachable. */
   logout(): Promise<AuthState>
+  /** Read the signed-in user's points total through the local Host. */
+  points(): Promise<PointsState>
 }
 
 function guardTransport(): void {
@@ -98,4 +102,5 @@ export const api: AuthApi = {
     body: JSON.stringify({ attemptId }),
   }),
   logout: () => request('/logout', authStateSchema, { method: 'POST' }),
+  points: () => request('/points', pointsStateSchema),
 }

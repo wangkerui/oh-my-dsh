@@ -50,8 +50,8 @@ it('ships upstream product and session analytics disabled for LePal', () => {
 })
 
 it.each([
-  { runtime: undefined, packagedUrl: undefined, packagedToken: undefined, portal: undefined, mode: 'DISABLED', exporterUrl: '', authorization: undefined },
-  { runtime: undefined, packagedUrl: '   ', packagedToken: '   ', portal: undefined, mode: 'DISABLED', exporterUrl: '', authorization: undefined },
+  { runtime: undefined, packagedUrl: undefined, packagedToken: undefined, portal: undefined, mode: 'DISABLED', exporterUrl: '' },
+  { runtime: undefined, packagedUrl: '   ', packagedToken: '   ', portal: undefined, mode: 'DISABLED', exporterUrl: '' },
   {
     runtime: { feedbackServerUrl: 'http://127.0.0.1:4318/v1/logs' },
     packagedUrl: undefined,
@@ -59,7 +59,6 @@ it.each([
     portal: undefined,
     mode: 'FEEDBACK_ONLY',
     exporterUrl: 'http://127.0.0.1:4318/v1/logs',
-    authorization: undefined,
   },
   {
     runtime: { feedbackServerUrl: 'https://feedback.example.com/v1/logs', feedbackServerToken: 'feedback-secret' },
@@ -68,7 +67,6 @@ it.each([
     portal: undefined,
     mode: 'FEEDBACK_ONLY',
     exporterUrl: 'https://feedback.example.com/v1/logs',
-    authorization: 'Bearer feedback-secret',
   },
   {
     runtime: undefined,
@@ -77,7 +75,6 @@ it.each([
     portal: undefined,
     mode: 'FEEDBACK_ONLY',
     exporterUrl: 'https://portal.example.com/v1/logs',
-    authorization: 'Bearer portal-token',
   },
   {
     runtime: { feedbackServerUrl: 'https://feedback.example.com/v1/logs', feedbackServerToken: 'feedback-secret' },
@@ -86,7 +83,6 @@ it.each([
     portal: undefined,
     mode: 'FEEDBACK_ONLY',
     exporterUrl: 'https://feedback.example.com/v1/logs',
-    authorization: 'Bearer feedback-secret',
   },
   {
     runtime: undefined,
@@ -95,7 +91,6 @@ it.each([
     portal: 'https://portal.example.com/',
     mode: 'FEEDBACK_ONLY',
     exporterUrl: 'https://portal.example.com/v1/logs',
-    authorization: undefined,
   },
   {
     runtime: { feedbackServerUrl: 'https://feedback.example.com/v1/logs', feedbackServerToken: 'feedback-secret' },
@@ -104,7 +99,6 @@ it.each([
     portal: 'https://portal.example.com',
     mode: 'FEEDBACK_ONLY',
     exporterUrl: 'https://feedback.example.com/v1/logs',
-    authorization: 'Bearer feedback-secret',
   },
   {
     runtime: undefined,
@@ -113,10 +107,9 @@ it.each([
     portal: 'https://portal.example.com',
     mode: 'FEEDBACK_ONLY',
     exporterUrl: 'https://packaged.example.com/v1/logs',
-    authorization: undefined,
   },
 ])('configures LePal feedback uploads from runtime, packaged or portal collectors ($mode)', async ({
-  runtime, packagedUrl, packagedToken, portal, mode, exporterUrl, authorization,
+  runtime, packagedUrl, packagedToken, portal, mode, exporterUrl,
 }) => {
   vi.stubEnv('LEPAL_PACKAGED_FEEDBACK_SERVER_URL', packagedUrl)
   vi.stubEnv('LEPAL_PACKAGED_FEEDBACK_SERVER_TOKEN', packagedToken)
@@ -142,10 +135,12 @@ it.each([
     exporter: {
       url: exporterUrl,
       compression: 'gzip',
-      ...authorization === undefined ? { headers: {} } : { headers: { authorization } },
     },
     processor: { scheduledDelayMillis: 1_000 },
   })
+  const headers = (captured?.exporter as { headers?: unknown } | undefined)?.headers
+  expect(typeof headers).toBe('function')
+  await expect((headers as () => Promise<Record<string, string>>)()).resolves.toEqual({})
 })
 
 it.each([

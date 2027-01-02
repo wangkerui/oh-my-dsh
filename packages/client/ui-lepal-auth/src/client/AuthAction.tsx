@@ -15,7 +15,7 @@ import {
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
-import type { AuthAttempt, AuthState } from '../contract.ts'
+import type { AuthAttempt, AuthState, PointsState } from '../contract.ts'
 import { LePalAuthApiError, type AuthApi } from './api.ts'
 import type { LePalAuthKey } from './locales.ts'
 import css from './AuthAction.module.css'
@@ -100,6 +100,7 @@ export function AuthAction({ wide, settingsShortcut, openSettings, api, t, openF
   const [menuOpen, setMenuOpen] = useState(false)
   const [dialogOpen, setDialogOpen] = useState(false)
   const [state, setState] = useState<AuthState | null>(null)
+  const [points, setPoints] = useState<PointsState | null>(null)
   const [failed, setFailed] = useState(false)
   const [busy, setBusy] = useState<Busy>('')
   const [actionError, setActionError] = useState<LePalAuthKey | undefined>(undefined)
@@ -132,6 +133,16 @@ export function AuthAction({ wide, settingsShortcut, openSettings, api, t, openF
     }
   }, [api])
 
+  const refreshPoints = useCallback(async () => {
+    try {
+      const next = await api.points()
+      if (mounted.current) setPoints(next)
+    } catch {
+      // Points are supplementary; account state and sign-in stay available when the portal is unreachable.
+      if (mounted.current) setPoints(null)
+    }
+  }, [api])
+
   useEffect(() => {
     mounted.current = true
     void refresh()
@@ -148,6 +159,16 @@ export function AuthAction({ wide, settingsShortcut, openSettings, api, t, openF
     const timer = window.setTimeout(() => { void refresh() }, 1_000)
     return () => { window.clearTimeout(timer) }
   }, [active, refresh, state])
+
+  useEffect(() => {
+    if (state?.signedIn !== true) {
+      setPoints(null)
+      return undefined
+    }
+    void refreshPoints()
+    const timer = window.setInterval(() => { void refreshPoints() }, 60_000)
+    return () => { window.clearInterval(timer) }
+  }, [refreshPoints, state?.signedIn])
 
   useEffect(() => {
     // A navigated success page stays open so the browser user can read its
@@ -183,6 +204,11 @@ export function AuthAction({ wide, settingsShortcut, openSettings, api, t, openF
     triggerRef.current?.focus()
     openSettings()
   }, [openSettings])
+  const selectPoints = useCallback(() => {
+    setMenuOpen(false)
+    const url = points?.detailsUrl ?? (state?.issuer ? `${state.issuer}/skills/points` : '')
+    if (url !== '') window.open(url, '_blank', 'noopener,noreferrer')
+  }, [points?.detailsUrl, state?.issuer])
   const selectFeedback = useCallback(() => {
     setMenuOpen(false)
     openFeedback()
@@ -318,6 +344,11 @@ export function AuthAction({ wide, settingsShortcut, openSettings, api, t, openF
               <span>{t('username', { username: user.username })}</span>
             </span>
           </div>
+        )}
+        {signedIn && (
+          <MenuItemButton icon={<span aria-hidden="true" className={css.pointsMenuIcon}>◆</span>} onSelect={selectPoints}>
+            {t('menu.points', { points: points?.signedIn === true ? points.balance : '…' })}
+          </MenuItemButton>
         )}
         <MenuItemButton
           icon={<IconSettingsOutlineRegular size={14} />}
